@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer utilities {
+  /* Custom Utilities for Corporate Modern constraints */
+  .glass-panel {
+    background: rgba(249, 249, 255, 0.8);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .shadow-level-2 {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.05);
+  }
+  .bento-card {
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease;
+  }
+  .bento-card:hover {
+    transform: translateY(-4px);
+  }
+  .memphis-pattern {
+    background-image: radial-gradient(circle at 10px 10px, rgba(0, 83, 34, 0.04) 2px, transparent 0),
+                      radial-gradient(circle at 30px 30px, rgba(253, 118, 26, 0.04) 2px, transparent 0);
+    background-size: 40px 40px;
+  }
+  
+  /* Hide scrollbars for chrome/safari */
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  /* Hide scrollbars for IE, Edge and Firefox */
+  .hide-scrollbar {
+    -ms-overflow-style: none;  /* IE and Edge */
+    scrollbar-width: none;  /* Firefox */
+  }
+}

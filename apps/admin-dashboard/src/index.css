@@ -1,0 +1,83 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-background text-on-background min-h-screen font-body-md antialiased;
+  }
+}
+
+@layer utilities {
+  .material-symbols-outlined {
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  }
+  .material-symbols-outlined.fill {
+    font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  }
+  
+  .memphis-pattern {
+    background-image: radial-gradient(#becabc 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  
+  .doodle-accent {
+    filter: drop-shadow(2px 2px 0px rgba(0,0,0,0.1));
+  }
+  
+  .glass-nav {
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  
+  .bento-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .bento-card:hover {
+    transform: translateY(-4px);
+  }
+  
+  .shadow-level-2 {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.05);
+  }
+  
+  /* Corporate Memphis Line Art Styles */
+  .line-art-doodle {
+    stroke: #becabc;
+    stroke-width: 1.5;
+    fill: none;
+    opacity: 0.6;
+  }
+
+  /* Custom Webkit Scrollbar */
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background: #becabc;
+    border-radius: 10px;
+  }
+
+  /* Heatmap cell zoom */
+  .heatmap-cell {
+    transition: transform 0.2s ease;
+  }
+  .heatmap-cell:hover {
+    transform: scale(1.2);
+    z-index: 10;
+  }
+
+  /* AI Soft Pulse Animation */
+  @keyframes pulse-soft {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.7; transform: scale(1.05); }
+  }
+  .ai-pulse {
+    animation: pulse-soft 3s infinite ease-in-out;
+  }
+}
+
