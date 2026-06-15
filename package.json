@@ -1,14 +1,13 @@
 {
   "name": "foodlink-monorepo",
   "private": true,
+  "version": "1.0.0",
   "workspaces": [
     "apps/*"
   ],
   "scripts": {
-    "dev": "npm run dev --workspaces --if-present",
-    "build": "npm run build --workspaces --if-present"
-  },
-  "devDependencies": {
-    "tslib": "^2.8.1"
+    "dev": "npm run dev --workspace=apps/web",
+    "build": "npm run build --workspace=apps/web",
+    "preview": "npm run preview --workspace=apps/web"
   }
 }
