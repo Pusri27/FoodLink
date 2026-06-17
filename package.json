@@ -11,7 +11,13 @@
     "preview": "npm run preview --workspace=apps/web",
     "dev:marketplace": "npm run dev --workspace=apps/marketplace",
     "build:marketplace": "npm run build --workspace=apps/marketplace",
-    "preview:marketplace": "npm run preview --workspace=apps/marketplace"
+    "preview:marketplace": "npm run preview --workspace=apps/marketplace",
+    "dev:donor": "npm run dev --workspace=apps/donor-dashboard",
+    "build:donor": "npm run build --workspace=apps/donor-dashboard",
+    "preview:donor": "npm run preview --workspace=apps/donor-dashboard",
+    "dev:admin": "npm run dev --workspace=apps/admin-dashboard",
+    "build:admin": "npm run build --workspace=apps/admin-dashboard",
+    "preview:admin": "npm run preview --workspace=apps/admin-dashboard"
   },
   "devDependencies": {
     "tslib": "^2.8.1"
