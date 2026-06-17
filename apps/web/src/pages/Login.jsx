@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { supabase } from "../supabaseClient";
 
 export default function LoginPage({ setCurrentPage, onLogin }) {
   const [formData, setFormData] = useState({
@@ -20,27 +21,57 @@ export default function LoginPage({ setCurrentPage, onLogin }) {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     setIsLoading(true);
 
-    // Simulasi login — nanti diganti dengan Supabase auth
-    setTimeout(() => {
-      setIsLoading(false);
-      if (formData.email && formData.password) {
-        const user = {
-          email: formData.email,
-          role: formData.role,
-          name: formData.email.split("@")[0],
-        };
-        if (onLogin) {
-          onLogin(user); // Callback ke App.jsx untuk set state & redirect
-        }
-      } else {
-        setError("Please enter your email and password.");
+    try {
+      if (!formData.email || !formData.password) {
+        throw new Error("Please enter your email and password.");
       }
-    }, 800);
+
+      const { data, error: authError } = await supabase.auth.signInWithPassword({
+        email: formData.email,
+        password: formData.password,
+      });
+
+      if (authError) {
+        throw new Error(authError.message);
+      }
+
+      // Check if profile exists and get their role
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", data.user.id)
+        .single();
+
+      if (profileError) {
+        // Fallback to chosen role if profile wasn't found (unlikely but safe)
+        const user = {
+          email: data.user.email,
+          role: formData.role,
+          name: data.user.email.split("@")[0],
+        };
+        if (onLogin) onLogin(user);
+      } else {
+        // Check if role matches selected role
+        if (profile.role !== formData.role) {
+          throw new Error(`Account found, but role does not match. Please log in as ${profile.role.toUpperCase()}.`);
+        }
+        const user = {
+          email: profile.email,
+          role: profile.role,
+          name: profile.name || profile.email.split("@")[0],
+        };
+        if (onLogin) onLogin(user);
+      }
+    } catch (err) {
+      setError(err.message || "Failed to log in.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const togglePasswordVisibility = () => {

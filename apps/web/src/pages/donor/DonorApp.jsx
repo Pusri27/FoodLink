@@ -636,7 +636,7 @@ function DonorApp({ onLogout }) {
                 Help Center
               </button>
               <button 
-                onClick={() => { triggerAlert("Logged out of enterprise profile."); setIsMobileMenuOpen(false); }}
+                onClick={() => { if (onLogout) onLogout(); setIsMobileMenuOpen(false); }}
                 className="w-full flex items-center gap-3 px-3 py-2 text-error hover:bg-error-container/40 rounded-lg text-left"
               >
                 <span className="material-symbols-outlined text-lg">logout</span>
@@ -707,7 +707,7 @@ function DonorApp({ onLogout }) {
               Help Center
             </button>
             <button 
-              onClick={() => triggerAlert("Logged out of enterprise profile.")}
+              onClick={() => { if (onLogout) onLogout(); }}
               className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-error hover:bg-error-container/40 transition-colors text-left font-label-md text-label-md font-semibold"
             >
               <span className="material-symbols-outlined">logout</span>

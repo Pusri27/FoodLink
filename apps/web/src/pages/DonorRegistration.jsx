@@ -1,8 +1,14 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
+import { supabase } from "../supabaseClient";
 
 const DonorRegistrationPage = ({ setCurrentPage }) => {
   const [currentStep, setCurrentStep] = useState(1);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const fileInputRef = useRef(null);
+  const [isDragOver, setIsDragOver] = useState(false);
   const [formData, setFormData] = useState({
+    email: "",
+    password: "",
     businessName: "",
     businessCategory: "",
     businessAddress: "",
@@ -12,6 +18,62 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
     pickupStart: "",
     pickupEnd: "",
   });
+
+  const handleFileChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        alert("File size exceeds 5MB limit.");
+        return;
+      }
+      setFormData((prev) => ({
+        ...prev,
+        permits: file,
+      }));
+    }
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    setIsDragOver(true);
+  };
+
+  const handleDragLeave = () => {
+    setIsDragOver(false);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setIsDragOver(false);
+    const file = e.dataTransfer.files[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        alert("File size exceeds 5MB limit.");
+        return;
+      }
+      setFormData((prev) => ({
+        ...prev,
+        permits: file,
+      }));
+    }
+  };
+
+  const triggerFileInput = () => {
+    if (fileInputRef.current) {
+      fileInputRef.current.click();
+    }
+  };
+
+  const removeFile = (e) => {
+    e.stopPropagation();
+    setFormData((prev) => ({
+      ...prev,
+      permits: null,
+    }));
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -31,12 +93,57 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
     }));
   };
 
-  const handleNext = () => {
+  const handleNext = async () => {
     if (currentStep < 3) {
+      if (currentStep === 1) {
+        if (!formData.email || !formData.password || !formData.businessName) {
+          alert("Please fill in email, password, and legal business name.");
+          return;
+        }
+      }
       setCurrentStep(currentStep + 1);
     } else {
-      alert("Thank you! Your registration has been submitted for review.");
-      setCurrentPage("home");
+      setIsSubmitting(true);
+      try {
+        const { data: authData, error: signUpError } = await supabase.auth.signUp({
+          email: formData.email,
+          password: formData.password,
+        });
+
+        if (signUpError) {
+          throw new Error(signUpError.message);
+        }
+
+        if (!authData.user) {
+          throw new Error("Registration failed. Please try again.");
+        }
+
+        const { error: profileError } = await supabase
+          .from("profiles")
+          .insert({
+            id: authData.user.id,
+            email: formData.email,
+            role: "donor",
+            name: formData.businessName,
+            business_category: formData.businessCategory,
+            business_address: formData.businessAddress,
+            tax_id: formData.taxId,
+            surplus_types: formData.surplusTypes,
+            pickup_start: formData.pickupStart,
+            pickup_end: formData.pickupEnd,
+          });
+
+        if (profileError) {
+          throw new Error(profileError.message);
+        }
+
+        alert("Registration successful! You can now log in.");
+        setCurrentPage("login");
+      } catch (err) {
+        alert("Registration Error: " + err.message);
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -305,6 +412,38 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
                     Business Information
                   </h2>
                   <div className="space-y-6">
+                    {/* Account Credentials */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="space-y-2">
+                        <label className="font-label-md text-label-md text-on-surface-variant">
+                          Account Email
+                        </label>
+                        <input
+                          type="email"
+                          name="email"
+                          value={formData.email}
+                          onChange={handleInputChange}
+                          placeholder="name@company.com"
+                          required
+                          className="w-full h-12 px-4 rounded-lg border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <label className="font-label-md text-label-md text-on-surface-variant">
+                          Password
+                        </label>
+                        <input
+                          type="password"
+                          name="password"
+                          value={formData.password}
+                          onChange={handleInputChange}
+                          placeholder="••••••••"
+                          required
+                          className="w-full h-12 px-4 rounded-lg border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
+                        />
+                      </div>
+                    </div>
+
                     {/* Business Name and Category */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="space-y-2">
@@ -385,16 +524,56 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
                       <label className="font-label-md text-label-md text-on-surface-variant">
                         Health & Safety Permits
                       </label>
-                      <div className="border-2 border-dashed border-outline-variant rounded-xl p-8 text-center bg-surface-container-low hover:bg-surface-container transition-colors cursor-pointer group">
-                        <span className="material-symbols-outlined text-4xl text-on-surface-variant mb-2 block group-hover:text-primary transition-colors">
-                          upload_file
-                        </span>
-                        <p className="font-body-md text-body-md text-on-surface">
-                          Click to upload or drag and drop
-                        </p>
-                        <p className="font-label-sm text-label-sm text-on-surface-variant mt-1">
-                          PDF, JPG, or PNG (Max 5MB)
-                        </p>
+                      <input
+                        type="file"
+                        ref={fileInputRef}
+                        onChange={handleFileChange}
+                        accept=".pdf,.jpg,.jpeg,.png"
+                        className="hidden"
+                      />
+                      <div
+                        onClick={triggerFileInput}
+                        onDragOver={handleDragOver}
+                        onDragLeave={handleDragLeave}
+                        onDrop={handleDrop}
+                        className={`border-2 border-dashed rounded-xl p-8 text-center transition-colors cursor-pointer group ${
+                          isDragOver
+                            ? "border-primary bg-primary-container/10"
+                            : "border-outline-variant bg-surface-container-low hover:bg-surface-container"
+                        }`}
+                      >
+                        {formData.permits ? (
+                          <div className="flex flex-col items-center">
+                            <span className="material-symbols-outlined text-4xl text-primary mb-2 block">
+                              check_circle
+                            </span>
+                            <p className="font-body-md text-body-md text-on-surface font-bold">
+                              {formData.permits.name}
+                            </p>
+                            <p className="font-label-sm text-label-sm text-on-surface-variant mt-1">
+                              {(formData.permits.size / (1024 * 1024)).toFixed(2)} MB
+                            </p>
+                            <button
+                              type="button"
+                              onClick={removeFile}
+                              className="mt-4 px-4 py-1 text-xs text-error border border-error/20 hover:bg-error/10 rounded-full font-bold transition-all"
+                            >
+                              Remove file
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <span className="material-symbols-outlined text-4xl text-on-surface-variant mb-2 block group-hover:text-primary transition-colors">
+                              upload_file
+                            </span>
+                            <p className="font-body-md text-body-md text-on-surface">
+                              Click to upload or drag and drop
+                            </p>
+                            <p className="font-label-sm text-label-sm text-on-surface-variant mt-1">
+                              PDF, JPG, or PNG (Max 5MB)
+                            </p>
+                          </>
+                        )}
                       </div>
                     </div>
 

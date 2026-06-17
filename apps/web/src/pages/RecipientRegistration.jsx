@@ -1,8 +1,12 @@
 import React, { useState } from "react";
+import { supabase } from "../supabaseClient";
 
 const RecipientRegistrationPage = ({ setCurrentPage }) => {
   const [currentStep, setCurrentStep] = useState(1);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({
+    email: "",
+    password: "",
     organizationName: "",
     registrationNumber: "",
     missionStatement: "",
@@ -31,6 +35,12 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
   };
 
   const handleNext = () => {
+    if (currentStep === 1) {
+      if (!formData.email || !formData.password || !formData.organizationName) {
+        alert("Please fill in email, password, and organization name.");
+        return;
+      }
+    }
     if (currentStep < totalSteps) {
       setCurrentStep(currentStep + 1);
     }
@@ -42,10 +52,55 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    alert("Thank you! Your registration has been submitted for review.");
-    setCurrentPage("home");
+    if (!formData.email || !formData.password || !formData.organizationName) {
+      alert("Please fill in email, password, and organization name.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const { data: authData, error: signUpError } = await supabase.auth.signUp({
+        email: formData.email,
+        password: formData.password,
+      });
+
+      if (signUpError) {
+        throw new Error(signUpError.message);
+      }
+
+      if (!authData.user) {
+        throw new Error("Registration failed. Please try again.");
+      }
+
+      const { error: profileError } = await supabase
+        .from("profiles")
+        .insert({
+          id: authData.user.id,
+          email: formData.email,
+          role: "recipient",
+          name: formData.organizationName,
+          registration_number: formData.registrationNumber,
+          mission_statement: formData.missionStatement,
+          coverage_area: formData.coverageArea,
+          population_served: formData.populationServed,
+          cold_storage_available: formData.coldStorageAvailable,
+          ambient_capacity: formData.ambientCapacity,
+          daily_recipient_count: formData.dailyRecipientCount,
+        });
+
+      if (profileError) {
+        throw new Error(profileError.message);
+      }
+
+      alert("Registration successful! You can now log in.");
+      setCurrentPage("login");
+    } catch (err) {
+      alert("Registration Error: " + err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const getStepStatus = (stepNum) => {
@@ -206,6 +261,38 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
                     <h2 className="font-headline-lg text-headline-lg">
                       Organization Identity
                     </h2>
+                  </div>
+
+                  {/* Account Credentials */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                    <div className="space-y-2">
+                      <label className="font-label-md text-label-md text-on-surface-variant block">
+                        Account Email
+                      </label>
+                      <input
+                        type="email"
+                        name="email"
+                        value={formData.email}
+                        onChange={handleInputChange}
+                        placeholder="name@organization.org"
+                        required
+                        className="w-full p-4 rounded-xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label className="font-label-md text-label-md text-on-surface-variant block">
+                        Password
+                      </label>
+                      <input
+                        type="password"
+                        name="password"
+                        value={formData.password}
+                        onChange={handleInputChange}
+                        placeholder="••••••••"
+                        required
+                        className="w-full p-4 rounded-xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
+                      />
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

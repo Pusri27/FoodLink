@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { supabase } from "./supabaseClient";
 import Header from "./components/Header";
 import Hero from "./components/Hero";
 import Stats from "./components/Stats";
@@ -7,15 +8,15 @@ import Partners from "./components/Partners";
 import Testimonials from "./components/Testimonials";
 import CTA from "./components/CTA";
 import Footer from "./components/Footer";
-import HowItWorksPage from "./components/HowItWorksPage";
-import AboutUsPage from "./components/AboutUsPage";
-import ImpactPage from "./components/ImpactPage";
-import ResourcesPage from "./components/ResourcesPage";
-import ContactUsPage from "./components/ContactUsPage";
+import HowItWorksPage from "./pages/HowItWorks";
+import AboutUsPage from "./pages/AboutUs";
+import ImpactPage from "./pages/Impact";
+import ResourcesPage from "./pages/Resources";
+import ContactUsPage from "./pages/ContactUs";
 import LoginPage from "./pages/Login";
-import RegisterPage from "./components/RegisterPage";
-import DonorRegistrationPage from "./components/DonorRegistrationPage";
-import RecipientRegistrationPage from "./components/RecipientRegistrationPage";
+import RegisterPage from "./pages/Register";
+import DonorRegistrationPage from "./pages/DonorRegistration";
+import RecipientRegistrationPage from "./pages/RecipientRegistration";
 import DonorApp from "./pages/donor/DonorApp";
 import MarketplaceApp from "./pages/marketplace/MarketplaceApp";
 
@@ -25,6 +26,39 @@ const FULL_PAGE_ROUTES = ["login", "register", "register-donor", "register-recip
 export default function App() {
   const [currentPage, setCurrentPage] = useState("home");
   const [currentUser, setCurrentUser] = useState(null); // { email, role, name }
+
+  useEffect(() => {
+    // Check active session on mount
+    const checkSession = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.user) {
+          const { data: profile, error } = await supabase
+            .from("profiles")
+            .select("*")
+            .eq("id", session.user.id)
+            .single();
+
+          if (profile && !error) {
+            const user = {
+              email: profile.email,
+              role: profile.role,
+              name: profile.name || profile.email.split("@")[0],
+            };
+            setCurrentUser(user);
+            if (profile.role === "donor") {
+              setCurrentPage("donor-dashboard");
+            } else if (profile.role === "recipient") {
+              setCurrentPage("marketplace-dashboard");
+            }
+          }
+        }
+      } catch (err) {
+        console.error("Error checking session:", err);
+      }
+    };
+    checkSession();
+  }, []);
 
   // Dipanggil dari LoginPage setelah login berhasil
   const handleLogin = (user) => {
@@ -37,7 +71,12 @@ export default function App() {
   };
 
   // Logout — kembali ke landing page
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await supabase.auth.signOut();
+    } catch (error) {
+      console.error("Error signing out:", error);
+    }
     setCurrentUser(null);
     setCurrentPage("home");
   };

@@ -222,7 +222,7 @@ function MarketplaceApp({ onLogout }) {
     <div className="flex bg-background dark:bg-on-primary-fixed text-on-background dark:text-inverse-on-surface min-h-screen w-full transition-colors duration-200">
       
       {/* Sidebar Navigation (Desktop only) */}
-      <Sidebar
+      <MarketplaceSidebar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         onNewRequest={() => {
@@ -238,10 +238,11 @@ function MarketplaceApp({ onLogout }) {
         darkMode={darkMode}
         setDarkMode={setDarkMode}
         isLocked={!!activeClaim}
+        onLogout={onLogout}
       />
 
       {/* Mobile Top App Bar & Navigation */}
-      <MobileNav
+      <MarketplaceMobileNav
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         onNewRequest={() => {
@@ -255,6 +256,7 @@ function MarketplaceApp({ onLogout }) {
           }
         }}
         isLocked={!!activeClaim}
+        onLogout={onLogout}
       />
 
       {/* Main Content Area */}

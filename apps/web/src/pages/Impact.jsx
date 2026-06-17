@@ -1,5 +1,5 @@
 import React from 'react';
-import AnimatedCounter from './AnimatedCounter';
+import AnimatedCounter from '../components/AnimatedCounter';
 
 export default function ImpactPage() {
   return (
