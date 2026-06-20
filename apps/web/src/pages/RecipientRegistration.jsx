@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { supabase } from "../supabaseClient";
+import recipientRegIllustration from "../recipient_reg_illustration.png";
 
 const RecipientRegistrationPage = ({ setCurrentPage }) => {
   const [currentStep, setCurrentStep] = useState(1);
@@ -230,14 +231,14 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
             </div>
 
             {/* Testimonial Image */}
-            <div className="hidden lg:block relative rounded-xl overflow-hidden shadow-md h-64 border border-outline-variant">
+            <div className="hidden lg:block relative rounded-xl overflow-hidden shadow-md h-64 border border-outline-variant bg-white">
               <img
                 alt="Community Support"
-                className="absolute inset-0 w-full h-full object-cover"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuA4lU4fLmGjoL17P2zXWbn37VCkSjWG7EtEfhJRCDu1dMRKQS-lz--R71droQQ7b_-O2gJTGhA1jIQVI3zsw-XXX0rOOy50EdAYRQYYURXC9OnlhCfooYFPvzeqLASeRUt3WQQtX5La0kRSkLHwbb4RzNoBE9KCYmCmoJnqD5J_uLC0-hDVXcdTDWz8mIG5A-g6rIzaWfvkBq6-MLFx18aQpXj0isBLJuY9odHdNofT_UFYYE3gNkmOLt3cAQNxNmVIz5LEGUV2J-o"
+                className="absolute inset-0 w-full h-full object-cover mix-blend-multiply"
+                src={recipientRegIllustration}
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent flex items-end p-6">
-                <p className="text-white text-sm italic">
+              <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-transparent flex items-end p-6">
+                <p className="text-white text-sm font-semibold italic">
                   "FoodLink has doubled our distribution capacity in just six
                   months." — Global Hope NGO
                 </p>

@@ -1,5 +1,6 @@
 import React, { useState, useRef } from "react";
 import { supabase } from "../supabaseClient";
+import donorRegIllustration from "../donor_reg_illustration.png";
 
 const DonorRegistrationPage = ({ setCurrentPage }) => {
   const [currentStep, setCurrentStep] = useState(1);
@@ -268,7 +269,7 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
               <img
                 alt="FoodLink Logistics Illustration"
                 className="w-full h-auto object-cover rounded-lg"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuBWD1J2pbWVMsdGLc5RwYQ96r5A7gkIk9VMT5ZNJ0Srk7pwLaoP-m9Pml2Aa7b0tG4-lbcDlIgaq_7oF5e1frdZNRmzkQeYXiD9AMX79DT8uR5b517BnAXUjwhgAlbN_QB1zp0pcu4zJtgeaHZs6VTb3tdRa9xmvPmUDFkIeZ8tm6OLPWAQOOTdimKasUrHy1-3M-6qrQ10u7ji6-e-0xhkyDx3G7RU9AhbXCYP6ChEKzU4rRRmcVwGob45BRrMtSE-r3NuO4Fp4XQ"
+                src={donorRegIllustration}
               />
             </div>
 
