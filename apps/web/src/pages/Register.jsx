@@ -6,7 +6,6 @@ const RegisterPage = ({ setCurrentPage }) => {
       id: "donor",
       title: "Donor",
       icon: "storefront",
-      color: "primary",
       description:
         "Restaurants, grocery stores, and farms. List your surplus food easily and track your environmental impact.",
       cta: "Get started as Donor",
@@ -17,48 +16,16 @@ const RegisterPage = ({ setCurrentPage }) => {
       id: "recipient",
       title: "Recipient",
       icon: "diversity_1",
-      color: "secondary",
       description:
         "Food banks, shelters, and community centers. Request available food donations matching your specific needs.",
       cta: "Get started as Recipient",
       image:
         "https://lh3.googleusercontent.com/aida-public/AB6AXuCLm3xwcnla9lR55X08f_S8_UQUgIeolxJjMHLqvqO7qcwzzacdFjvOmhYKK1sWGIeth50ybhNTB1jHgkAfSO-vvBmYrxhq8pTd7IsEdQb9-0OEJEwBcFjBNKbDJt8OH0GUhizx1tzJy9oLUDf4qUcvI7_yrtkF1aJbrADCZvukavROamglyWTgR7brAa2APab3OugfJArlN7nP6eQaeZC_RnGY_EdE0UhYbsjP7tRcnOYwMcmJR31w7XG0Z07GEzFfiOhEFvoDUdE",
     },
-    {
-      id: "courier",
-      title: "Courier",
-      icon: "local_shipping",
-      color: "surface-tint",
-      description:
-        "Logistics partners and volunteer drivers. Manage your routes, accept delivery jobs, and help close the loop.",
-      cta: "Get started as Courier",
-      image:
-        "https://lh3.googleusercontent.com/aida-public/AB6AXuAl7kp2t64i39akR34st0N4ZZQ9I0EfQmPhvCdoja5Vp3S37Sq2rSmp8ike_DHYg6rZMDsjLfHQJgGCbDHXJfUEq4ygokgkxkFAAzpz6by0Qx6km_YhQ8jUYsGQILlYjjxD38hmPoWmNBMPYAcxPrnE8ml1oAElFwuoWorO8RiqCuVtnoqT8NO83BJPJ20gDzFsAm3sD_kJ2ZfZTjlLNXlRF8nfE_JrZjXOMLv1DpukZoY3qWN8e3s-6stcALwG7xzwAeoGy4-6krc",
-    },
   ];
 
-  const getColorClass = (color) => {
-    const colorMap = {
-      primary: "text-primary hover:border-primary focus-visible:ring-primary",
-      secondary:
-        "text-secondary hover:border-secondary focus-visible:ring-secondary",
-      "surface-tint":
-        "text-surface-tint hover:border-surface-tint focus-visible:ring-surface-tint",
-    };
-    return colorMap[color] || colorMap.primary;
-  };
-
-  const getCtaColorClass = (color) => {
-    const colorMap = {
-      primary: "text-primary",
-      secondary: "text-secondary",
-      "surface-tint": "text-surface-tint",
-    };
-    return colorMap[color] || colorMap.primary;
-  };
-
   return (
-    <div className="min-h-screen bg-surface-bright">
+    <div className="min-h-screen bg-surface-bright relative">
       {/* Ambient Background Glow */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden flex justify-center items-center opacity-40">
         <div className="w-[800px] h-[800px] bg-surface-container rounded-full blur-[120px]"></div>
@@ -74,21 +41,20 @@ const RegisterPage = ({ setCurrentPage }) => {
             </h1>
             <p className="font-body-lg text-body-lg text-on-surface-variant">
               Select how you want to participate in our logistics platform.
-              Whether you have surplus to share, communities to feed, or the
-              wheels to connect them, there is a place for you.
+              Whether you have surplus to share or communities to feed, there is a place for you.
             </p>
           </div>
 
-          {/* Card Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 w-full max-w-6xl">
+          {/* Card Grid - Optimized for 2 items */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-4xl px-4">
             {roles.map((role) => (
               <button
                 key={role.id}
                 onClick={() => setCurrentPage(`register-${role.id}`)}
-                className={`group relative flex flex-col h-full bg-surface-container-lowest rounded-xl border border-outline-variant p-8 shadow-sm transition-all duration-300 hover:-translate-y-2 hover:shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-offset-0 rounded-xl text-left ${getColorClass(role.color)}`}
+                className="group relative flex flex-col h-full bg-surface-container-lowest rounded-2xl border border-outline-variant p-8 shadow-sm transition-all duration-300 hover:-translate-y-2 hover:shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-offset-0 text-left hover:border-primary/40"
               >
                 {/* Image Section */}
-                <div className="w-full h-48 mb-6 flex items-center justify-center bg-surface-bright rounded-lg overflow-hidden border border-outline-variant/30 group-hover:bg-surface-container-low transition-colors">
+                <div className="w-full h-56 mb-6 flex items-center justify-center bg-surface-bright rounded-lg overflow-hidden border border-outline-variant/30 group-hover:bg-surface-container-low transition-colors">
                   <img
                     alt={`Illustration representing a ${role.id}`}
                     className="w-full h-full object-cover mix-blend-multiply opacity-90 group-hover:opacity-100 transition-opacity"
@@ -101,11 +67,11 @@ const RegisterPage = ({ setCurrentPage }) => {
                   {/* Icon and Title */}
                   <div className="flex items-center gap-2 mb-3">
                     <span
-                      className={`material-symbols-outlined text-2xl ${getCtaColorClass(role.color)}`}
+                      className="material-symbols-outlined text-2xl text-primary group-hover:text-[#783200] transition-colors duration-300"
                     >
                       {role.icon}
                     </span>
-                    <h2 className="font-headline-lg text-headline-lg text-on-surface">
+                    <h2 className="font-headline-lg text-headline-lg text-primary group-hover:text-[#783200] transition-colors duration-300">
                       {role.title}
                     </h2>
                   </div>
@@ -117,7 +83,7 @@ const RegisterPage = ({ setCurrentPage }) => {
 
                   {/* CTA */}
                   <div
-                    className={`flex items-center ${getCtaColorClass(role.color)} font-label-md text-label-md group-hover:underline decoration-2 underline-offset-4`}
+                    className="flex items-center text-primary group-hover:text-[#783200] font-label-md text-label-md transition-colors duration-300 group-hover:underline decoration-2 underline-offset-4"
                   >
                     <span>{role.cta}</span>
                     <span className="material-symbols-outlined ml-1 text-sm transition-transform group-hover:translate-x-1">
@@ -135,7 +101,7 @@ const RegisterPage = ({ setCurrentPage }) => {
               Already part of the network?{" "}
               <button
                 onClick={() => setCurrentPage("login")}
-                className="text-primary font-label-md text-label-md hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded px-1"
+                className="text-primary font-label-md text-label-md hover:text-[#783200] hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded px-1 transition-colors duration-300"
               >
                 Log in here
               </button>
@@ -148,3 +114,4 @@ const RegisterPage = ({ setCurrentPage }) => {
 };
 
 export default RegisterPage;
+

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { supabase } from "../supabaseClient";
+import loginIllustration from "../login_illustration.png";
 
 export default function LoginPage({ setCurrentPage, onLogin }) {
   const [formData, setFormData] = useState({
@@ -137,7 +138,7 @@ export default function LoginPage({ setCurrentPage, onLogin }) {
           <img
             alt="Logistics workers loading fresh produce into a green delivery truck with playful food illustrations"
             className="w-full h-auto object-contain rounded-xl mix-blend-multiply"
-            src="https://lh3.googleusercontent.com/aida-public/AB6AXuByV6Le0iu7r7h_FEE9mC7kkKzcxq7iaNHuSfa9DAmalabCFDm2NJYKcSovUGBwR-bW-XoNgKDe8al_g-20bxrSpf3lR6r3_8gf1qbpK96kPDNSqVUQC5CBHnKk49og0dGK6HpND12X5Eb1O9T-P52_6WcFX3qLyHN-bkDDH_9e7nCKcX4fDhR0UxjYUL-x5eKg8SjCqgRsKfFvKzgzdgLa4CyhCsPGUXHSfUhtA29k--E4OERXiwqgIR58A9tOxso23JdH3Do3RrU"
+            src={loginIllustration}
           />
         </div>
 
@@ -396,12 +397,13 @@ export default function LoginPage({ setCurrentPage, onLogin }) {
           {/* Sign Up Link */}
           <p className="mt-8 text-center font-body-md text-body-md text-on-surface-variant">
             Don't have an account?
-            <a
-              className="font-label-md text-label-md text-primary hover:text-primary-container transition-colors ml-1"
-              href="#"
+            <button
+              type="button"
+              onClick={() => setCurrentPage("register")}
+              className="font-label-md text-label-md text-primary hover:text-[#783200] transition-colors ml-1 font-semibold"
             >
-              Request Access
-            </a>
+              Register Now
+            </button>
           </p>
         </div>
 
