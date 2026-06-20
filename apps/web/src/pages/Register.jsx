@@ -57,7 +57,7 @@ const RegisterPage = ({ setCurrentPage }) => {
                 <div className="w-full h-56 mb-6 flex items-center justify-center bg-surface-bright rounded-lg overflow-hidden border border-outline-variant/30 group-hover:bg-surface-container-low transition-colors">
                   <img
                     alt={`Illustration representing a ${role.id}`}
-                    className="w-full h-full object-cover mix-blend-multiply opacity-90 group-hover:opacity-100 transition-opacity"
+                    className="w-full h-full object-contain p-2 mix-blend-multiply opacity-90 group-hover:opacity-100 transition-opacity"
                     src={role.image}
                   />
                 </div>
