@@ -1,84 +1,309 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { supabase } from "../supabaseClient";
+import blogFeaturedIllustration from "../blog_featured_illustration.png";
 
-const articlesData = [
+const DEFAULT_ARTICLES = [
+  // ── SUSTAINABILITY ARTICLES ──
   {
-    id: 1,
+    category: "Sustainability",
+    tagIcon: "eco",
+    tagClass: "text-emerald-700 bg-emerald-50 border border-emerald-100",
+    title: "Composting 101 for Urban Dwellers",
+    description: "No yard? No problem. How to start odorless, efficient indoor composting systems in small apartments.",
+    content: "Composting is the natural process of recycling organic matter, such as leaves and food scraps, into a valuable fertilizer that can enrich soil and plants. For urban dwellers living in high-rise apartments, composting can feel out of reach due to lack of space and fear of unpleasant odors. Fortunately, modern composting techniques like Bokashi bins, vermicomposting (using worms), and compact electric composters have made indoor composting extremely accessible and entirely odorless.\n\nTo get started, choose a method that fits your daily food waste volume. Bokashi uses fermentation to break down all organic waste (including dairy and meat) under anaerobic conditions. Vermicomposting uses red wiggler worms to consume fruit peels and coffee grounds, converting them into nutrient-rich castings. By separating carbon-rich materials (like paper or cardboard) and nitrogen-rich food scraps, you can maintain a balanced bin that smells like fresh rain rather than rot. Reduce landfill waste today by starting your own indoor bin!",
+    readTime: "4 min read",
+    image: "https://images.unsplash.com/photo-1545241047-6083a3684587?auto=format&fit=crop&q=80&w=800",
+    colSpan: "lg:col-span-4",
+    isSpecial: false,
+    textOnly: false, // Changed to false to ensure a beautiful cover image displays!
+  },
+  {
+    category: "Sustainability",
+    tagIcon: "co2",
+    tagClass: "text-emerald-700 bg-emerald-50 border border-emerald-100",
+    title: "The Carbon Footprint of Food Waste",
+    description: "How throwing away food contributes directly to global carbon emissions, and simple carbon-reducing home habits.",
+    content: "Every year, roughly one-third of all food produced for human consumption is lost or wasted. When we discard edible food, we aren't just throwing away organic matter; we are wasting the massive amounts of water, energy, land, and fuel used to grow, package, and transport that food.\n\nOnce food ends up in landfills, it decomposes under anaerobic (oxygen-free) conditions, releasing methane—a greenhouse gas that is up to 25 times more potent than carbon dioxide at trapping heat in the atmosphere. In fact, if food waste were a country, it would be the third-largest emitter of greenhouse gases in the world, right after China and the United States. By planning meals, storing food correctly, and donating surplus items through apps like FoodLink, you can significantly reduce your carbon footprint and help preserve global resources.",
+    readTime: "6 min read",
+    image: "https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&q=80&w=800",
+    colSpan: "lg:col-span-4",
+    isSpecial: false,
+    textOnly: false,
+  },
+  {
+    category: "Sustainability",
+    tagIcon: "shopping_cart",
+    tagClass: "text-emerald-700 bg-emerald-50 border border-emerald-100",
+    title: "Zero-Waste Grocery Shopping Hacks",
+    description: "Actionable instructions on smart bulk buying, choosing packaging-free produce, and minimizing checkout waste.",
+    content: "Heading to the grocery store is one of the most common ways single-use plastics enter our homes. From plastic produce bags to pre-packaged grains, the waste adds up quickly. Zero-waste grocery shopping is about shifting habits and preparing before you leave the house.\n\nFirst, invest in a set of reusable cotton produce bags and lightweight glass jars. When shopping, seek out bulk bins where you can weigh your container before filling it with oats, pasta, nuts, or spices. Avoid plastic-wrapped vegetables and opt for loose, single items instead. Not only does this cut down on packaging, but it also allows you to buy only what you need, reducing subsequent food waste. Finally, bring sturdy canvas tote bags to carry everything home. Shopping consciously is a simple yet powerful way to live sustainably.",
+    readTime: "5 min read",
+    image: "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&q=80&w=800",
+    colSpan: "lg:col-span-4",
+    isSpecial: false,
+    textOnly: false,
+  },
+  {
+    category: "Sustainability",
+    tagIcon: "eco",
+    tagClass: "text-emerald-700 bg-emerald-50 border border-emerald-100",
+    title: "The Rise of Circular Food Economies",
+    description: "How cities worldwide are transforming waste streams into organic fertilizer, energy, and recycled packaging.",
+    content: "Our current global food system is linear: we take resources from nature, make food, and discard the surplus as waste. A circular food economy, however, aims to mimic natural systems where waste does not exist. In a circular model, nutrients are cycled back into the soil, surplus food is redistributed to feed hungry communities, and unavoidable by-products are transformed into new materials or bioenergy.\n\nCities like Amsterdam and Tokyo are leading the charge by implementing local food loops. Restaurants donate food scraps to urban farms, which use the organic compost to grow fresh herbs and vegetables sold back to those same restaurants. Unavoidable waste is collected to generate clean biogas, powering delivery vehicles. Embracing circularity is essential for building resilient urban centers and mitigating agricultural environmental impact.",
+    readTime: "7 min read",
+    image: "https://images.unsplash.com/photo-1532996122724-e3c354a0b15b?auto=format&fit=crop&q=80&w=800",
+    colSpan: "lg:col-span-4",
+    isSpecial: false,
+    textOnly: false,
+  },
+
+  // ── STORAGE TIPS ARTICLES ──
+  {
+    category: "Storage",
+    tagIcon: "kitchen",
+    tagClass: "text-secondary bg-surface-container-high/90 border border-outline-variant",
+    title: "The Perfect Fridge Topology",
+    description: "Stop letting your crisper drawer become a graveyard. Learn the science of temperature zones in your refrigerator to maximize food lifespan.",
+    content: "Proper refrigeration is key to extending the life of your food, but did you know that your fridge has distinct temperature zones? Storing items in the wrong place can cause premature spoilage or mold.\n\nHere is how to organize your fridge for optimal preservation:\n- **Top Shelves**: The temperature here is relatively consistent but slightly warmer. Best for ready-to-eat foods, leftovers, drinks, and fresh herbs.\n- **Bottom Shelves**: This is the coldest part of the main cabinet. Store raw meat, fish, and dairy products here to prevent temperature fluctuations.\n- **Crisper Drawers**: Designed to hold humidity. Store vegetables in the high-humidity drawer, and fruits in the low-humidity drawer to keep them crisp.\n- **Fridge Door**: The warmest zone due to frequent opening. Keep condiments, juices, and jarred goods here—never store milk or eggs in the door!",
+    readTime: "3 min read",
+    image: "https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&q=80&w=800",
+    colSpan: "lg:col-span-4",
+    isSpecial: false,
+    textOnly: false,
+  },
+  {
+    category: "Storage",
+    tagIcon: "liquor",
+    tagClass: "text-secondary bg-surface-container-high/90 border border-outline-variant",
+    title: "Art of Fermentation: Preserve Everything",
+    description: "Turn excess cabbage, onions, and cucumbers into delicious probiotic pickles that can last in your pantry for months.",
+    content: "Before refrigerators existed, fermentation was a vital survival skill. Today, it is celebrated as an art form that transforms ordinary vegetables into complex, sour, and nutrient-rich delicacies. Fermentation uses lactic acid bacteria to preserve food naturally, preventing the growth of harmful pathogens.\n\nTo start fermenting at home, all you need is fresh vegetables, non-iodized salt, and clean glass jars. Chop cabbage finely to make sauerkraut, or slice cucumbers and carrots for quick pickles. Submerge the vegetables completely in a 2% to 3% saltwater brine to keep oxygen out, which encourages beneficial bacteria to thrive. Within days, you will notice carbon dioxide bubbles forming—a sign of active fermentation. Store your fermented jars in a cool, dark pantry to enjoy gut-friendly food all year long.",
+    readTime: "7 min read",
+    image: "https://images.unsplash.com/photo-1601004890684-d8cbf643f5f2?auto=format&fit=crop&q=80&w=800",
+    colSpan: "lg:col-span-4",
+    isSpecial: false,
+    textOnly: false,
+  },
+  {
+    category: "Storage",
+    tagIcon: "ac_unit",
+    tagClass: "text-secondary bg-surface-container-high/90 border border-outline-variant",
+    title: "Mastering the Freezer: Prep & Freeze Guide",
+    description: "Learn which foods freeze well, the correct blanching techniques, and how to organize your freezer to avoid freezer burn.",
+    content: "Your freezer is a time machine for food, stopping bacterial growth in its tracks. However, freezing incorrectly can lead to freezer burn—dry, icy patches that ruin the taste and texture of your food. Mastering the freezer requires simple prep steps.\n\nFirst, blanch green vegetables like broccoli or spinach in boiling water for 1-2 minutes, then plunge them into ice water before freezing. This stops enzymes that degrade flavor and color. Second, lay fruits or berries flat on a baking sheet to freeze individually before transferring them to bags; this prevents them from sticking together in a solid block. Finally, use airtight, freezer-safe containers or vacuum-sealed bags to minimize air exposure. Label each container with the date so you always know what to eat first.",
+    readTime: "5 min read",
+    image: "https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?auto=format&fit=crop&q=80&w=800",
+    colSpan: "lg:col-span-4",
+    isSpecial: false,
+    textOnly: false,
+  },
+  {
+    category: "Storage",
+    tagIcon: "restaurant",
+    tagClass: "text-secondary bg-surface-container-high/90 border border-outline-variant",
+    title: "Ethylene Gas: The Silent Fruit Ripener",
+    description: "Why storing apples near bananas speeds up spoilage, and how to group fruits and vegetables to keep them crisp.",
+    content: "Have you ever wondered why your avocados go from rock-hard to mushy overnight when placed next to bananas? The culprit is ethylene gas, a natural plant hormone released as gas that triggers the ripening process in fruits and vegetables.\n\nSome fruits produce large amounts of ethylene gas, while other vegetables are highly sensitive to it. Storing ethylene-producers (such as apples, bananas, avocados, and tomatoes) next to ethylene-sensitive produce (like leafy greens, broccoli, carrots, and cucumbers) will cause the latter to rot quickly. To prevent this silent spoilage, group your produce strategically: keep bananas separate on a hook, store leafy greens in the crisper drawer away from tomatoes, and store potatoes and onions in separate dark containers.",
+    readTime: "4 min read",
+    image: "https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?auto=format&fit=crop&q=80&w=800",
+    colSpan: "lg:col-span-4",
+    isSpecial: false,
+    textOnly: false,
+  },
+
+  // ── COMMUNITY STORIES ARTICLES ──
+  {
     category: "Community",
     tagIcon: "groups",
-    tagClass: "text-primary bg-surface/90",
+    tagClass: "text-primary bg-surface-container-high/90 border border-outline-variant",
     title: "The Logistics of Hope: How Excess Reaches Need",
-    description:
-      "A deep dive into the complex cold-chain logistics required to safely transport surplus food from commercial kitchens to community centers within a 4-hour window.",
+    description: "A deep dive into the complex cold-chain logistics required to safely transport surplus food from commercial kitchens to community centers.",
+    content: "Every day, commercial kitchens, hotels, and supermarkets end up with high-quality surplus food that is perfectly safe for consumption. However, getting this highly perishable food to community shelters and food banks requires precise logistical coordination.\n\nAt FoodLink, we deploy a smart routing system that connects food donors with volunteer couriers and community kitchens. Because prepared hot food has a strict safety window, our logistics network operates under a 4-hour rule. Couriers carry insulated cold-chain bags, recording the temperature of food at pickup and delivery. By optimizing routes using real-time traffic data and mapping local hubs, we ensure that excess food is converted into fresh, dignified meals for families in need. Safe logistics is the bridge between surplus and hunger.",
     readTime: "5 min read",
-    image:
-      "https://lh3.googleusercontent.com/aida-public/AB6AXuCl6SCQHFWp66tG78jQf5Vp3Vre0xPcZr20xTkIwPJBmh8jFmNK6PQbEV2VCWPlNORyyolsZe9a1qc0pibDQI2V9X9ni1AggWBAXPHg2YaCx02Eno6e9LkNSbcHl6CBhQHQCLlAGYLQouLYcmKNpW6coUPwutxaox3n7fCq1u2i3lOGkQlsrHgiKLC6azv3HbVTphaHVhXaXGb_WSgyUFvQ5Z8QupSpXG4Tsni9UHJ3LQjc1Si5thWZimyHl7rgPRk2aTBNu5bPEas",
+    image: "https://images.unsplash.com/photo-1593113598332-cd288d649433?auto=format&fit=crop&q=80&w=800",
     colSpan: "lg:col-span-8",
     isSpecial: false,
     textOnly: false,
   },
   {
-    id: 2,
-    category: "Storage",
-    tagIcon: "kitchen",
-    tagClass: "text-secondary bg-surface/90",
-    title: "The Perfect Fridge Topology",
-    description:
-      "Stop letting your crisper drawer become a graveyard. Learn the science of temperature zones.",
-    readTime: "3 min read",
-    image:
-      "https://lh3.googleusercontent.com/aida-public/AB6AXuA6XM3OMsLKnnTvlpQuV7EfEJhdli1irmyr6-7x9RQCnMxjdvsE8C17iYAlCEu5-4y5WwxmUox8pY2qAnk6MFAb5ZdGsKPh9r3JGSsG93OLDgeX7EKgGYo8BNC4opgSxn62APRbZJwCg445KiidiWCS_RM6z7QddFryAGScica7G01BLy_LrKEUK0Nj4KUw9N9C2P29pARpCfGTl-zugkCc-GB8Lmn3e_u9mEy9mM_H_x1sme_TtK28lnOFZkpatCcuSOkVcNI5e6I",
-    colSpan: "lg:col-span-4",
-    isSpecial: false,
-    textOnly: false,
-  },
-  {
-    id: 3,
-    category: "Sustainability",
-    tagIcon: "eco",
-    tagClass: "text-primary bg-surface-container-low",
-    title: "Composting 101 for Urban Dwellers",
-    description:
-      "No yard? No problem. How to start odorless indoor composting systems.",
-    readTime: "4 min read",
-    colSpan: "lg:col-span-4",
-    isSpecial: false,
-    textOnly: true,
-  },
-  {
-    id: 4,
     category: "Community",
     tagLabel: "Partner Spotlight",
     tagIcon: "inventory_2",
-    tagClass: "text-secondary bg-white shadow-sm",
+    tagClass: "text-secondary bg-white shadow-sm border border-outline-variant",
     title: "How 'The Daily Bread' Bakery Cut Waste to Zero",
-    description:
-      "An interview with head baker Sarah Jenkins on adopting predictive baking models and dynamic surplus routing.",
+    description: "An interview with head baker Sarah Jenkins on adopting predictive baking models and dynamic surplus routing.",
+    content: "Baking is traditionally a business of abundance: customers expect shelves to be fully stocked with fresh bread and pastries until closing time. But this model generates significant daily waste. We sat down with Sarah Jenkins, head baker at 'The Daily Bread', to learn how they achieved zero waste.\n\n'We started by using predictive models that analyze past sales data, weather patterns, and local events to adjust our daily dough quantities,' Sarah explains. 'For the leftover baked goods we do produce, we list them on the FoodLink platform. Every evening, couriers collect the surplus bread and deliver it to nearby centers. By utilizing predictive modeling and partnering with local networks, we have completely eliminated our waste stream while supporting our community.'",
     readTime: "6 min read",
+    image: "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&q=80&w=800",
     colSpan: "lg:col-span-8",
     isSpecial: true,
     textOnly: false,
   },
+  {
+    category: "Community",
+    tagIcon: "volunteer_activism",
+    tagClass: "text-primary bg-surface-container-high/90 border border-outline-variant",
+    title: "Feeding 500: A Day at Hope Kitchen",
+    description: "A moving story about how volunteer networks transformed commercial surplus food into 500 hot nutritious meals in downtown Jakarta.",
+    content: "It is 6:00 AM at Hope Kitchen in downtown Jakarta, and the scent of freshly chopped garlic and ginger fills the air. Today, the kitchen team is preparing to serve hot meals to over 500 vulnerable individuals, using food sourced entirely from surplus donations.\n\n'Before we joined FoodLink, planning a menu was a daily guessing game,' says Chef Budi, the lead volunteer. 'Now, we receive real-time notifications about surplus ingredients from local hotels and supermarkets. Yesterday, we received 50kg of fresh chicken and prime organic vegetables that would have gone to waste. Our volunteer network quickly prepped, cooked, and packed these ingredients into warm, balanced boxes. Seeing the smiles of families receiving these meals makes every early morning worth it.'",
+    readTime: "8 min read",
+    image: "https://images.unsplash.com/photo-1488521787991-ed7bbaae773c?auto=format&fit=crop&q=80&w=800",
+    colSpan: "lg:col-span-4",
+    isSpecial: false,
+    textOnly: false,
+  },
+  {
+    category: "Community",
+    tagIcon: "agriculture",
+    tagClass: "text-primary bg-surface-container-high/90 border border-outline-variant",
+    title: "Rescuing Rural Harvests: The Farm Connection",
+    description: "How rural farming collectives use FoodLink to donate secondary grade produce directly to soup kitchens.",
+    content: "Food waste doesn't just happen in retail or home kitchens; it often starts at the farm. Farmers frequently discard secondary grade produce—often called 'ugly food' because it is oddly shaped or bruised—even though it is completely fresh and nutritious.\n\nBy partnering with rural farming collectives, FoodLink is changing this narrative. We coordinate bulk pickups of excess harvest directly from farms, bypass traditional commercial packaging requirements, and route the produce to local community kitchens. 'We are proud to see our hard work feeding families instead of compost piles,' says Pak Agus, a farming collective leader. Connecting agriculture directly with food rescue networks is a win-win for sustainability and hunger relief.",
+    readTime: "6 min read",
+    image: "https://images.unsplash.com/photo-1500937386664-56d1dfef3854?auto=format&fit=crop&q=80&w=800",
+    colSpan: "lg:col-span-4",
+    isSpecial: false,
+    textOnly: false,
+  }
 ];
 
-const StepItem = ({ color, num, text }) => (
-  <li className="flex items-start">
-    <span
-      className={`flex-shrink-0 w-6 h-6 rounded-full ${color} flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5`}
-    >
-      {num}
-    </span>
-    <span className="font-body-md text-body-md text-on-surface">{text}</span>
-  </li>
-);
-
 export default function ResourcesPage() {
+  const [articles, setArticles] = useState(DEFAULT_ARTICLES);
   const [activeFilter, setActiveFilter] = useState("All");
   const [email, setEmail] = useState("");
   const [isSubscribed, setIsSubscribed] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(4);
+  const [selectedArticle, setSelectedArticle] = useState(null);
 
-  const handleSubscribe = (e) => {
+  // Fetch articles from Supabase with automatic seed & update fallback
+  useEffect(() => {
+    const fetchAndSeedArticles = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("articles")
+          .select("*")
+          .order("created_at", { ascending: true });
+
+        if (error) {
+          console.warn("Could not query 'articles' table. Falling back to default articles.", error);
+          setArticles(DEFAULT_ARTICLES);
+          return;
+        }
+
+        if (data && data.length > 0) {
+          // Merge database articles with DEFAULT_ARTICLES, using DEFAULT_ARTICLES as a fallback for missing/broken data!
+          const merged = DEFAULT_ARTICLES.map(defaultArt => {
+            const dbItem = data.find(item => item.title.toLowerCase() === defaultArt.title.toLowerCase());
+            if (!dbItem) return defaultArt;
+            
+            // Validate image URL: must be non-empty and start with http/https
+            const hasValidImage = dbItem.image && dbItem.image.startsWith("http");
+            
+            return {
+              id: dbItem.id,
+              category: dbItem.category || defaultArt.category,
+              tagIcon: dbItem.tag_icon || defaultArt.tagIcon,
+              tagClass: dbItem.tag_class || defaultArt.tagClass,
+              tagLabel: dbItem.tag_label || defaultArt.tagLabel,
+              title: dbItem.title || defaultArt.title,
+              description: dbItem.description || defaultArt.description,
+              content: dbItem.content || defaultArt.content,
+              readTime: dbItem.read_time || defaultArt.readTime,
+              image: hasValidImage ? dbItem.image : defaultArt.image,
+              colSpan: dbItem.col_span || defaultArt.colSpan || "lg:col-span-4",
+              isSpecial: dbItem.is_special !== undefined ? dbItem.is_special : defaultArt.isSpecial,
+              textOnly: dbItem.text_only !== undefined ? dbItem.text_only : defaultArt.textOnly
+            };
+          });
+          setArticles(merged);
+
+          // If the table doesn't have at least 12 articles, try seeding the missing ones in the background
+          if (data.length < 12) {
+            console.log("Database has fewer than 12 articles. Attempting to seed missing articles...");
+            const missingArticles = DEFAULT_ARTICLES.filter(
+              defaultArt => !data.some(dbItem => dbItem.title.toLowerCase() === defaultArt.title.toLowerCase())
+            );
+            
+            if (missingArticles.length > 0) {
+              const seedData = missingArticles.map(item => ({
+                category: item.category,
+                tag_icon: item.tagIcon,
+                tag_class: item.tagClass,
+                tag_label: item.tagLabel || null,
+                title: item.title,
+                description: item.description,
+                content: item.content,
+                read_time: item.readTime,
+                image: item.image || null,
+                col_span: item.colSpan || "lg:col-span-4",
+                is_special: item.isSpecial || false,
+                text_only: item.textOnly || false
+              }));
+              let { error: seedError } = await supabase.from("articles").insert(seedData);
+              if (seedError && seedError.message && seedError.message.includes("content")) {
+                const fallbackSeedData = seedData.map(({ content, ...rest }) => rest);
+                await supabase.from("articles").insert(fallbackSeedData);
+              }
+            }
+          }
+        } else {
+          // Table is empty, seed it
+          console.log("Database 'articles' table is empty. Seeding initial 12 articles...");
+          const seedData = DEFAULT_ARTICLES.map(item => ({
+            category: item.category,
+            tag_icon: item.tagIcon,
+            tag_class: item.tagClass,
+            tag_label: item.tagLabel || null,
+            title: item.title,
+            description: item.description,
+            content: item.content,
+            read_time: item.readTime,
+            image: item.image || null,
+            col_span: item.colSpan || "lg:col-span-4",
+            is_special: item.isSpecial || false,
+            text_only: item.textOnly || false
+          }));
+
+          let { error: seedError } = await supabase
+            .from("articles")
+            .insert(seedData);
+
+          if (seedError && seedError.message && seedError.message.includes("content")) {
+            console.warn("Seeding with 'content' column failed. Retrying without 'content' column...");
+            const fallbackSeedData = seedData.map(({ content, ...rest }) => rest);
+            const { error: retryError } = await supabase
+              .from("articles")
+              .insert(fallbackSeedData);
+            if (retryError) {
+              console.error("Retry seeding failed:", retryError);
+            }
+          } else if (seedError) {
+            console.error("Error seeding articles:", seedError);
+          }
+          setArticles(DEFAULT_ARTICLES);
+        }
+      } catch (err) {
+        console.warn("Failed to fetch/seed articles. Using default local articles.", err);
+        setArticles(DEFAULT_ARTICLES);
+      }
+    };
+    fetchAndSeedArticles();
+  }, []);
+
+  const handleSubscribe = async (e) => {
     e.preventDefault();
     if (email.trim()) {
+      try {
+        const { error } = await supabase
+          .from("newsletter_subscribers")
+          .insert([{ email: email.trim() }]);
+
+        if (error) {
+          console.warn("Could not insert subscriber to database. Showing success fallback.", error);
+        }
+      } catch (err) {
+        console.warn("Error subscribing:", err);
+      }
       setIsSubscribed(true);
       setEmail("");
     }
@@ -86,8 +311,78 @@ export default function ResourcesPage() {
 
   const filteredArticles =
     activeFilter === "All"
-      ? articlesData
-      : articlesData.filter((a) => a.category === activeFilter);
+      ? articles
+      : articles.filter((a) => a.category.toLowerCase().includes(activeFilter.toLowerCase()) || activeFilter.toLowerCase().includes(a.category.toLowerCase()));
+
+  const displayedArticles = filteredArticles.slice(0, visibleCount);
+
+  // Detail View of a single selected article
+  if (selectedArticle) {
+    return (
+      <main className="flex-grow bg-slate-50 py-12 md:py-16">
+        <div className="px-margin-mobile md:px-margin-desktop max-w-3xl mx-auto">
+          {/* Back button with smooth transition back to the article grid section */}
+          <button
+            onClick={() => {
+              setSelectedArticle(null);
+              // Wait slightly for DOM to render the grid, then scroll directly to `#articles-grid`
+              setTimeout(() => {
+                document.getElementById("articles-grid")?.scrollIntoView({ behavior: "instant" });
+              }, 30);
+            }}
+            className="flex items-center gap-2 text-primary font-semibold hover:text-primary-dark mb-8 group cursor-pointer"
+          >
+            <span className="material-symbols-outlined group-hover:-translate-x-1 transition-transform">
+              arrow_back
+            </span>
+            Back to Articles
+          </button>
+
+          {/* Article Full Page Card */}
+          <article className="bg-white rounded-3xl shadow-level-3 border border-outline-variant overflow-hidden animate-scale-up">
+            {/* Cover image */}
+            {selectedArticle.image && (
+              <div className="w-full h-80 md:h-[450px] relative">
+                <img
+                  src={selectedArticle.image}
+                  alt={selectedArticle.title}
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent"></div>
+                <div
+                  className={`absolute top-6 left-6 px-3 py-1 rounded-full font-label-sm text-label-sm flex items-center gap-1 backdrop-blur bg-white/90 text-on-surface`}
+                >
+                  <span className="material-symbols-outlined text-[14px]">
+                    {selectedArticle.tagIcon}
+                  </span>{" "}
+                  {selectedArticle.category}
+                </div>
+              </div>
+            )}
+
+            <div className="p-8 md:p-12">
+              <div className="flex items-center gap-4 text-xs text-on-surface-variant mb-4">
+                <span>{selectedArticle.readTime}</span>
+                <span>•</span>
+                <span>Published recently</span>
+              </div>
+              <h1 className="font-headline-xl text-headline-xl text-on-surface mb-6 leading-tight">
+                {selectedArticle.title}
+              </h1>
+              <p className="font-body-lg text-body-lg text-on-surface-variant italic mb-8 border-l-4 border-primary pl-4">
+                "{selectedArticle.description}"
+              </p>
+              
+              {/* Body text with whitespace pre-line to format paragraphs nicely */}
+              <div className="font-body-md text-body-md text-on-surface-variant space-y-6 leading-relaxed whitespace-pre-line">
+                {selectedArticle.content}
+              </div>
+            </div>
+          </article>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="flex-grow">
@@ -112,18 +407,17 @@ export default function ResourcesPage() {
               leftovers into delicious meals.
             </p>
             <div className="flex items-center gap-4 pt-4">
-              <button className="font-label-md text-label-md bg-primary-container text-on-primary px-6 py-3 rounded-full ring-1 ring-inset ring-black/10 hover:-translate-y-1 transition-transform shadow-sm flex items-center gap-2">
+              <button 
+                onClick={() => {
+                  document.getElementById("articles-grid")?.scrollIntoView({ behavior: "smooth" });
+                }}
+                className="font-label-md text-label-md bg-primary text-on-primary px-6 py-3 rounded-full hover:bg-primary-dark hover:scale-[1.02] active:scale-[0.98] transition-all shadow-sm flex items-center gap-2 cursor-pointer"
+              >
                 Read Article{" "}
                 <span className="material-symbols-outlined text-[18px]">
                   arrow_forward
                 </span>
               </button>
-              <span className="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1">
-                <span className="material-symbols-outlined text-[16px]">
-                  schedule
-                </span>{" "}
-                8 min read
-              </span>
             </div>
           </div>
           <div className="lg:col-span-7 order-1 lg:order-2">
@@ -131,7 +425,7 @@ export default function ResourcesPage() {
               <img
                 alt="Fresh vegetables and groceries arranged neatly on a kitchen counter"
                 className="w-full h-full object-cover object-center"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuC3xB4qVma-riydKClpy9taryKYIOroAhDb76wskdtf0nPjOF_Hu4yZpSD8NPnGbnCNTM1XTL9TMqVCRAzHctM4Veu0drLE_ZlyLVQJvNrtdubkk18O-yAYcUQzce8ghkMqqjAplEoE2IF5ppWSiMMwTp2ywLk1RSZrtxC6srBbSRBIljwh47enx_f-WFHyqGMOoigPIoqRKmF-BCR5xX2CwcpAwDF2nJOma0aEj60NOynANt0PuD3mvimIl7M-XB3C-g3lPsJ-x1Y"
+                src={blogFeaturedIllustration}
               />
             </div>
           </div>
@@ -139,7 +433,7 @@ export default function ResourcesPage() {
       </section>
 
       {/* ══ 3. BLOG: Filter + Articles Grid ══ */}
-      <section className="px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto py-16">
+      <section id="articles-grid" className="px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto py-16 scroll-mt-24">
         <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-6 pb-8 border-b border-outline-variant mb-12">
           <h2 className="font-headline-xl text-headline-xl text-on-surface">
             Insights &amp; Articles
@@ -156,8 +450,11 @@ export default function ResourcesPage() {
             ].map((f) => (
               <button
                 key={f.key}
-                className={`px-4 py-2 rounded-full font-label-md text-label-md border border-outline-variant hover:bg-surface-variant transition-colors flex items-center gap-2 ${activeFilter === f.key ? "bg-surface-container-high text-primary" : "bg-surface text-on-surface-variant"}`}
-                onClick={() => setActiveFilter(f.key)}
+                className={`px-4 py-2 rounded-full font-label-md text-label-md border border-outline-variant hover:bg-surface-variant transition-colors flex items-center gap-2 cursor-pointer ${activeFilter === f.key ? "bg-surface-container-high text-primary font-semibold" : "bg-surface text-on-surface-variant"}`}
+                onClick={() => {
+                  setActiveFilter(f.key);
+                  setVisibleCount(4); // Reset visible count on filter change
+                }}
               >
                 {f.icon && (
                   <span className="material-symbols-outlined text-[16px]">
@@ -171,11 +468,15 @@ export default function ResourcesPage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-gutter">
-          {filteredArticles.map((article) => {
+          {displayedArticles.map((article) => {
             if (article.textOnly)
               return (
                 <article
-                  key={article.id}
+                  key={article.id || article.title}
+                  onClick={() => {
+                    setSelectedArticle(article);
+                    window.scrollTo({ top: 0, behavior: "instant" });
+                  }}
                   className={`${article.colSpan} bg-white rounded-2xl border border-outline-variant shadow-level-2 overflow-hidden hover:-translate-y-1 transition-transform group cursor-pointer flex flex-col h-full`}
                 >
                   <div className="p-6 md:p-8 flex flex-col h-full justify-between">
@@ -199,7 +500,7 @@ export default function ResourcesPage() {
                       <span className="font-label-sm text-label-sm text-on-surface-variant">
                         {article.readTime}
                       </span>
-                      <span className="material-symbols-outlined text-primary">
+                      <span className="material-symbols-outlined text-primary group-hover:translate-x-1 transition-transform">
                         arrow_forward
                       </span>
                     </div>
@@ -210,7 +511,11 @@ export default function ResourcesPage() {
             if (article.isSpecial)
               return (
                 <article
-                  key={article.id}
+                  key={article.id || article.title}
+                  onClick={() => {
+                    setSelectedArticle(article);
+                    window.scrollTo({ top: 0, behavior: "instant" });
+                  }}
                   className={`${article.colSpan} bg-surface-container-low rounded-2xl border border-outline-variant shadow-level-2 overflow-hidden hover:-translate-y-1 transition-transform group cursor-pointer flex flex-col sm:flex-row h-full`}
                 >
                   <div className="sm:w-2/5 h-48 sm:h-auto overflow-hidden bg-primary/10 relative flex items-center justify-center">
@@ -237,7 +542,7 @@ export default function ResourcesPage() {
                       <span className="font-label-sm text-label-sm text-on-surface-variant">
                         {article.readTime}
                       </span>
-                      <span className="material-symbols-outlined text-primary">
+                      <span className="material-symbols-outlined text-primary group-hover:translate-x-1 transition-transform">
                         arrow_forward
                       </span>
                     </div>
@@ -247,7 +552,11 @@ export default function ResourcesPage() {
 
             return (
               <article
-                key={article.id}
+                key={article.id || article.title}
+                onClick={() => {
+                  setSelectedArticle(article);
+                  window.scrollTo({ top: 0, behavior: "instant" });
+                }}
                 className={`${article.colSpan} bg-white rounded-2xl border border-outline-variant shadow-level-2 overflow-hidden hover:-translate-y-1 transition-transform group cursor-pointer flex flex-col sm:flex-row h-full`}
               >
                 <div className="sm:w-1/2 h-48 sm:h-auto overflow-hidden bg-surface-container-low relative">
@@ -276,7 +585,7 @@ export default function ResourcesPage() {
                     <span className="font-label-sm text-label-sm text-on-surface-variant">
                       {article.readTime}
                     </span>
-                    <span className="material-symbols-outlined text-primary">
+                    <span className="material-symbols-outlined text-primary group-hover:translate-x-1 transition-transform">
                       arrow_forward
                     </span>
                   </div>
@@ -286,12 +595,17 @@ export default function ResourcesPage() {
           })}
         </div>
 
-        <div className="mt-12 flex justify-center">
-          <button className="font-label-md text-label-md px-6 py-3 rounded-full border-2 border-primary text-primary hover:bg-primary/5 transition-colors flex items-center gap-2">
-            Load More Articles{" "}
-            <span className="material-symbols-outlined">expand_more</span>
-          </button>
-        </div>
+        {visibleCount < filteredArticles.length && (
+          <div className="mt-12 flex justify-center">
+            <button 
+              onClick={() => setVisibleCount(prev => prev + 4)}
+              className="font-label-md text-label-md px-6 py-3 rounded-full border-2 border-primary text-primary hover:bg-primary/5 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center gap-2 cursor-pointer"
+            >
+              Load More Articles{" "}
+              <span className="material-symbols-outlined">expand_more</span>
+            </button>
+          </div>
+        )}
       </section>
 
       {/* ══ 4. Newsletter ══ */}
@@ -346,7 +660,7 @@ export default function ResourcesPage() {
                 value={email}
               />
               <button
-                className="font-label-md text-label-md bg-primary-container text-on-primary px-8 py-3 rounded-full ring-1 ring-inset ring-black/10 hover:opacity-90 transition-opacity shadow-sm whitespace-nowrap"
+                className="font-label-md text-label-md bg-primary text-on-primary px-8 py-3 rounded-full hover:bg-primary-dark hover:scale-[1.02] active:scale-[0.98] transition-all shadow-sm whitespace-nowrap cursor-pointer"
                 type="submit"
               >
                 Subscribe

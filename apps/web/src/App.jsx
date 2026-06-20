@@ -60,6 +60,11 @@ export default function App() {
     checkSession();
   }, []);
 
+  // Scroll to top of the page on route/page change
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [currentPage]);
+
   // Dipanggil dari LoginPage setelah login berhasil
   const handleLogin = (user) => {
     setCurrentUser(user);
@@ -99,15 +104,15 @@ export default function App() {
           <Stats />
           <HowItWorks />
           <Partners />
-          <Testimonials />
+          <Testimonials setCurrentPage={setCurrentPage} />
           <CTA setCurrentPage={setCurrentPage} />
         </main>
       )}
 
       {/* ── INFO PAGES ── */}
-      {currentPage === "impact" && <ImpactPage />}
+      {currentPage === "impact" && <ImpactPage setCurrentPage={setCurrentPage} />}
       {currentPage === "resources" && <ResourcesPage />}
-      {currentPage === "how-it-works" && <HowItWorksPage />}
+      {currentPage === "how-it-works" && <HowItWorksPage setCurrentPage={setCurrentPage} />}
       {currentPage === "about-us" && <AboutUsPage />}
       {currentPage === "contact-us" && <ContactUsPage />}
 

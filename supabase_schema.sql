@@ -38,3 +38,90 @@ create policy "Anyone can insert a profile." on public.profiles
 
 create policy "Users can update their own profile." on public.profiles
   for update using (auth.uid() = id);
+
+-- Create a table for user-submitted reviews
+create table public.reviews (
+  id uuid default gen_random_uuid() primary key,
+  name text not null,
+  role text not null,
+  type text not null check (type in ('donor', 'recipient')),
+  rating integer not null check (rating >= 1 and rating <= 5),
+  text text not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+-- Enable Row Level Security (RLS)
+alter table public.reviews enable row level security;
+
+-- Create policies so that anyone can read reviews, and anyone can write reviews
+create policy "Reviews are viewable by everyone." on public.reviews
+  for select using (true);
+
+create policy "Anyone can insert a review." on public.reviews
+  for insert with check (true);
+
+-- Create a table for articles
+create table public.articles (
+  id uuid default gen_random_uuid() primary key,
+  category text not null,
+  tag_icon text not null,
+  tag_class text not null,
+  tag_label text,
+  title text not null,
+  description text not null,
+  content text,
+  read_time text not null,
+  image text,
+  col_span text,
+  is_special boolean default false,
+  text_only boolean default false,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+-- Enable Row Level Security (RLS)
+alter table public.articles enable row level security;
+
+-- Create policies so that anyone can read articles, and anyone can write articles (to allow client seeding)
+create policy "Articles are viewable by everyone." on public.articles
+  for select using (true);
+
+create policy "Anyone can insert an article." on public.articles
+  for insert with check (true);
+
+-- Create a table for newsletter subscribers
+create table public.newsletter_subscribers (
+  id uuid default gen_random_uuid() primary key,
+  email text not null unique,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+-- Enable Row Level Security (RLS)
+alter table public.newsletter_subscribers enable row level security;
+
+-- Create select and insert policies
+create policy "Anyone can subscribe to newsletter." on public.newsletter_subscribers
+  for insert with check (true);
+
+
+-- Create a table for contact messages
+create table public.contact_messages (
+  id uuid default gen_random_uuid() primary key,
+  first_name text not null,
+  last_name text not null,
+  email text not null,
+  inquiry_type text not null,
+  message text not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+-- Enable Row Level Security (RLS)
+alter table public.contact_messages enable row level security;
+
+-- Create policies so that anyone can insert a contact message
+create policy "Anyone can insert a contact message." on public.contact_messages
+  for insert with check (true);
+
+create policy "Contact messages are viewable by everyone." on public.contact_messages
+  for select using (true);
+
+

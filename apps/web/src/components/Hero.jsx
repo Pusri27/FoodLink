@@ -1,6 +1,7 @@
 import React from 'react';
+import heroIllustration from '../hero_illustration.png';
 
-export default function Hero() {
+export default function Hero({ setCurrentPage }) {
   return (
     <section className="relative pt-24 pb-16 md:pt-32 md:pb-24 px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto overflow-hidden">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
@@ -23,11 +24,17 @@ export default function Hero() {
             Our platform provides a seamless, professional logistics solution to connect surplus enterprise food resources with local communities in need. Precision tracking, automated matching, and verifiable impact reporting.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 pt-4">
-            <button className="font-label-md text-label-md bg-primary-container text-on-primary-container px-8 py-3.5 rounded-full ring-1 ring-inset ring-black/10 hover:opacity-90 transition-all active:scale-95 flex items-center justify-center gap-2 shadow-sm">
+            <button 
+              onClick={() => setCurrentPage("register-donor")}
+              className="font-label-md text-label-md bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white px-8 py-3.5 rounded-full hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 ease-out flex items-center justify-center gap-2 shadow-md hover:shadow-lg cursor-pointer"
+            >
               <span className="material-symbols-outlined text-[20px]">volunteer_activism</span>
               Donate Food
             </button>
-            <button className="font-label-md text-label-md bg-surface text-on-surface px-8 py-3.5 rounded-full border border-outline hover:bg-surface-container-low transition-all active:scale-95 flex items-center justify-center gap-2">
+            <button 
+              onClick={() => setCurrentPage("register-recipient")}
+              className="font-label-md text-label-md bg-white hover:bg-slate-50 text-slate-800 px-8 py-3.5 rounded-full border border-slate-200 hover:border-slate-300 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 ease-out flex items-center justify-center gap-2 shadow-sm hover:shadow-md cursor-pointer"
+            >
               <span className="material-symbols-outlined text-[20px]">handshake</span>
               Request Assistance
             </button>
@@ -39,7 +46,7 @@ export default function Hero() {
           <img 
             alt="A corporate memphis style illustration showing diverse logistical workers and community members collaborating around a bright green delivery truck. Workers in aprons are passing wooden crates filled with fresh vegetables and bread. The scene is lively and professional, utilizing a sophisticated palette of deep greens, vibrant oranges, and soft creams against a minimalist light-mode background with subtle abstract line-art doodles floating around." 
             className="w-full h-full object-cover" 
-            src="https://lh3.googleusercontent.com/aida/AP1WRLsNOJueAbrg6SiYLUcZ0oPIrEKTT_XY-rkO4Dvq7e8CSHcXjgHDIhBfhV2i2fLa2ycxEHZwgmXqIrfxy4vMQmLgOqJ2fUngJ-SQ3dZrs8qhMdB6iPhJSUNKnZeIBhUpmd0GFClhClBhTX1EG6p05lthIRCFJyzcgmJBmzJw_Q9701oDpO1E63ILHiGUbywU9L4ATzsUHyDyVI88TuqAg_01gUV_NoRaZvy17MYFlL_QxBN89hCfoytIads"
+            src={heroIllustration}
           />
           {/* Decorative elements overlaying image */}
           <div className="absolute bottom-6 left-6 bg-white/90 backdrop-blur-sm p-4 rounded-xl shadow-level-2 border border-outline-variant flex items-center gap-3">

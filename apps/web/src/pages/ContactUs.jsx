@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { supabase } from "../supabaseClient";
 
 export default function ContactUsPage() {
   const [formData, setFormData] = useState({
@@ -17,10 +18,27 @@ export default function ContactUsPage() {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    console.log("Form submitted:", formData);
-    // TODO: Add form submission logic
+    try {
+      const { error } = await supabase
+        .from("contact_messages")
+        .insert([
+          {
+            first_name: formData.firstName,
+            last_name: formData.lastName,
+            email: formData.email,
+            inquiry_type: formData.inquiryType,
+            message: formData.message
+          }
+        ]);
+
+      if (error) {
+        console.warn("Could not insert message to database. Showing success fallback.", error);
+      }
+    } catch (err) {
+      console.warn("Error submitting contact message:", err);
+    }
     alert("Thank you for your message! We will get back to you soon.");
     setFormData({
       firstName: "",
@@ -30,6 +48,92 @@ export default function ContactUsPage() {
       message: "",
     });
   };
+
+  useEffect(() => {
+    let mapInstance = null;
+
+    // Load CSS dynamically
+    const cssId = 'leaflet-css';
+    if (!document.getElementById(cssId)) {
+      const link = document.createElement('link');
+      link.id = cssId;
+      link.rel = 'stylesheet';
+      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(link);
+    }
+
+    // Load Script dynamically
+    const scriptId = 'leaflet-script';
+    let script = document.getElementById(scriptId);
+
+    const initMap = () => {
+      const mapEl = document.getElementById('contact-map');
+      if (!window.L || !mapEl || mapInstance) return;
+
+      try {
+        // Jababeka Cikarang coordinates
+        const jababekaLatLng = [-6.2856, 107.1706];
+        mapInstance = window.L.map('contact-map', {
+          zoomControl: true,
+          attributionControl: true
+        }).setView(jababekaLatLng, 15);
+
+        // Sleek light maps style
+        window.L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+          subdomains: 'abcd',
+          maxZoom: 19
+        }).addTo(mapInstance);
+
+        const pulsingIcon = window.L.divIcon({
+          className: 'custom-leaflet-icon',
+          html: `<div class="relative w-5 h-5 bg-emerald-600 rounded-full border-2 border-white shadow-md flex items-center justify-center">
+                   <div class="absolute -inset-1.5 rounded-full bg-emerald-600 animate-ping opacity-60"></div>
+                 </div>`,
+          iconSize: [20, 20],
+          iconAnchor: [10, 10]
+        });
+
+        window.L.marker(jababekaLatLng, { icon: pulsingIcon })
+          .addTo(mapInstance)
+          .bindPopup(`
+            <div class="p-1 font-body-md" style="min-width: 180px;">
+              <h5 class="font-bold text-primary text-sm m-0 flex items-center gap-1">
+                <span class="material-symbols-outlined text-[16px] text-emerald-600" style="font-variation-settings: 'FILL' 1">location_on</span>
+                FoodLink Hub Bekasi
+              </h5>
+              <p class="text-xs text-on-surface-variant mt-1 mb-0">Jababeka Cikarang, Indonesia</p>
+            </div>
+          `)
+          .openPopup();
+      } catch (err) {
+        console.warn("Leaflet map initialization error in ContactUs:", err);
+      }
+    };
+
+    if (!script) {
+      script = document.createElement('script');
+      script.id = scriptId;
+      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+      script.onload = () => {
+        setTimeout(initMap, 50);
+      };
+      document.body.appendChild(script);
+    } else {
+      if (window.L) {
+        setTimeout(initMap, 50);
+      } else {
+        script.addEventListener('load', initMap);
+      }
+    }
+
+    return () => {
+      if (mapInstance) {
+        mapInstance.remove();
+        mapInstance = null;
+      }
+    };
+  }, []);
 
   const [expandedFaq, setExpandedFaq] = useState(null);
 
@@ -62,29 +166,29 @@ export default function ContactUsPage() {
     <main className="flex-grow max-w-container-max mx-auto w-full px-margin-mobile md:px-margin-desktop py-12 md:py-24 relative overflow-hidden">
       {/* Background Doodles */}
       <svg
-        className="absolute top-0 right-0 -mr-20 -mt-20 w-96 h-96 pointer-events-none z-0"
+        className="absolute top-0 right-0 -mr-20 -mt-20 w-96 h-96 pointer-events-none z-0 text-emerald-500"
         viewBox="0 0 200 200"
         xmlns="http://www.w3.org/2000/svg"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3.5"
+        strokeLinecap="round"
       >
-        <path className="doodle-path" d="M20,50 Q40,10 80,40 T150,20"></path>
-        <circle className="doodle-path" cx="160" cy="80" r="15"></circle>
-        <path
-          className="doodle-path"
-          d="M100,120 C130,100 160,150 180,110"
-        ></path>
+        <path d="M20,50 Q40,10 80,40 T150,20"></path>
+        <circle cx="160" cy="80" r="15"></circle>
+        <path d="M100,120 C130,100 160,150 180,110"></path>
       </svg>
       <svg
-        className="absolute bottom-0 left-0 -ml-20 -mb-20 w-80 h-80 pointer-events-none z-0"
+        className="absolute bottom-0 left-0 -ml-20 -mb-20 w-80 h-80 pointer-events-none z-0 text-orange-500"
         viewBox="0 0 200 200"
         xmlns="http://www.w3.org/2000/svg"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3.5"
+        strokeLinecap="round"
       >
-        <path
-          className="doodle-path"
-          d="M30,150 L60,120 L90,160 L120,110 L150,140"
-          stroke="#fd761a"
-        ></path>
+        <path d="M30,150 L60,120 L90,160 L120,110 L150,140"></path>
         <rect
-          className="doodle-path"
           height="30"
           transform="rotate(15 35 35)"
           width="30"
@@ -94,13 +198,16 @@ export default function ContactUsPage() {
       </svg>
 
       {/* Header Section */}
-      <div className="mb-16 text-center relative z-10">
-        <h1 className="font-display-lg-mobile md:font-display-lg text-display-lg-mobile md:text-display-lg text-primary mb-4">
-          We're Here to Help
+      <div className="mb-16 text-center relative z-10 max-w-3xl mx-auto">
+        <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-primary/10 text-primary border border-primary/20 font-label-sm text-label-sm mb-4 animate-fade-in">
+          <span className="material-symbols-outlined text-[16px]">contact_support</span>
+          Get in Touch
+        </span>
+        <h1 className="font-display-lg-mobile md:font-display-lg text-display-lg-mobile md:text-display-lg text-primary mb-6 leading-tight tracking-tight">
+          We're Here to <span className="bg-gradient-to-r from-primary via-emerald-600 to-primary bg-clip-text text-transparent">Help You Grow</span>
         </h1>
-        <p className="font-body-lg text-body-lg text-on-surface-variant max-w-2xl mx-auto">
-          Have questions about our logistics network or need support with your
-          account? Reach out to our team or find quick answers below.
+        <p className="font-body-lg text-body-lg text-on-surface-variant leading-relaxed">
+          Have questions about our logistics network, need technical support, or want to become a FoodLink partner? Reach out and our team will get back to you shortly.
         </p>
       </div>
 
@@ -301,39 +408,83 @@ export default function ContactUsPage() {
       </div>
 
       {/* Headquarters Map Section */}
-      <div className="mt-24">
-        <div className="mb-8 flex items-center justify-between">
-          <h2 className="font-headline-xl text-headline-xl text-on-surface">
-            Our Headquarters
-          </h2>
-          <span className="inline-flex items-center px-3 py-1 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm">
-            <span className="material-symbols-outlined text-[16px] mr-1">
-              location_on
+      <div className="mt-24 relative z-10">
+        <div className="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-secondary/10 text-secondary border border-secondary/20 font-label-sm text-label-sm mb-3">
+              <span className="material-symbols-outlined text-[16px]">location_on</span>
+              Our Presence
             </span>
-            Chicago, IL
+            <h2 className="font-headline-xl text-headline-xl text-on-surface">
+              Visit Our Headquarters
+            </h2>
+          </div>
+          <span className="inline-flex items-center self-start md:self-auto px-4 py-2 rounded-full bg-white shadow-sm border border-outline-variant text-on-surface-variant font-label-sm text-label-sm">
+            <span className="material-symbols-outlined text-[18px] mr-1.5 text-primary">
+              explore
+            </span>
+            Jababeka Cikarang, Indonesia
           </span>
         </div>
-        <div className="w-full h-96 bg-surface-variant rounded-xl border border-outline-variant overflow-hidden relative shadow-[0_4px_12px_rgba(0,0,0,0.05),0_1px_2px_rgba(0,0,0,0.05)]">
-          <img
-            alt="A high-altitude, top-down map view of the Chicago downtown area. The image features a modern, clean cartographic style suitable for a corporate logistics platform."
-            className="w-full h-full object-cover"
-            src="https://lh3.googleusercontent.com/aida-public/AB6AXuBOcObI41NXIAhVZsZ5ybgt2lU7nMeCmq8QzQbFX5OIz_5AJJBqmrbLrE1v_75lskAmuj6t0yPmIQKKknivBnFP9tgzELipUA8YSKpJjIH1dCDFHMTPBqHaXcMC0R51avPBp8p-1Cfk1Uf4q_1vwb38VQChruB0iiS-lCzGUXguv5OjVLY704FITip14PYMelOVSikF-FwT4Lb7Xk6aocc_nm5yR1wQuHiF9eiRNbG-O1r_718JodWwlbqrKQkeigc5txbCy8tuj60"
-          />
-          {/* Map Overlay Pin */}
-          <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
-            <div className="bg-primary-container text-white p-3 rounded-full shadow-lg mb-2 animate-bounce">
-              <span className="material-symbols-outlined text-3xl">
-                corporate_fare
+        
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+          {/* Address Details Card */}
+          <div className="lg:col-span-4 bg-white/70 backdrop-blur-md rounded-2xl border border-outline-variant p-8 flex flex-col justify-between shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.08)] transition-all duration-300 animate-fade-in">
+            <div>
+              <h3 className="font-headline-md text-headline-md text-on-surface mb-6">
+                FoodLink Hub
+              </h3>
+              
+              <div className="space-y-6">
+                <div className="flex gap-4">
+                  <span className="material-symbols-outlined text-primary bg-primary/10 p-2.5 rounded-xl h-fit">
+                    pin_drop
+                  </span>
+                  <div>
+                    <h4 className="font-label-md text-label-md text-on-surface font-semibold mb-1">
+                      Office Address
+                    </h4>
+                    <p className="font-body-md text-body-md text-on-surface-variant">
+                      Jababeka Raya No. 42<br />
+                      Cikarang, Kab. Bekasi<br />
+                      Jawa Barat, 17530
+                    </p>
+                  </div>
+                </div>
+                
+                <div className="flex gap-4">
+                  <span className="material-symbols-outlined text-secondary bg-secondary/10 p-2.5 rounded-xl h-fit">
+                    schedule
+                  </span>
+                  <div>
+                    <h4 className="font-label-md text-label-md text-on-surface font-semibold mb-1">
+                      Business Hours
+                    </h4>
+                    <p className="font-body-md text-body-md text-on-surface-variant">
+                      Senin - Jumat<br />
+                      08:00 WIB - 17:00 WIB
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <a 
+              href="https://www.google.com/maps/search/?api=1&query=Jababeka+Cikarang+Bekasi+Indonesia" 
+              target="_blank" 
+              rel="noreferrer"
+              className="mt-8 inline-flex items-center justify-center gap-2 w-full py-3.5 rounded-xl bg-primary text-white font-label-md text-label-md hover:bg-primary/95 hover:shadow-lg hover:shadow-primary/10 active:scale-[0.98] transition-all duration-200"
+            >
+              Get Directions
+              <span className="material-symbols-outlined text-[18px]">
+                navigation
               </span>
-            </div>
-            <div className="bg-surface/90 backdrop-blur-sm px-4 py-2 rounded-lg shadow border border-outline-variant text-center">
-              <p className="font-label-md text-label-md text-on-surface font-bold">
-                FoodLink HQ
-              </p>
-              <p className="font-label-sm text-label-sm text-on-surface-variant">
-                424 Food Rescue Way, Chicago
-              </p>
-            </div>
+            </a>
+          </div>
+
+          {/* Map Container */}
+          <div className="lg:col-span-8 h-96 lg:h-auto min-h-[384px] bg-surface-variant rounded-2xl border border-outline-variant overflow-hidden relative shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
+            <div id="contact-map" className="w-full h-full min-h-[384px] z-10"></div>
           </div>
         </div>
       </div>

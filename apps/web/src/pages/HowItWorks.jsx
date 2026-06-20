@@ -1,6 +1,7 @@
 import React from 'react';
+import howItWorksIllustration from '../how_it_works_illustration.png';
 
-export default function HowItWorksPage() {
+export default function HowItWorksPage({ setCurrentPage }) {
   return (
     <main className="flex-grow flex flex-col w-full max-w-container-max mx-auto px-margin-mobile md:px-margin-desktop py-12 md:py-24 relative overflow-hidden">
       {/* Hero Section */}
@@ -9,7 +10,7 @@ export default function HowItWorksPage() {
           How FoodLink Works
         </h1>
         <p className="font-body-lg text-body-lg text-on-surface-variant max-w-3xl mx-auto">
-          We connect surplus food with communities in need through a seamless, tech-enabled logistics network. Discover how you can participate as a donor, recipient, or courier.
+          We connect surplus food with communities in need through a seamless, tech-enabled logistics network. Discover how you can participate as a donor or recipient.
         </p>
       </header>
 
@@ -18,7 +19,7 @@ export default function HowItWorksPage() {
         <img 
           alt="Illustration style image of volunteers loading fresh produce into a green delivery truck. The scene is bright and friendly, featuring diverse characters working together in a logistics setting. Line-art style icons of fruits and vegetables float in the background, adding a playful yet professional SaaS brand aesthetic." 
           className="w-full h-auto object-cover max-h-[500px]" 
-          src="https://lh3.googleusercontent.com/aida-public/AB6AXuBtraedGVE2DLs0EoXNrlETWpK7qbYp3wc5dG-FJUgvoil2E5GubpAs2DSa_nRh5jBDfb6Ioc_mKAbqDXniE_eYItVZJmaWSQyiMjwfWLULVkCg8t5apRtCMUJTixDi-lZzJRYgLM9yJYC7rB2XJa930EWbJhLnNJQQafK2ibCk9fLUJypOEn9L5BBtRA9yNv54_4qHtDuQUDWxYDnL8ncdf8Gka72PtaXYgqXcqCie7nAA4rXnaxUR1zNKOsGfeA0Kz4azjwnez2U"
+          src={howItWorksIllustration}
         />
       </div>
 
@@ -26,22 +27,13 @@ export default function HowItWorksPage() {
       <section className="relative z-10 w-full mb-32">
         {/* SVG Connectors Background */}
         <svg 
-          className="absolute inset-0 w-full h-full pointer-events-none connector-desktop" 
+          className="absolute inset-0 w-full h-full pointer-events-none connector-desktop hidden md:block" 
           preserveAspectRatio="none" 
           style={{ zIndex: -1 }} 
-          viewBox="0 0 1000 600"
+          viewBox="0 0 1000 300"
         >
-          {/* Connects Column 1 to 2 */}
           <path 
-            d="M 333 150 C 450 150, 450 300, 500 300" 
-            fill="none" 
-            stroke="#becabc" 
-            strokeDasharray="8 8" 
-            strokeWidth="2"
-          />
-          {/* Connects Column 2 to 3 */}
-          <path 
-            d="M 666 300 C 750 300, 750 150, 833 150" 
+            d="M 333 150 C 500 150, 500 150, 666 150" 
             fill="none" 
             stroke="#becabc" 
             strokeDasharray="8 8" 
@@ -49,7 +41,7 @@ export default function HowItWorksPage() {
           />
         </svg>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
           {/* 1. Donors */}
           <div className="bg-white rounded-xl p-8 shadow-level-2 border border-outline-variant relative group hover:-translate-y-1 transition-transform duration-300">
             <div className="w-16 h-16 rounded-full bg-surface-container-low flex items-center justify-center mb-6 ring-1 ring-outline-variant">
@@ -63,69 +55,42 @@ export default function HowItWorksPage() {
             </p>
             <ol className="space-y-4">
               <li className="flex items-start">
-                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5">1</span>
+                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-emerald-600 text-white group-hover:bg-tertiary transition-colors duration-300 flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5">1</span>
                 <span className="font-body-md text-body-md text-on-surface">List surplus inventory via the app.</span>
               </li>
               <li className="flex items-start">
-                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5">2</span>
+                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-emerald-600 text-white group-hover:bg-tertiary transition-colors duration-300 flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5">2</span>
                 <span className="font-body-md text-body-md text-on-surface">Set pickup time and packaging requirements.</span>
               </li>
               <li className="flex items-start">
-                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5">3</span>
+                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-emerald-600 text-white group-hover:bg-tertiary transition-colors duration-300 flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5">3</span>
                 <span className="font-body-md text-body-md text-on-surface">Track donation impact metrics instantly.</span>
               </li>
             </ol>
           </div>
 
-          {/* 2. Couriers (Offset slightly for visual interest on desktop) */}
-          <div className="bg-white rounded-xl p-8 shadow-level-2 border border-outline-variant relative group hover:-translate-y-1 transition-transform duration-300 lg:mt-16">
-            <div className="w-16 h-16 rounded-full bg-surface-container-low flex items-center justify-center mb-6 ring-1 ring-outline-variant">
-              <span className="material-symbols-outlined text-secondary text-3xl" style={{ fontVariationSettings: "'FILL' 1" }}>
-                local_shipping
-              </span>
-            </div>
-            <h2 className="font-headline-lg text-headline-lg text-on-surface mb-4">2. Couriers</h2>
-            <p className="font-body-md text-body-md text-on-surface-variant mb-8">
-              Our network of volunteer and professional drivers are alerted to optimize rescue routes.
-            </p>
-            <ol className="space-y-4">
-              <li className="flex items-start">
-                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-secondary text-on-secondary flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5">1</span>
-                <span className="font-body-md text-body-md text-on-surface">Receive automated route dispatch alerts.</span>
-              </li>
-              <li className="flex items-start">
-                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-secondary text-on-secondary flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5">2</span>
-                <span className="font-body-md text-body-md text-on-surface">Confirm pickup with digital signatures.</span>
-              </li>
-              <li className="flex items-start">
-                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-secondary text-on-secondary flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5">3</span>
-                <span className="font-body-md text-body-md text-on-surface">Deliver safely using temperature guidelines.</span>
-              </li>
-            </ol>
-          </div>
-
-          {/* 3. Recipients */}
+          {/* 2. Recipients */}
           <div className="bg-white rounded-xl p-8 shadow-level-2 border border-outline-variant relative group hover:-translate-y-1 transition-transform duration-300">
             <div className="w-16 h-16 rounded-full bg-surface-container-low flex items-center justify-center mb-6 ring-1 ring-outline-variant">
               <span className="material-symbols-outlined text-tertiary text-3xl" style={{ fontVariationSettings: "'FILL' 1" }}>
                 volunteer_activism
               </span>
             </div>
-            <h2 className="font-headline-lg text-headline-lg text-on-surface mb-4">3. Recipients</h2>
+            <h2 className="font-headline-lg text-headline-lg text-on-surface mb-4">2. Recipients</h2>
             <p className="font-body-md text-body-md text-on-surface-variant mb-8">
               NGOs, shelters, and community kitchens receive high-quality food to serve those in need.
             </p>
             <ol className="space-y-4">
               <li className="flex items-start">
-                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-tertiary text-on-tertiary flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5">1</span>
+                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-emerald-600 text-white group-hover:bg-tertiary transition-colors duration-300 flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5">1</span>
                 <span className="font-body-md text-body-md text-on-surface">Update daily capacity and specific needs.</span>
               </li>
               <li className="flex items-start">
-                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-tertiary text-on-tertiary flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5">2</span>
+                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-emerald-600 text-white group-hover:bg-tertiary transition-colors duration-300 flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5">2</span>
                 <span className="font-body-md text-body-md text-on-surface">Accept incoming deliveries securely.</span>
               </li>
               <li className="flex items-start">
-                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-tertiary text-on-tertiary flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5">3</span>
+                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-emerald-600 text-white group-hover:bg-tertiary transition-colors duration-300 flex items-center justify-center font-label-sm text-label-sm mr-3 mt-0.5">3</span>
                 <span className="font-body-md text-body-md text-on-surface">Distribute to the community efficiently.</span>
               </li>
             </ol>
@@ -143,7 +108,10 @@ export default function HowItWorksPage() {
           <p className="font-body-md text-body-md text-on-surface-variant mb-8">
             Join our logistics network today and help us build a more sustainable and equitable food system.
           </p>
-          <button className="font-label-md text-label-md bg-primary-container text-on-primary px-8 py-3 rounded-full hover:opacity-90 scale-95 active:scale-90 transition-transform ring-1 ring-inset ring-black/10">
+          <button 
+            onClick={() => setCurrentPage("register")}
+            className="font-label-md text-label-md bg-primary text-white px-8 py-3 rounded-full hover:bg-emerald-700 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.95] transition-all duration-200 shadow-sm hover:shadow-md cursor-pointer font-semibold"
+          >
             Join the Network
           </button>
         </div>
@@ -154,9 +122,12 @@ export default function HowItWorksPage() {
             <p className="font-body-md text-body-md text-on-surface-variant mb-6">
               Read our detailed API documentation or contact our support team for enterprise integration.
             </p>
-            <a className="inline-flex items-center font-label-md text-label-md text-primary hover:underline underline-offset-4" href="#">
+            <button 
+              onClick={() => setCurrentPage("resources")}
+              className="inline-flex items-center font-label-md text-label-md text-primary hover:text-emerald-700 font-semibold cursor-pointer"
+            >
               View Documentation <span className="material-symbols-outlined ml-1 text-[18px]">arrow_forward</span>
-            </a>
+            </button>
           </div>
           {/* Decorative background elements */}
           <span 

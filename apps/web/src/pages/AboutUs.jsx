@@ -1,4 +1,5 @@
 import React from 'react';
+import aboutIllustration from '../about_illustration.png';
 
 export default function AboutUsPage() {
   return (
@@ -23,8 +24,8 @@ export default function AboutUsPage() {
           <div className="col-span-12 md:col-span-5 relative min-h-[300px] md:min-h-[400px] rounded-xl overflow-hidden shadow-level-2 border border-outline-variant bg-surface-container-lowest flex items-center justify-center p-8">
             <img 
               alt="A warm, hand-drawn style illustration in emerald green and subtle orange tones showing community workers loading boxes of fresh produce into a delivery van. The style is modern, professional, yet inviting, reflecting a corporate modern aesthetic with a focus on logistics and social purpose." 
-              className="object-cover w-full h-full absolute inset-0 opacity-20 mix-blend-multiply" 
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuBiytnWXU6-dSIfZwBPh8WryFs5pq_oA2yODCexFK6NjCJW-zPslyy-fAgb0Pegc_-vTvIhO5hR5o7X5p2pnpvoGBkOmDftuAHy-rCorO7IC1OfY_DlZW1dotiXa5ofe6yx8o70vq0LidEwYoI2Gf_4DI6Si8-gBDd8zFkDg04W70Q8tIl6roM027zybe8VLa5-LOC665q-eyJ_40nkVQ2bn8sF69gxI6UUgNg7q2l_E7qaNILZGzCw6edqCr-2ermP-H7GIVA6w_g"
+              className="object-cover w-full h-full absolute inset-0 opacity-40 mix-blend-luminosity" 
+              src={aboutIllustration}
             />
             <div className="relative z-10 text-center">
               <span className="material-symbols-outlined text-[64px] text-primary" style={{ fontVariationSettings: "'FILL' 0" }}>
@@ -93,22 +94,22 @@ export default function AboutUsPage() {
           </p>
         </div>
         <div className="bento-grid">
-          <div className="col-span-12 sm:col-span-6 md:col-span-3 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-level-2 text-center">
+          <div className="col-span-12 sm:col-span-6 md:col-span-3 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-level-2 text-center hover-lift">
             <span className="material-symbols-outlined text-4xl text-secondary mb-4">scale</span>
             <div className="font-display-lg-mobile text-display-lg-mobile text-primary mb-2">2M+</div>
             <div className="font-label-md text-label-md text-on-surface-variant uppercase tracking-wide">Pounds Diverted</div>
           </div>
-          <div className="col-span-12 sm:col-span-6 md:col-span-3 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-level-2 text-center">
+          <div className="col-span-12 sm:col-span-6 md:col-span-3 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-level-2 text-center hover-lift">
             <span className="material-symbols-outlined text-4xl text-secondary mb-4">restaurant</span>
             <div className="font-display-lg-mobile text-display-lg-mobile text-primary mb-2">1.5M</div>
             <div className="font-label-md text-label-md text-on-surface-variant uppercase tracking-wide">Meals Delivered</div>
           </div>
-          <div className="col-span-12 sm:col-span-6 md:col-span-3 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-level-2 text-center">
+          <div className="col-span-12 sm:col-span-6 md:col-span-3 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-level-2 text-center hover-lift">
             <span className="material-symbols-outlined text-4xl text-secondary mb-4">co2</span>
             <div className="font-display-lg-mobile text-display-lg-mobile text-primary mb-2">450k</div>
             <div className="font-label-md text-label-md text-on-surface-variant uppercase tracking-wide">Lbs CO2 Prevented</div>
           </div>
-          <div className="col-span-12 sm:col-span-6 md:col-span-3 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-level-2 text-center">
+          <div className="col-span-12 sm:col-span-6 md:col-span-3 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-level-2 text-center hover-lift">
             <span className="material-symbols-outlined text-4xl text-secondary mb-4">volunteer_activism</span>
             <div className="font-display-lg-mobile text-display-lg-mobile text-primary mb-2">300+</div>
             <div className="font-label-md text-label-md text-on-surface-variant uppercase tracking-wide">Community Partners</div>

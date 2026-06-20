@@ -1,7 +1,164 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import AnimatedCounter from '../components/AnimatedCounter';
+import { supabase } from '../supabaseClient';
 
-export default function ImpactPage() {
+const DEFAULT_REVIEWS = [
+  {
+    id: 1,
+    name: "Sarah Jenkins",
+    role: "Supply Chain Dir, FreshCorp",
+    type: "donor",
+    rating: 5,
+    text: "FoodLink integrated seamlessly with our existing inventory software. It turned what used to be a logistical headache into a streamlined CSR initiative."
+  },
+  {
+    id: 2,
+    name: "Marcus Thorne",
+    role: "Manager, City Hope Shelter",
+    type: "recipient",
+    rating: 5,
+    text: "The precision delivery scheduling allows us to prep meals without worrying about supply gaps. A truly professional service."
+  },
+  {
+    id: 3,
+    name: "David Chen",
+    role: "Operations Lead, GreenGrocer",
+    type: "donor",
+    rating: 5,
+    text: "Being able to log our surplus produce and have it picked up within hours has reduced our waste to near zero. Exceptional coordination!"
+  },
+  {
+    id: 4,
+    name: "Maria Santos",
+    role: "Director, Community Kitchen",
+    type: "recipient",
+    rating: 5,
+    text: "The quality of fresh food we receive is incredible. It allows us to serve healthy, nutritious meals to hundreds of families daily."
+  }
+];
+
+export default function ImpactPage({ setCurrentPage }) {
+  const [reviews, setReviews] = useState(DEFAULT_REVIEWS);
+
+  useEffect(() => {
+    const fetchReviews = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('reviews')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (error) throw error;
+        
+        if (data && data.length > 0) {
+          setReviews(data);
+        } else {
+          setReviews(DEFAULT_REVIEWS);
+        }
+      } catch (err) {
+        console.warn("Failed to fetch reviews on Impact page. Falling back to defaults.", err);
+        setReviews(DEFAULT_REVIEWS);
+      }
+    };
+    fetchReviews();
+  }, []);
+
+  useEffect(() => {
+    let mapInstance = null;
+
+    // Load CSS dynamically
+    const cssId = 'leaflet-css';
+    if (!document.getElementById(cssId)) {
+      const link = document.createElement('link');
+      link.id = cssId;
+      link.rel = 'stylesheet';
+      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(link);
+    }
+
+    // Load Script dynamically
+    const scriptId = 'leaflet-script';
+    let script = document.getElementById(scriptId);
+
+    const initMap = () => {
+      const mapEl = document.getElementById('leaflet-map');
+      if (!window.L || !mapEl || mapInstance) return;
+
+      try {
+        // Center on a nice global view showing Asia, Europe, and Americas
+        mapInstance = window.L.map('leaflet-map', {
+          zoomControl: true,
+          attributionControl: true
+        }).setView([15, 60], 2);
+
+        // Sleek light grey maps tile style (CartoDB Positron)
+        window.L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+          subdomains: 'abcd',
+          maxZoom: 19
+        }).addTo(mapInstance);
+
+        // Defined hub points: Jakarta, Tokyo, Seoul, New York, Berlin
+        const hubs = [
+          { name: "Jakarta Hub", latlng: [-6.2088, 106.8456], desc: "Active transit hub: 15,000+ meals saved" },
+          { name: "Tokyo Hub", latlng: [35.6762, 139.6503], desc: "Active transit hub: 12,000+ meals saved" },
+          { name: "Seoul Hub", latlng: [37.5665, 126.9780], desc: "Active transit hub: 10,000+ meals saved" },
+          { name: "New York Hub", latlng: [40.7128, -74.0060], desc: "Active transit hub: 25,000+ meals saved" },
+          { name: "Berlin Hub", latlng: [52.5200, 13.4050], desc: "Active transit hub: 18,000+ meals saved" }
+        ];
+
+        // Custom pulsing marker icon
+        const pulsingIcon = window.L.divIcon({
+          className: 'custom-leaflet-icon',
+          html: `<div class="relative w-4.5 h-4.5 bg-emerald-600 rounded-full border-2 border-white shadow-md flex items-center justify-center">
+                   <div class="absolute -inset-1.5 rounded-full bg-emerald-600 animate-ping opacity-60"></div>
+                 </div>`,
+          iconSize: [18, 18],
+          iconAnchor: [9, 9]
+        });
+
+        hubs.forEach(hub => {
+          window.L.marker(hub.latlng, { icon: pulsingIcon })
+            .addTo(mapInstance)
+            .bindPopup(`
+              <div class="p-1 font-body-md" style="min-width: 150px;">
+                <h5 class="font-bold text-primary text-sm m-0 flex items-center gap-1">
+                  <span class="material-symbols-outlined text-[16px] text-emerald-600" style="font-variation-settings: 'FILL' 1">location_on</span>
+                  ${hub.name}
+                </h5>
+                <p class="text-xs text-on-surface-variant mt-1 mb-0">${hub.desc}</p>
+              </div>
+            `);
+        });
+      } catch (err) {
+        console.warn("Leaflet map initialization error:", err);
+      }
+    };
+
+    if (!script) {
+      script = document.createElement('script');
+      script.id = scriptId;
+      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+      script.onload = () => {
+        setTimeout(initMap, 50);
+      };
+      document.body.appendChild(script);
+    } else {
+      if (window.L) {
+        setTimeout(initMap, 50);
+      } else {
+        script.addEventListener('load', initMap);
+      }
+    }
+
+    return () => {
+      if (mapInstance) {
+        mapInstance.remove();
+        mapInstance = null;
+      }
+    };
+  }, []);
+
   return (
     <main className="flex-grow pt-24 pb-24 px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto w-full">
       {/* Hero Section */}
@@ -142,41 +299,28 @@ export default function ImpactPage() {
             <h2 className="font-headline-lg text-headline-lg text-on-surface">Global Distribution Network</h2>
             <p className="text-sm text-on-surface-variant mt-1">Live view of active transit routes and local hubs.</p>
           </div>
-          <div className="flex-grow relative bg-surface-container-low">
-            <img 
-              alt="World Map" 
-              className="absolute inset-0 w-full h-full object-cover opacity-30 grayscale mix-blend-multiply" 
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuBSsvhGN_KwODkhFdWL-ixrHCWr81R-zDcnwdqEWzXTPSCtq50IZvM4rj_TAk8xuTMkL8YSBSmz-gBaiMVi-chDCPEwr6zdSBqnlPNicxAglYDM5-uB3c_8YHc78_LVRzEe5W7PpR2_Yw7s1jSZszXA3arB01xPQK0ATS-k_JIWOtdyAepA7nJqGXEtGUOzvHbOIuwrtVI-CV8RI5qVxyVqmj0SwN2xvVi4V3cFD2cbn7oUOoV5R-qfTjqtmkwqVhevNpjbKMJRoV0"
-            />
-            {/* Simulated Map Markers */}
-            <div className="absolute top-[30%] left-[20%] w-4 h-4 bg-primary rounded-full animate-ping opacity-75"></div>
-            <div className="absolute top-[30%] left-[20%] w-4 h-4 bg-primary rounded-full border-2 border-white"></div>
-            
-            <div className="absolute top-[45%] left-[50%] w-3 h-3 bg-secondary-container rounded-full animate-ping opacity-75 delay-75"></div>
-            <div className="absolute top-[45%] left-[50%] w-3 h-3 bg-secondary-container rounded-full border-2 border-white"></div>
-            
-            <div className="absolute top-[60%] left-[75%] w-5 h-5 bg-tertiary-container rounded-full animate-ping opacity-75 delay-150"></div>
-            <div className="absolute top-[60%] left-[75%] w-5 h-5 bg-tertiary-container rounded-full border-2 border-white"></div>
+          <div className="flex-grow relative bg-surface-container-low min-h-[400px] h-[400px]">
+            <div id="leaflet-map" className="w-full h-full absolute inset-0 z-10" />
             
             {/* Map Overlay Glass Panel */}
-            <div className="absolute bottom-6 left-6 right-6 lg:right-auto lg:w-80 glass-panel rounded-lg p-4 shadow-lg">
+            <div className="absolute bottom-6 left-6 z-[1000] glass-panel rounded-lg p-4 shadow-lg w-72 pointer-events-auto">
               <h4 className="font-label-md text-label-md font-bold mb-2">Active Regions</h4>
               <ul className="space-y-2 text-sm">
                 <li className="flex justify-between items-center">
                   <span className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-primary"></span> North America
+                    <span className="w-2 h-2 rounded-full bg-emerald-600"></span> East Asia & Pacific
                   </span> 
                   <span>45%</span>
                 </li>
                 <li className="flex justify-between items-center">
                   <span className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-secondary-container"></span> Europe
+                    <span className="w-2 h-2 rounded-full bg-orange-500"></span> North America
                   </span> 
                   <span>35%</span>
                 </li>
                 <li className="flex justify-between items-center">
                   <span className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-tertiary-container"></span> Asia Pacific
+                    <span className="w-2 h-2 rounded-full bg-blue-500"></span> Europe
                   </span> 
                   <span>20%</span>
                 </li>
@@ -188,11 +332,11 @@ export default function ImpactPage() {
         {/* Side Charts Container */}
         <div className="flex flex-col gap-gutter">
           {/* Chart 1: Food Categories (Donut conceptual) */}
-          <div className="bg-surface-container-lowest rounded-xl p-6 shadow-level-2 border border-outline-variant hover-lift flex-grow relative">
+          <div className="bg-surface-container-lowest rounded-xl p-6 shadow-level-2 border border-outline-variant hover-lift flex-grow relative group/donut overflow-hidden">
             <h3 className="font-label-md text-label-md text-on-surface mb-4">Rescued by Category</h3>
             
-            {/* Donut Chart */}
-            <div className="relative w-40 h-40 mx-auto my-6">
+            {/* Donut Chart with dynamic scale and rotate */}
+            <div className="relative w-40 h-40 mx-auto my-6 transition-transform duration-500 ease-out group-hover/donut:scale-105 group-hover/donut:rotate-12 cursor-pointer">
               <div className="absolute inset-0 rounded-full border-[16px] border-surface-container-high"></div>
               <div 
                 className="absolute inset-0 rounded-full border-[16px] border-primary" 
@@ -205,7 +349,7 @@ export default function ImpactPage() {
                   transform: 'rotate(45deg)' 
                 }}
               ></div>
-              <div className="absolute inset-0 flex items-center justify-center flex-col">
+              <div className="absolute inset-0 flex items-center justify-center flex-col transition-transform duration-350 group-hover/donut:-rotate-12">
                 <span className="text-xs text-on-surface-variant">Total</span>
                 <span className="font-bold text-lg text-on-surface">100%</span>
               </div>
@@ -239,26 +383,83 @@ export default function ImpactPage() {
           <div className="bg-surface-container-lowest rounded-xl p-6 shadow-level-2 border border-outline-variant hover-lift flex-grow">
             <h3 className="font-label-md text-label-md text-on-surface mb-4">Monthly Impact Growth</h3>
             <div className="flex items-end h-32 gap-2 mt-4">
-              <div className="w-full bg-primary/20 rounded-t-sm h-[40%] relative group">
-                <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs hidden group-hover:block bg-surface shadow px-1 rounded">Jan</div>
+              <div className="w-full bg-primary/20 rounded-t-sm h-[40%] relative group transition-all duration-300 hover:scale-y-105 hover:bg-emerald-600/30 cursor-pointer">
+                <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs hidden group-hover:block bg-surface shadow px-1 rounded z-20">Jan</div>
               </div>
-              <div className="w-full bg-primary/40 rounded-t-sm h-[55%] relative group">
-                <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs hidden group-hover:block bg-surface shadow px-1 rounded">Feb</div>
+              <div className="w-full bg-primary/40 rounded-t-sm h-[55%] relative group transition-all duration-300 hover:scale-y-105 hover:bg-emerald-600/50 cursor-pointer">
+                <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs hidden group-hover:block bg-surface shadow px-1 rounded z-20">Feb</div>
               </div>
-              <div className="w-full bg-primary/60 rounded-t-sm h-[45%] relative group">
-                <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs hidden group-hover:block bg-surface shadow px-1 rounded">Mar</div>
+              <div className="w-full bg-primary/60 rounded-t-sm h-[45%] relative group transition-all duration-300 hover:scale-y-105 hover:bg-emerald-600/70 cursor-pointer">
+                <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs hidden group-hover:block bg-surface shadow px-1 rounded z-20">Mar</div>
               </div>
-              <div className="w-full bg-primary/80 rounded-t-sm h-[70%] relative group">
-                <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs hidden group-hover:block bg-surface shadow px-1 rounded">Apr</div>
+              <div className="w-full bg-primary/80 rounded-t-sm h-[70%] relative group transition-all duration-300 hover:scale-y-105 hover:bg-emerald-600/90 cursor-pointer">
+                <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs hidden group-hover:block bg-surface shadow px-1 rounded z-20">Apr</div>
               </div>
-              <div className="w-full bg-primary rounded-t-sm h-[85%] relative group">
-                <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs hidden group-hover:block bg-surface shadow px-1 rounded">May</div>
+              <div className="w-full bg-primary rounded-t-sm h-[85%] relative group transition-all duration-300 hover:scale-y-105 hover:bg-emerald-700 cursor-pointer">
+                <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs hidden group-hover:block bg-surface shadow px-1 rounded z-20">May</div>
               </div>
-              <div className="w-full bg-secondary-container rounded-t-sm h-[100%] relative group">
-                <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs hidden group-hover:block bg-surface shadow px-1 rounded">Jun</div>
+              <div className="w-full bg-secondary-container rounded-t-sm h-[100%] relative group transition-all duration-300 hover:scale-y-105 hover:bg-amber-600 cursor-pointer">
+                <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs hidden group-hover:block bg-surface shadow px-1 rounded z-20">Jun</div>
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Reviews Directory Section */}
+      <section className="mb-20">
+        <div className="text-center max-w-2xl mx-auto mb-12">
+          <h2 className="font-headline-xl text-headline-xl text-on-surface mb-3">Partner & Community Feedback</h2>
+          <p className="font-body-md text-body-md text-on-surface-variant">
+            Read direct experiences from donors and recipients across our logistical network.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {reviews.map((rev) => (
+            <div key={rev.id} className="bg-surface-container-lowest p-8 rounded-2xl shadow-level-2 border border-outline-variant hover-lift flex flex-col justify-between min-h-[240px]">
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-1">
+                    {Array(5).fill(0).map((_, i) => (
+                      <span 
+                        key={i} 
+                        className="material-symbols-outlined text-[18px]" 
+                        style={{ 
+                          fontVariationSettings: "'FILL' 1",
+                          color: i < rev.rating ? "#d97706" : "#e2e8f0"
+                        }}
+                      >
+                        star
+                      </span>
+                    ))}
+                  </div>
+                  <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+                    rev.type === 'donor' 
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' 
+                      : 'bg-sky-50 text-sky-700 border border-sky-100'
+                  }`}>
+                    {rev.type === 'donor' ? 'Donor' : 'Recipient'}
+                  </span>
+                </div>
+                <p className="text-sm text-on-surface-variant mb-6 italic">
+                  "{rev.text}"
+                </p>
+              </div>
+
+              <div className="flex items-center gap-3 border-t border-slate-50 pt-4 mt-auto">
+                <div className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-primary-fixed-dim">
+                  <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>
+                    account_circle
+                  </span>
+                </div>
+                <div>
+                  <h4 className="text-sm font-semibold text-on-surface">{rev.name}</h4>
+                  <p className="text-xs text-outline">{rev.role}</p>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -275,11 +476,17 @@ export default function ImpactPage() {
             Join thousands of organizations using FoodLink to optimize their surplus logistics and feed communities.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <button className="bg-primary-container text-on-primary-container font-label-md py-3 px-8 rounded-full hover:bg-primary-fixed transition-colors shadow-lg font-semibold flex items-center justify-center gap-2">
+            <button 
+              onClick={() => setCurrentPage("register")}
+              className="bg-white text-primary font-label-md py-3 px-8 rounded-full hover:bg-slate-100 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.95] transition-all duration-200 shadow-lg font-semibold flex items-center justify-center gap-2 cursor-pointer"
+            >
               Join the Impact
               <span className="material-symbols-outlined text-sm">arrow_forward</span>
             </button>
-            <button className="bg-transparent border border-on-primary/30 text-on-primary font-label-md py-3 px-8 rounded-full hover:bg-on-primary/10 transition-colors font-semibold">
+            <button 
+              onClick={() => setCurrentPage("resources")}
+              className="bg-transparent border border-on-primary/30 text-on-primary font-label-md py-3 px-8 rounded-full hover:bg-white/10 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.95] transition-all duration-200 font-semibold cursor-pointer"
+            >
               View Detailed Report
             </button>
           </div>

@@ -1,65 +1,402 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import { supabase } from '../supabaseClient';
 
-export default function Testimonials() {
+const DEFAULT_REVIEWS = [
+  {
+    id: 1,
+    name: "Sarah Jenkins",
+    role: "Supply Chain Dir, FreshCorp",
+    type: "donor",
+    rating: 5,
+    text: "FoodLink integrated seamlessly with our existing inventory software. It turned what used to be a logistical headache into a streamlined CSR initiative."
+  },
+  {
+    id: 2,
+    name: "Marcus Thorne",
+    role: "Manager, City Hope Shelter",
+    type: "recipient",
+    rating: 5,
+    text: "The precision delivery scheduling allows us to prep meals without worrying about supply gaps. A truly professional service."
+  },
+  {
+    id: 3,
+    name: "David Chen",
+    role: "Operations Lead, GreenGrocer",
+    type: "donor",
+    rating: 5,
+    text: "Being able to log our surplus produce and have it picked up within hours has reduced our waste to near zero. Exceptional coordination!"
+  },
+  {
+    id: 4,
+    name: "Maria Santos",
+    role: "Director, Community Kitchen",
+    type: "recipient",
+    rating: 5,
+    text: "The quality of fresh food we receive is incredible. It allows us to serve healthy, nutritious meals to hundreds of families daily."
+  }
+];
+
+export default function Testimonials({ setCurrentPage }) {
+  const [reviews, setReviews] = useState(DEFAULT_REVIEWS);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchReviews = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('reviews')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (error) throw error;
+        
+        if (data && data.length > 0) {
+          setReviews(data);
+        } else {
+          setReviews(DEFAULT_REVIEWS);
+        }
+      } catch (err) {
+        console.warn("Failed to fetch reviews from Supabase. Falling back to default reviews.", err);
+        setReviews(DEFAULT_REVIEWS);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchReviews();
+  }, []);
+
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [isMobile, setIsMobile] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [hoverRating, setHoverRating] = useState(0);
+  const [showToast, setShowToast] = useState(false);
+  const [newReview, setNewReview] = useState({
+    name: "",
+    role: "",
+    type: "donor",
+    rating: 5,
+    text: ""
+  });
+
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
+
+  const itemsPerView = isMobile ? 1 : 2;
+
+  const nextSlide = () => {
+    setCurrentIndex((prev) => {
+      const maxIndex = reviews.length - itemsPerView;
+      if (prev >= maxIndex) {
+        return 0; // Wrap around
+      }
+      return prev + 1;
+    });
+  };
+
+  const prevSlide = () => {
+    setCurrentIndex((prev) => {
+      const maxIndex = reviews.length - itemsPerView;
+      if (prev <= 0) {
+        return maxIndex > 0 ? maxIndex : 0; // Wrap around
+      }
+      return prev - 1;
+    });
+  };
+
+  const handleReviewSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const { data, error } = await supabase
+        .from('reviews')
+        .insert([
+          {
+            name: newReview.name,
+            role: newReview.role,
+            type: newReview.type,
+            rating: newReview.rating,
+            text: newReview.text
+          }
+        ])
+        .select();
+
+      if (error) throw error;
+
+      const reviewToAdd = (data && data[0]) ? data[0] : {
+        id: Date.now(),
+        ...newReview
+      };
+
+      setReviews((prev) => [reviewToAdd, ...prev]);
+      
+      // Reset form
+      setNewReview({
+        name: "",
+        role: "",
+        type: "donor",
+        rating: 5,
+        text: ""
+      });
+      setIsModalOpen(false);
+      
+      // Show success toast
+      setShowToast(true);
+      setTimeout(() => setShowToast(false), 3000);
+    } catch (err) {
+      console.error("Error saving review to Supabase:", err);
+      alert("Gagal mengirim ulasan ke database. Silakan coba lagi.");
+    }
+  };
+
   const stars = Array(5).fill(0);
 
   return (
-    <section className="py-24 px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-1 lg:row-span-2 flex flex-col justify-center pr-8">
+    <section className="py-24 px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto overflow-hidden relative">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-12 items-center">
+        {/* Left Side Info Panel */}
+        <div className="lg:col-span-1 flex flex-col justify-center pr-0 lg:pr-8">
           <h2 className="font-headline-xl text-headline-xl text-on-surface mb-4">Empowering Communities Together</h2>
-          <p className="font-body-lg text-body-lg text-on-surface-variant mb-8">Hear from the enterprises and local organizations driving real change through efficient resource allocation.</p>
-          <button className="font-label-md text-label-md text-primary flex items-center gap-2 hover:opacity-85 transition-opacity w-fit">
+          <p className="font-body-lg text-body-lg text-on-surface-variant mb-6">
+            Hear from the enterprises and local organizations driving real change through efficient resource allocation.
+          </p>
+          
+          {/* Navigation and Submission Buttons */}
+          <div className="flex flex-wrap items-center gap-4 mb-6">
+            {/* Slider Arrows */}
+            <div className="flex gap-2">
+              <button 
+                onClick={prevSlide}
+                className="w-11 h-11 rounded-full border border-outline-variant bg-white hover:bg-slate-50 text-on-surface flex items-center justify-center hover:shadow-md active:scale-90 transition-all cursor-pointer"
+                aria-label="Previous review"
+              >
+                <span className="material-symbols-outlined text-[20px]">chevron_left</span>
+              </button>
+              <button 
+                onClick={nextSlide}
+                className="w-11 h-11 rounded-full border border-outline-variant bg-white hover:bg-slate-50 text-on-surface flex items-center justify-center hover:shadow-md active:scale-90 transition-all cursor-pointer"
+                aria-label="Next review"
+              >
+                <span className="material-symbols-outlined text-[20px]">chevron_right</span>
+              </button>
+            </div>
+            
+            {/* Write a Review Button */}
+            <button 
+              onClick={() => setIsModalOpen(true)}
+              className="font-label-md text-label-md bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white px-5 py-2.5 rounded-full hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 ease-out flex items-center justify-center gap-2 shadow-sm hover:shadow-md cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[18px]">rate_review</span>
+              Tulis Ulasan
+            </button>
+          </div>
+
+          <button 
+            onClick={() => setCurrentPage("impact")}
+            className="font-label-md text-label-md text-primary flex items-center gap-2 hover:opacity-85 transition-opacity w-fit cursor-pointer font-semibold"
+          >
             Read Impact Reports <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
           </button>
         </div>
-        
-        {/* Card 1 */}
-        <div className="bg-surface p-8 rounded-2xl shadow-level-2 border border-outline-variant bento-card">
-          <div className="flex items-center gap-2 mb-4">
-            {stars.map((_, i) => (
-              <span key={i} className="material-symbols-outlined text-secondary" style={{ fontVariationSettings: "'FILL' 1" }}>
-                star
-              </span>
+
+        {/* Right Side Sliding Content */}
+        <div className="lg:col-span-2 relative overflow-hidden py-4 -mx-4 px-4">
+          <div 
+            className="flex transition-transform duration-500 ease-in-out gap-6"
+            style={{ 
+              transform: `translateX(-${currentIndex * (100 / itemsPerView)}%)`,
+              width: `${(reviews.length / itemsPerView) * 100}%`
+            }}
+          >
+            {reviews.map((rev) => (
+              <div 
+                key={rev.id} 
+                className="flex-shrink-0 px-1 transition-all duration-300"
+                style={{ width: `calc(${100 / reviews.length}% - ${((reviews.length - 1) * 24) / reviews.length}px)` }}
+              >
+                <div className="bg-white p-8 rounded-2xl shadow-level-2 border border-outline-variant bento-card hover:shadow-md h-full flex flex-col justify-between min-h-[280px]">
+                  <div>
+                    <div className="flex items-center justify-between mb-4">
+                      {/* Star Rating Display */}
+                      <div className="flex items-center gap-1">
+                        {stars.map((_, i) => (
+                          <span 
+                            key={i} 
+                            className="material-symbols-outlined text-[20px]" 
+                            style={{ 
+                              fontVariationSettings: "'FILL' 1",
+                              color: i < rev.rating ? "#d97706" : "#e2e8f0" // Amber-600 vs slate-200
+                            }}
+                          >
+                            star
+                          </span>
+                        ))}
+                      </div>
+
+                      {/* Badge Type */}
+                      <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
+                        rev.type === 'donor' 
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' 
+                          : 'bg-sky-50 text-sky-700 border border-sky-100'
+                      }`}>
+                        {rev.type === 'donor' ? 'Donor' : 'Recipient'}
+                      </span>
+                    </div>
+
+                    <p className="font-body-md text-body-md text-on-surface-variant mb-6 italic">
+                      "{rev.text}"
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-4 border-t border-slate-50 pt-4 mt-auto">
+                    <div className="w-10 h-10 rounded-full bg-surface-container flex items-center justify-center text-primary-fixed-dim border border-slate-100">
+                      <span className="material-symbols-outlined text-[22px]" style={{ fontVariationSettings: "'FILL' 1" }}>
+                        account_circle
+                      </span>
+                    </div>
+                    <div>
+                      <p className="font-label-md text-label-md text-on-surface font-semibold">{rev.name}</p>
+                      <p className="font-label-sm text-label-sm text-outline">{rev.role}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
             ))}
-          </div>
-          <p className="font-body-md text-body-md text-on-surface-variant mb-6">
-            "FoodLink integrated seamlessly with our existing inventory software. It turned what used to be a logistical headache into a streamlined CSR initiative."
-          </p>
-          <div className="flex items-center gap-4">
-            <div className="w-10 h-10 rounded-full bg-surface-container flex items-center justify-center">
-              <span className="material-symbols-outlined text-on-surface-variant">person</span>
-            </div>
-            <div>
-              <p className="font-label-md text-label-md text-on-surface">Sarah Jenkins</p>
-              <p className="font-label-sm text-label-sm text-outline">Supply Chain Dir, FreshCorp</p>
-            </div>
-          </div>
-        </div>
-        
-        {/* Card 2 */}
-        <div className="bg-surface p-8 rounded-2xl shadow-level-2 border border-outline-variant bento-card">
-          <div className="flex items-center gap-2 mb-4">
-            {stars.map((_, i) => (
-              <span key={i} className="material-symbols-outlined text-secondary" style={{ fontVariationSettings: "'FILL' 1" }}>
-                star
-              </span>
-            ))}
-          </div>
-          <p className="font-body-md text-body-md text-on-surface-variant mb-6">
-            "The precision delivery scheduling allows us to prep meals without worrying about supply gaps. A truly professional service."
-          </p>
-          <div className="flex items-center gap-4">
-            <div className="w-10 h-10 rounded-full bg-surface-container flex items-center justify-center">
-              <span className="material-symbols-outlined text-on-surface-variant">person</span>
-            </div>
-            <div>
-              <p className="font-label-md text-label-md text-on-surface">Marcus Thorne</p>
-              <p className="font-label-sm text-label-sm text-outline">Manager, City Hope Shelter</p>
-            </div>
           </div>
         </div>
       </div>
+
+      {/* Review Submission Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-100 overflow-hidden transform scale-100 transition-all animate-scale-up">
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+              <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <span className="material-symbols-outlined text-emerald-600">rate_review</span>
+                Tulis Ulasan Platform
+              </h3>
+              <button 
+                onClick={() => setIsModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full p-1.5 transition-colors flex items-center justify-center cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+
+            {/* Modal Form */}
+            <form onSubmit={handleReviewSubmit} className="p-6 space-y-4">
+              {/* Name & Organization */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Nama Lengkap</label>
+                  <input 
+                    type="text" 
+                    required
+                    value={newReview.name}
+                    onChange={(e) => setNewReview({...newReview, name: e.target.value})}
+                    className="w-full px-3.5 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm transition-all"
+                    placeholder="Contoh: Jane Doe"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Organisasi / Jabatan</label>
+                  <input 
+                    type="text" 
+                    required
+                    value={newReview.role}
+                    onChange={(e) => setNewReview({...newReview, role: e.target.value})}
+                    className="w-full px-3.5 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm transition-all"
+                    placeholder="Contoh: CEO, FoodBank"
+                  />
+                </div>
+              </div>
+
+              {/* Role Type Dropdown */}
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Peran Anda</label>
+                <select 
+                  value={newReview.type}
+                  onChange={(e) => setNewReview({...newReview, type: e.target.value})}
+                  className="w-full px-3.5 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm transition-all bg-white"
+                >
+                  <option value="donor">Donor (Penyedia Makanan)</option>
+                  <option value="recipient">Recipient (Penerima Manfaat)</option>
+                </select>
+              </div>
+
+              {/* Star Rating Selector */}
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Rating Anda</label>
+                <div className="flex gap-1.5">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setNewReview({...newReview, rating: star})}
+                      onMouseEnter={() => setHoverRating(star)}
+                      onMouseLeave={() => setHoverRating(0)}
+                      className="text-slate-300 hover:scale-110 active:scale-95 transition-all focus:outline-none cursor-pointer"
+                    >
+                      <span 
+                        className="material-symbols-outlined text-3xl"
+                        style={{ 
+                          fontVariationSettings: "'FILL' 1",
+                          color: star <= (hoverRating || newReview.rating) ? "#d97706" : "#cbd5e1"
+                        }}
+                      >
+                        star
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Message */}
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Ulasan Anda</label>
+                <textarea
+                  required
+                  rows="3"
+                  value={newReview.text}
+                  onChange={(e) => setNewReview({...newReview, text: e.target.value})}
+                  className="w-full px-3.5 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm transition-all resize-none"
+                  placeholder="Bagikan pengalaman Anda menggunakan platform FoodLink..."
+                ></textarea>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="pt-2 flex justify-end gap-3">
+                <button 
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 text-sm font-semibold transition-all cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button 
+                  type="submit"
+                  className="px-5 py-2 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white rounded-lg text-sm font-semibold transition-all hover:shadow-md active:scale-95 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Kirim Ulasan</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Success Toast Notification */}
+      {showToast && (
+        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-5 py-3.5 rounded-xl shadow-2xl border border-slate-800 flex items-center gap-3 animate-slide-in">
+          <span className="material-symbols-outlined text-emerald-400">check_circle</span>
+          <p className="text-sm font-semibold">Ulasan berhasil dikirim! Terima kasih.</p>
+        </div>
+      )}
     </section>
   );
 }
