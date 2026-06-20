@@ -1,4 +1,6 @@
 import React from "react";
+import donorIllustration from "../donor_illustration.png";
+import recipientIllustration from "../recipient_illustration.png";
 
 const RegisterPage = ({ setCurrentPage }) => {
   const roles = [
@@ -9,8 +11,7 @@ const RegisterPage = ({ setCurrentPage }) => {
       description:
         "Restaurants, grocery stores, and farms. List your surplus food easily and track your environmental impact.",
       cta: "Get started as Donor",
-      image:
-        "https://lh3.googleusercontent.com/aida-public/AB6AXuA35SMki_L4U7se7WX99Pe2II6PhXbIR2V3cZVw3pGtImenI0Xp0uFZoM0wOXijUiWEsLdSK54GVMQs0qG67GNLFJFF6XpQ-JK1MhU2NuPC8VTWb0l5VDZgeTbrHj8vVUgIa2X8MXJvdx7He2P0OQeq3ZXOw0pEyvfaq5vop6hQDM6HEUtcum7h6sW-1Kixu0jOnrx6GlXeyjdzuKLuY_KjGp90gEdMbSSfelJGbBMVWyOBev1LJy0KQMDd22ouo0rspfpqclEipek",
+      image: donorIllustration,
     },
     {
       id: "recipient",
@@ -19,8 +20,7 @@ const RegisterPage = ({ setCurrentPage }) => {
       description:
         "Food banks, shelters, and community centers. Request available food donations matching your specific needs.",
       cta: "Get started as Recipient",
-      image:
-        "https://lh3.googleusercontent.com/aida-public/AB6AXuCLm3xwcnla9lR55X08f_S8_UQUgIeolxJjMHLqvqO7qcwzzacdFjvOmhYKK1sWGIeth50ybhNTB1jHgkAfSO-vvBmYrxhq8pTd7IsEdQb9-0OEJEwBcFjBNKbDJt8OH0GUhizx1tzJy9oLUDf4qUcvI7_yrtkF1aJbrADCZvukavROamglyWTgR7brAa2APab3OugfJArlN7nP6eQaeZC_RnGY_EdE0UhYbsjP7tRcnOYwMcmJR31w7XG0Z07GEzFfiOhEFvoDUdE",
+      image: recipientIllustration,
     },
   ];
 
@@ -54,7 +54,7 @@ const RegisterPage = ({ setCurrentPage }) => {
                 className="group relative flex flex-col h-full bg-surface-container-lowest rounded-2xl border border-outline-variant p-8 shadow-sm transition-all duration-300 hover:-translate-y-2 hover:shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-offset-0 text-left hover:border-primary/40"
               >
                 {/* Image Section */}
-                <div className="w-full h-56 mb-6 flex items-center justify-center bg-surface-bright rounded-lg overflow-hidden border border-outline-variant/30 group-hover:bg-surface-container-low transition-colors">
+                <div className="w-full aspect-[4/3] mb-6 flex items-center justify-center bg-surface-bright rounded-lg overflow-hidden border border-outline-variant/30 group-hover:bg-surface-container-low transition-colors">
                   <img
                     alt={`Illustration representing a ${role.id}`}
                     className="w-full h-full object-cover mix-blend-multiply opacity-90 group-hover:opacity-100 transition-opacity"
