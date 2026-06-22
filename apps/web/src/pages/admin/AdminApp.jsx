@@ -138,13 +138,13 @@ const INITIAL_COMPLAINTS = [
 
 // Simulated Heatmap matrix users active
 const INITIAL_HEATMAP_CELLS = [
-  { day: "MON", values: [42, 60, 20, 10, 80] },
-  { day: "TUE", values: [80, 24, 90, 50, 30] },
-  { day: "WED", values: [55, 78, 12, 65, 45] },
-  { day: "THU", values: [99, 32, 85, 20, 75] },
-  { day: "FRI", values: [15, 87, 43, 90, 10] },
-  { day: "SAT", values: [35, 10, 60, 72, 88] },
-  { day: "SUN", values: [64, 49, 30, 15, 92] }
+  { id: 1, day: "MON", values: [42, 60, 20, 10, 80] },
+  { id: 2, day: "TUE", values: [80, 24, 90, 50, 30] },
+  { id: 3, day: "WED", values: [55, 78, 12, 65, 45] },
+  { id: 4, day: "THU", values: [99, 32, 85, 20, 75] },
+  { id: 5, day: "FRI", values: [15, 87, 43, 90, 10] },
+  { id: 6, day: "SAT", values: [35, 10, 60, 72, 88] },
+  { id: 7, day: "SUN", values: [64, 49, 30, 15, 92] }
 ];
 
 export default function AdminApp({ onLogout }) {
@@ -154,6 +154,14 @@ export default function AdminApp({ onLogout }) {
   const [activities, setActivities] = useState(INITIAL_ACTIVITIES);
   const [matches, setMatches] = useState(INITIAL_AI_MATCHES);
   const [complaints, setComplaints] = useState(INITIAL_COMPLAINTS);
+
+  // Real database metrics states
+  const [totalImpactValue, setTotalImpactValue] = useState(1200000);
+  const [mealsSavedTarget, setMealsSavedTarget] = useState(45820);
+  const [dailyMealsTarget, setDailyMealsTarget] = useState(4821);
+  const [foodRescuedTons, setFoodRescuedTons] = useState(12.4);
+  const [activeDepots, setActiveDepots] = useState(3);
+  const [heatmapCells, setHeatmapCells] = useState(INITIAL_HEATMAP_CELLS);
   
   // Settings States
   const [proximityBias, setProximityBias] = useState(85);
@@ -264,6 +272,61 @@ export default function AdminApp({ onLogout }) {
           if (row.courier_matching_window !== undefined) setCourierMatchingWindow(row.courier_matching_window);
           if (row.min_inventory_value !== undefined) setMinInventoryValue(row.min_inventory_value);
         }
+
+        // 5. Fetch activities list
+        let { data: actData, error: actErr } = await supabase.from('activities').select('*').order('id', { ascending: true });
+        if (!actErr && (!actData || actData.length === 0)) {
+          await supabase.from('activities').insert(INITIAL_ACTIVITIES);
+          actData = INITIAL_ACTIVITIES;
+        }
+        if (actData && actData.length > 0) {
+          setActivities(actData);
+        }
+
+        // 6. Fetch matches list
+        let { data: matchData, error: matchErr } = await supabase.from('matches').select('*').order('id', { ascending: true });
+        if (!matchErr && (!matchData || matchData.length === 0)) {
+          await supabase.from('matches').insert(INITIAL_AI_MATCHES);
+          matchData = INITIAL_AI_MATCHES;
+        }
+        if (matchData && matchData.length > 0) {
+          setMatches(matchData);
+        }
+
+        // 7. Fetch heatmap cells
+        let { data: heatData, error: heatErr } = await supabase.from('heatmap_cells').select('*').order('id', { ascending: true });
+        if (!heatErr && (!heatData || heatData.length === 0)) {
+          await supabase.from('heatmap_cells').insert(INITIAL_HEATMAP_CELLS);
+          heatData = INITIAL_HEATMAP_CELLS;
+        }
+        if (heatData && heatData.length > 0) {
+          setHeatmapCells(heatData);
+        }
+
+        // 8. Fetch metrics
+        let { data: metData, error: metErr } = await supabase.from('metrics').select('*');
+        if (!metErr && (!metData || metData.length === 0)) {
+          const defaultMetrics = [
+            { key: 'meals_saved', value: 45820, label: 'Meals Saved' },
+            { key: 'daily_meals_autorelayed', value: 4821, label: 'Daily Meals Autorelayed' },
+            { key: 'total_impact_value', value: 1200000, label: 'Total Impact Value ($)' },
+            { key: 'food_rescued_tons', value: 12.4, label: 'Food Rescued (tons)' },
+            { key: 'active_depots', value: 3, label: 'Active Depot Hubs' }
+          ];
+          await supabase.from('metrics').insert(defaultMetrics);
+          metData = defaultMetrics;
+        }
+        if (metData && metData.length > 0) {
+          const getVal = (key, fallback) => {
+            const m = metData.find(d => d.key === key);
+            return m ? Number(m.value) : fallback;
+          };
+          setTotalImpactValue(getVal('total_impact_value', 1200000));
+          setMealsSavedTarget(getVal('meals_saved', 45820));
+          setDailyMealsTarget(getVal('daily_meals_autorelayed', 4821));
+          setFoodRescuedTons(getVal('food_rescued_tons', 12.4));
+          setActiveDepots(getVal('active_depots', 3));
+        }
       } catch (e) {
         console.warn("Supabase database offline or schemas uninitialized. Using mock visual layer.", e);
       }
@@ -274,7 +337,7 @@ export default function AdminApp({ onLogout }) {
   useEffect(() => {
     // Count up simulation
     let count = 0;
-    const target = 4821;
+    const target = dailyMealsTarget;
     const timer = setInterval(() => {
       count += Math.floor(target / 40);
       if (count >= target) {
@@ -285,7 +348,7 @@ export default function AdminApp({ onLogout }) {
       }
     }, 15);
     return () => clearInterval(timer);
-  }, [activeTab]);
+  }, [activeTab, dailyMealsTarget]);
 
   // Dark mode trigger
   const toggleDarkMode = () => {
@@ -693,7 +756,7 @@ export default function AdminApp({ onLogout }) {
                   <span className="material-symbols-outlined text-[120px]">eco</span>
                 </div>
                 <p className="font-label-md text-on-surface-variant dark:text-zinc-400 mb-2">Food Rescued</p>
-                <h2 className="font-headline-xl text-headline-xl text-primary dark:text-primary-fixed-dim">12.4k <span className="text-body-md font-normal text-on-surface dark:text-zinc-450">tons</span></h2>
+                <h2 className="font-headline-xl text-headline-xl text-primary dark:text-primary-fixed-dim">{foodRescuedTons}k <span className="text-body-md font-normal text-on-surface dark:text-zinc-450">tons</span></h2>
                 <div className="mt-4 flex items-center gap-1 text-primary-container dark:text-emerald-400 text-label-sm">
                   <span className="material-symbols-outlined text-[16px]">check_circle</span>
                   <span>Target reached</span>
@@ -705,7 +768,7 @@ export default function AdminApp({ onLogout }) {
                   <span className="material-symbols-outlined text-[120px]">hub</span>
                 </div>
                 <p className="font-label-md text-on-surface-variant dark:text-zinc-400 mb-2">Active Depot Hubs</p>
-                <h2 className="font-headline-xl text-headline-xl text-on-surface dark:text-white">3</h2>
+                <h2 className="font-headline-xl text-headline-xl text-on-surface dark:text-white">{activeDepots}</h2>
                 <div className="mt-4 flex items-center gap-1 text-error text-label-sm">
                   <span className="material-symbols-outlined text-[16px]">warning</span>
                   <span>East Depot approaching limit</span>
@@ -1324,7 +1387,7 @@ export default function AdminApp({ onLogout }) {
               <div className="col-span-12 lg:col-span-4 flex flex-col gap-gutter">
                 <div className="flex-1 bg-primary-container text-on-primary-container p-6 rounded-xl shadow border border-black/5 flex flex-col justify-between">
                   <p className="font-label-md text-xs text-white/80">Total Impact Value</p>
-                  <h4 className="text-3xl font-bold mt-1 text-white">$1.2M</h4>
+                  <h4 className="text-3xl font-bold mt-1 text-white">${(totalImpactValue / 1000000).toFixed(1)}M</h4>
                   <div className="mt-4 flex items-center gap-2 text-primary-fixed text-xs">
                     <span className="material-symbols-outlined text-sm">verified</span>
                     <span>Verified by 3rd Party auditing</span>
@@ -1333,10 +1396,10 @@ export default function AdminApp({ onLogout }) {
 
                 <div className="flex-1 bg-secondary-container text-on-secondary-container p-6 rounded-xl shadow border border-black/5 flex flex-col justify-between">
                   <p className="font-label-md text-xs text-white/80">Meals Saved</p>
-                  <h4 className="text-3xl font-bold mt-1 text-white">45,820</h4>
+                  <h4 className="text-3xl font-bold mt-1 text-white">{mealsSavedTarget.toLocaleString()}</h4>
                   <p className="text-xs text-white/90 mt-2">Target goal: 50,000 meals by Q4</p>
                   <div className="w-full bg-black/10 h-1.5 rounded-full overflow-hidden mt-2">
-                    <div className="bg-white h-full w-[91%] rounded-full"></div>
+                    <div className="bg-white h-full rounded-full" style={{ width: `${Math.min(100, Math.round((mealsSavedTarget / 50000) * 100))}%` }}></div>
                   </div>
                 </div>
               </div>
@@ -1369,12 +1432,12 @@ export default function AdminApp({ onLogout }) {
                 <h3 className="font-headline-lg text-headline-lg text-on-surface dark:text-white mb-6">User Activity Heatmap</h3>
                 
                 <div className="grid grid-cols-7 gap-1.5 text-center">
-                  {INITIAL_HEATMAP_CELLS.map(cell => (
+                  {heatmapCells.map(cell => (
                     <div key={cell.day} className="text-[10px] font-bold text-on-surface-variant dark:text-zinc-500">{cell.day}</div>
                   ))}
                   
                   {/* Generate matrix blocks */}
-                  {INITIAL_HEATMAP_CELLS.map((cell) => 
+                  {heatmapCells.map((cell) => 
                     cell.values.map((val, idx) => (
                       <div 
                         key={`${cell.day}-${idx}`}
@@ -1411,8 +1474,12 @@ export default function AdminApp({ onLogout }) {
                     <p className="text-xs text-on-surface-variant dark:text-zinc-400">Logistical incidents reported by operators.</p>
                   </div>
                   <div className="flex gap-2">
-                    <span className="px-3 py-1 bg-red-150 text-red-800 text-[10px] font-bold rounded-full uppercase tracking-tighter">4 Urgent Cases</span>
-                    <span className="px-3 py-1 bg-surface-container-high dark:bg-zinc-800 text-[10px] font-bold rounded-full uppercase tracking-tighter">12 Pending</span>
+                    <span className="px-3 py-1 bg-red-150 text-red-800 text-[10px] font-bold rounded-full uppercase tracking-tighter">
+                      {complaints.filter(c => c.priority === 'High' && c.status !== 'Resolved').length} Urgent Cases
+                    </span>
+                    <span className="px-3 py-1 bg-surface-container-high dark:bg-zinc-800 text-[10px] font-bold rounded-full uppercase tracking-tighter">
+                      {complaints.filter(c => c.status === 'Open').length} Pending
+                    </span>
                   </div>
                 </div>
 

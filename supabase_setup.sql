@@ -108,3 +108,78 @@ CREATE POLICY "Enable read/write access for all authenticated users"
   TO authenticated
   USING (true)
   WITH CHECK (true);
+
+-- 6. Create the activities table
+CREATE TABLE IF NOT EXISTS public.activities (
+  id INT PRIMARY KEY,
+  type TEXT NOT NULL,
+  icon TEXT NOT NULL,
+  title TEXT NOT NULL,
+  text TEXT NOT NULL,
+  location TEXT NOT NULL,
+  time TEXT NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+-- Enable RLS for activities table
+ALTER TABLE public.activities ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Enable read/write access for all authenticated users"
+  ON public.activities FOR ALL
+  TO authenticated
+  USING (true)
+  WITH CHECK (true);
+
+-- 7. Create the matches table
+CREATE TABLE IF NOT EXISTS public.matches (
+  id TEXT PRIMARY KEY,
+  score INT NOT NULL,
+  level TEXT NOT NULL,
+  donor TEXT NOT NULL,
+  donorSub TEXT NOT NULL,
+  recipient TEXT NOT NULL,
+  recipientSub TEXT NOT NULL,
+  status TEXT NOT NULL,
+  statusStyle TEXT NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+-- Enable RLS for matches table
+ALTER TABLE public.matches ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Enable read/write access for all authenticated users"
+  ON public.matches FOR ALL
+  TO authenticated
+  USING (true)
+  WITH CHECK (true);
+
+-- 8. Create the heatmap_cells table
+CREATE TABLE IF NOT EXISTS public.heatmap_cells (
+  id INT PRIMARY KEY,
+  day TEXT NOT NULL,
+  values INT[] NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+-- Enable RLS for heatmap_cells table
+ALTER TABLE public.heatmap_cells ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Enable read/write access for all authenticated users"
+  ON public.heatmap_cells FOR ALL
+  TO authenticated
+  USING (true)
+  WITH CHECK (true);
+
+-- 9. Create the metrics table
+CREATE TABLE IF NOT EXISTS public.metrics (
+  key TEXT PRIMARY KEY,
+  value NUMERIC NOT NULL,
+  label TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+-- Enable RLS for metrics table
+ALTER TABLE public.metrics ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Enable read/write access for all authenticated users"
+  ON public.metrics FOR ALL
+  TO authenticated
+  USING (true)
+  WITH CHECK (true);
+
