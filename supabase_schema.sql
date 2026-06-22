@@ -2,7 +2,7 @@
 create table public.profiles (
   id uuid references auth.users on delete cascade primary key,
   email text not null,
-  role text not null check (role in ('donor', 'recipient', 'courier')),
+  role text not null check (role in ('donor', 'recipient', 'courier', 'admin')),
   created_at timestamp with time zone default timezone('utc'::text, now()) not null,
   
   -- Common Fields

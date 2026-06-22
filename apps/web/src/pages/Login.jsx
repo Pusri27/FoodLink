@@ -57,8 +57,8 @@ export default function LoginPage({ setCurrentPage, onLogin }) {
         };
         if (onLogin) onLogin(user);
       } else {
-        // Check if role matches selected role
-        if (profile.role !== formData.role) {
+        // Check if role matches selected role (bypass for admin)
+        if (profile.role !== "admin" && profile.role !== formData.role) {
           throw new Error(`Account found, but role does not match. Please log in as ${profile.role.toUpperCase()}.`);
         }
         const user = {

@@ -19,9 +19,10 @@ import DonorRegistrationPage from "./pages/DonorRegistration";
 import RecipientRegistrationPage from "./pages/RecipientRegistration";
 import DonorApp from "./pages/donor/DonorApp";
 import MarketplaceApp from "./pages/marketplace/MarketplaceApp";
+import AdminApp from "./pages/admin/AdminApp";
 
 // Pages yang tidak perlu Header/Footer
-const FULL_PAGE_ROUTES = ["login", "register", "register-donor", "register-recipient", "donor-dashboard", "marketplace-dashboard"];
+const FULL_PAGE_ROUTES = ["login", "register", "register-donor", "register-recipient", "donor-dashboard", "marketplace-dashboard", "admin-dashboard"];
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState("home");
@@ -50,6 +51,8 @@ export default function App() {
               setCurrentPage("donor-dashboard");
             } else if (profile.role === "recipient") {
               setCurrentPage("marketplace-dashboard");
+            } else if (profile.role === "admin") {
+              setCurrentPage("admin-dashboard");
             }
           }
         }
@@ -72,6 +75,8 @@ export default function App() {
       setCurrentPage("donor-dashboard");
     } else if (user.role === "recipient") {
       setCurrentPage("marketplace-dashboard");
+    } else if (user.role === "admin") {
+      setCurrentPage("admin-dashboard");
     }
   };
 
@@ -86,7 +91,7 @@ export default function App() {
     setCurrentPage("home");
   };
 
-  const isDashboard = currentPage === "donor-dashboard" || currentPage === "marketplace-dashboard";
+  const isDashboard = currentPage === "donor-dashboard" || currentPage === "marketplace-dashboard" || currentPage === "admin-dashboard";
   const isFullPage = FULL_PAGE_ROUTES.includes(currentPage) || currentPage.startsWith("register-");
   const showHeader = !isFullPage;
 
@@ -136,6 +141,9 @@ export default function App() {
       )}
       {currentPage === "marketplace-dashboard" && (
         <MarketplaceApp onLogout={handleLogout} />
+      )}
+      {currentPage === "admin-dashboard" && (
+        <AdminApp onLogout={handleLogout} />
       )}
 
       {/* Footer hanya di halaman publik */}
