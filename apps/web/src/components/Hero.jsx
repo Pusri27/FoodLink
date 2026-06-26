@@ -54,8 +54,8 @@ export default function Hero({ setCurrentPage }) {
               <span className="material-symbols-outlined text-primary">verified</span>
             </div>
             <div>
-              <p class="font-label-sm text-label-sm text-on-surface-variant">Active Deliveries</p>
-              <p class="font-headline-lg text-headline-lg text-on-surface">1,240</p>
+              <p className="font-label-sm text-label-sm text-on-surface-variant">Active Deliveries</p>
+              <p className="font-headline-lg text-headline-lg text-on-surface">1,240</p>
             </div>
           </div>
         </div>

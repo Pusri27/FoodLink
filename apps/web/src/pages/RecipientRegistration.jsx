@@ -77,7 +77,7 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
 
       const { error: profileError } = await supabase
         .from("profiles")
-        .insert({
+        .upsert({
           id: authData.user.id,
           email: formData.email,
           role: "recipient",
@@ -89,6 +89,7 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
           cold_storage_available: formData.coldStorageAvailable,
           ambient_capacity: formData.ambientCapacity,
           daily_recipient_count: formData.dailyRecipientCount,
+          status: "Pending Verification"
         });
 
       if (profileError) {

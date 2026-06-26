@@ -20,13 +20,22 @@ import RecipientRegistrationPage from "./pages/RecipientRegistration";
 import DonorApp from "./pages/donor/DonorApp";
 import MarketplaceApp from "./pages/marketplace/MarketplaceApp";
 import AdminApp from "./pages/admin/AdminApp";
+import PendingVerificationPage from "./pages/PendingVerification";
 
 // Pages yang tidak perlu Header/Footer
-const FULL_PAGE_ROUTES = ["login", "register", "register-donor", "register-recipient", "donor-dashboard", "marketplace-dashboard", "admin-dashboard"];
+const FULL_PAGE_ROUTES = ["login", "register", "register-donor", "register-recipient", "donor-dashboard", "marketplace-dashboard", "admin-dashboard", "pending-verification"];
+
 
 export default function App() {
-  const [currentPage, setCurrentPage] = useState("home");
+  const [currentPage, setCurrentPage] = useState(() => {
+    const savedRole = localStorage.getItem("foodlink_user_role");
+    if (savedRole === "donor") return "donor-dashboard";
+    if (savedRole === "recipient") return "marketplace-dashboard";
+    if (savedRole === "admin") return "admin-dashboard";
+    return "home";
+  });
   const [currentUser, setCurrentUser] = useState(null); // { email, role, name }
+  const [isLoadingAuth, setIsLoadingAuth] = useState(true);
 
   useEffect(() => {
     // Check active session on mount
@@ -38,26 +47,54 @@ export default function App() {
             .from("profiles")
             .select("*")
             .eq("id", session.user.id)
-            .single();
+            .maybeSingle();
 
           if (profile && !error) {
             const user = {
               email: profile.email,
               role: profile.role,
               name: profile.name || profile.email.split("@")[0],
+              status: profile.status,
             };
             setCurrentUser(user);
-            if (profile.role === "donor") {
+            localStorage.setItem("foodlink_user_role", profile.role);
+            if (profile.status === "Pending Verification") {
+              setCurrentPage("pending-verification");
+            } else if (profile.role === "donor") {
               setCurrentPage("donor-dashboard");
             } else if (profile.role === "recipient") {
               setCurrentPage("marketplace-dashboard");
             } else if (profile.role === "admin") {
               setCurrentPage("admin-dashboard");
             }
+          } else {
+            // Fallback for user without explicit profile table entry but valid auth session
+            const savedRole = localStorage.getItem("foodlink_user_role") || "donor";
+            const user = {
+              email: session.user.email,
+              role: savedRole,
+              name: session.user.email.split("@")[0],
+              status: "Active",
+            };
+            setCurrentUser(user);
+            if (savedRole === "donor") {
+              setCurrentPage("donor-dashboard");
+            } else if (savedRole === "recipient") {
+              setCurrentPage("marketplace-dashboard");
+            } else if (savedRole === "admin") {
+              setCurrentPage("admin-dashboard");
+            }
           }
+        } else {
+          // No active auth session, clear role and redirect to home
+          localStorage.removeItem("foodlink_user_role");
+          setCurrentUser(null);
+          setCurrentPage("home");
         }
       } catch (err) {
         console.error("Error checking session:", err);
+      } finally {
+        setIsLoadingAuth(false);
       }
     };
     checkSession();
@@ -71,7 +108,10 @@ export default function App() {
   // Dipanggil dari LoginPage setelah login berhasil
   const handleLogin = (user) => {
     setCurrentUser(user);
-    if (user.role === "donor") {
+    localStorage.setItem("foodlink_user_role", user.role);
+    if (user.status === "Pending Verification") {
+      setCurrentPage("pending-verification");
+    } else if (user.role === "donor") {
       setCurrentPage("donor-dashboard");
     } else if (user.role === "recipient") {
       setCurrentPage("marketplace-dashboard");
@@ -87,6 +127,7 @@ export default function App() {
     } catch (error) {
       console.error("Error signing out:", error);
     }
+    localStorage.removeItem("foodlink_user_role");
     setCurrentUser(null);
     setCurrentPage("home");
   };
@@ -94,6 +135,15 @@ export default function App() {
   const isDashboard = currentPage === "donor-dashboard" || currentPage === "marketplace-dashboard" || currentPage === "admin-dashboard";
   const isFullPage = FULL_PAGE_ROUTES.includes(currentPage) || currentPage.startsWith("register-");
   const showHeader = !isFullPage;
+
+  if (isLoadingAuth) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-background text-on-surface">
+        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
+        <p className="mt-4 text-on-surface-variant font-label-md">Checking credentials...</p>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -136,6 +186,23 @@ export default function App() {
       )}
 
       {/* ── DASHBOARDS ── */}
+      {currentPage === "pending-verification" && (
+        <PendingVerificationPage 
+          currentUser={currentUser} 
+          onLogout={handleLogout} 
+          onStatusChecked={(updatedProfile) => {
+            const user = { ...currentUser, status: updatedProfile.status };
+            setCurrentUser(user);
+            if (updatedProfile.role === "donor") {
+              setCurrentPage("donor-dashboard");
+            } else if (updatedProfile.role === "recipient") {
+              setCurrentPage("marketplace-dashboard");
+            } else if (updatedProfile.role === "admin") {
+              setCurrentPage("admin-dashboard");
+            }
+          }} 
+        />
+      )}
       {currentPage === "donor-dashboard" && (
         <DonorApp onLogout={handleLogout} />
       )}

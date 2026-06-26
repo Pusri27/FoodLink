@@ -121,7 +121,7 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
 
         const { error: profileError } = await supabase
           .from("profiles")
-          .insert({
+          .upsert({
             id: authData.user.id,
             email: formData.email,
             role: "donor",
@@ -132,6 +132,7 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
             surplus_types: formData.surplusTypes,
             pickup_start: formData.pickupStart,
             pickup_end: formData.pickupEnd,
+            status: "Pending Verification"
           });
 
         if (profileError) {

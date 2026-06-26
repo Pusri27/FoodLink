@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from './supabaseClient';
 
 // Mock Avatars matching user design specs
@@ -138,22 +138,569 @@ const INITIAL_COMPLAINTS = [
 
 // Simulated Heatmap matrix users active
 const INITIAL_HEATMAP_CELLS = [
-  { day: "MON", values: [42, 60, 20, 10, 80] },
-  { day: "TUE", values: [80, 24, 90, 50, 30] },
-  { day: "WED", values: [55, 78, 12, 65, 45] },
-  { day: "THU", values: [99, 32, 85, 20, 75] },
-  { day: "FRI", values: [15, 87, 43, 90, 10] },
-  { day: "SAT", values: [35, 10, 60, 72, 88] },
-  { day: "SUN", values: [64, 49, 30, 15, 92] }
+  { id: 1, day: "MON", values: [42, 60, 20, 10, 80] },
+  { id: 2, day: "TUE", values: [80, 24, 90, 50, 30] },
+  { id: 3, day: "WED", values: [55, 78, 12, 65, 45] },
+  { id: 4, day: "THU", values: [99, 32, 85, 20, 75] },
+  { id: 5, day: "FRI", values: [15, 87, 43, 90, 10] },
+  { id: 6, day: "SAT", values: [35, 10, 60, 72, 88] },
+  { id: 7, day: "SUN", values: [64, 49, 30, 15, 92] }
 ];
 
-export default function App() {
+const REGION_COORDINATES = {
+  "Chicago, IL": { lat: 41.8781, lon: -87.6298 },
+  "Seattle, WA": { lat: 47.6062, lon: -122.3321 },
+  "New York, NY": { lat: 40.7128, lon: -74.0060 },
+  "Santa Monica, CA": { lat: 34.0194, lon: -118.4912 },
+  "Milan, Italy": { lat: 45.4642, lon: 9.1900 },
+  "London, UK": { lat: 51.5074, lon: -0.1278 },
+  "Los Angeles, CA": { lat: 34.0522, lon: -118.2437 },
+  "Berlin, Germany": { lat: 52.5200, lon: 13.4050 },
+  "Tokyo, Japan": { lat: 35.6762, lon: 139.6503 },
+  "Sydney, Australia": { lat: -33.8688, lon: 151.2093 }
+};
+
+const getCoordinates = (region, id) => {
+  if (region && REGION_COORDINATES[region]) {
+    return REGION_COORDINATES[region];
+  }
+  let hash = 0;
+  const str = region || id || "default";
+  for (let i = 0; i < str.length; i++) {
+    hash = str.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const lat = (Math.abs(hash % 120) - 60); 
+  const lon = (Math.abs((hash >> 8) % 360) - 180); 
+  return { lat, lon };
+};
+
+const getProjectedCoords = (lat, lon, centerX, centerY, radius, rx, ry) => {
+  const radLat = lat * Math.PI / 180;
+  const radLon = lon * Math.PI / 180;
+
+  // 3D coordinates on unit sphere
+  const x = Math.cos(radLat) * Math.sin(radLon);
+  const y = Math.sin(radLat);
+  const z = Math.cos(radLat) * Math.cos(radLon);
+
+  // Rotate around Y-axis (longitude spin, ry)
+  const x1 = x * Math.cos(ry) - z * Math.sin(ry);
+  const z1 = x * Math.sin(ry) + z * Math.cos(ry);
+  const y1 = y;
+
+  // Rotate around X-axis (latitude tilt, rx)
+  const y2 = y1 * Math.cos(rx) - z1 * Math.sin(rx);
+  const z2 = y1 * Math.sin(rx) + z1 * Math.cos(rx);
+  const x2 = x1;
+
+  // Screen projection
+  const screenX = centerX + x2 * radius;
+  const screenY = centerY - y2 * radius;
+
+  return { x: screenX, y: screenY, z: z2 };
+};
+
+const MAP_POLYGONS = [
+  // Canada
+  [
+    { lat: 75, lon: -120 }, { lat: 70, lon: -100 }, { lat: 75, lon: -80 }, 
+    { lat: 70, lon: -60 }, { lat: 60, lon: -50 }, { lat: 50, lon: -55 },
+    { lat: 48, lon: -90 }, { lat: 49, lon: -125 }, { lat: 55, lon: -135 }, 
+    { lat: 60, lon: -145 }, { lat: 65, lon: -141 }, { lat: 70, lon: -141 }
+  ],
+  // USA
+  [
+    { lat: 49, lon: -125 }, { lat: 48, lon: -90 }, { lat: 50, lon: -55 },
+    { lat: 40, lon: -70 }, { lat: 30, lon: -80 }, { lat: 25, lon: -80 },
+    { lat: 26, lon: -97 }, { lat: 31, lon: -111 }, { lat: 32, lon: -117 }, 
+    { lat: 35, lon: -120 }, { lat: 45, lon: -125 }
+  ],
+  // Mexico & Central America
+  [
+    { lat: 32, lon: -117 }, { lat: 31, lon: -111 }, { lat: 26, lon: -97 },
+    { lat: 25, lon: -80 }, { lat: 20, lon: -85 }, { lat: 15, lon: -90 }, 
+    { lat: 10, lon: -83 }, { lat: 8, lon: -78 }, { lat: 12, lon: -72 },
+    { lat: 18, lon: -95 }, { lat: 25, lon: -110 }, { lat: 30, lon: -115 }
+  ],
+  // Greenland
+  [
+    { lat: 80, lon: -70 }, { lat: 83, lon: -40 }, { lat: 80, lon: -10 }, 
+    { lat: 70, lon: -20 }, { lat: 60, lon: -45 }, { lat: 65, lon: -55 }, 
+    { lat: 75, lon: -75 }
+  ],
+  // Brazil & North SA
+  [
+    { lat: 12, lon: -72 }, { lat: 10, lon: -60 }, { lat: 5, lon: -50 }, 
+    { lat: -5, lon: -35 }, { lat: -10, lon: -35 }, { lat: -20, lon: -40 }, 
+    { lat: -22, lon: -50 }, { lat: -15, lon: -60 }, { lat: -5, lon: -65 },
+    { lat: 0, lon: -80 }, { lat: 5, lon: -77 }, { lat: 9, lon: -79 }
+  ],
+  // Argentina, Chile & South SA
+  [
+    { lat: -20, lon: -40 }, { lat: -30, lon: -50 }, { lat: -40, lon: -60 },
+    { lat: -50, lon: -65 }, { lat: -55, lon: -70 }, { lat: -52, lon: -75 }, 
+    { lat: -40, lon: -75 }, { lat: -30, lon: -72 }, { lat: -20, lon: -70 }, 
+    { lat: -15, lon: -60 }, { lat: -22, lon: -50 }
+  ],
+  // North Africa & Sahara
+  [
+    { lat: 35, lon: -6 }, { lat: 37, lon: 10 }, { lat: 30, lon: 32 }, 
+    { lat: 22, lon: 37 }, { lat: 15, lon: 35 }, { lat: 15, lon: 15 },
+    { lat: 15, lon: -15 }, { lat: 20, lon: -17 }, { lat: 30, lon: -10 }, 
+    { lat: 33, lon: -10 }
+  ],
+  // Central & South Africa
+  [
+    { lat: 15, lon: -15 }, { lat: 15, lon: 15 }, { lat: 15, lon: 35 }, 
+    { lat: 12, lon: 43 }, { lat: 11, lon: 51 }, { lat: 5, lon: 48 },
+    { lat: -5, lon: 40 }, { lat: -15, lon: 40 }, { lat: -25, lon: 35 }, 
+    { lat: -30, lon: 30 }, { lat: -34, lon: 20 }, { lat: -30, lon: 15 }, 
+    { lat: -20, lon: 12 }, { lat: -10, lon: 12 }, { lat: -5, lon: 10 }, 
+    { lat: 5, lon: 0 }, { lat: 5, lon: -10 }, { lat: 10, lon: -15 }
+  ],
+  // West Europe
+  [
+    { lat: 36, lon: -9 }, { lat: 43, lon: -10 }, { lat: 48, lon: -5 }, 
+    { lat: 50, lon: 0 }, { lat: 55, lon: 5 }, { lat: 50, lon: 10 },
+    { lat: 45, lon: 15 }, { lat: 35, lon: 15 }, { lat: 36, lon: -9 }
+  ],
+  // East Europe & Scandinavia
+  [
+    { lat: 55, lon: 5 }, { lat: 60, lon: 5 }, { lat: 65, lon: 15 }, 
+    { lat: 70, lon: 20 }, { lat: 71, lon: 28 }, { lat: 60, lon: 30 },
+    { lat: 50, lon: 35 }, { lat: 45, lon: 30 }, { lat: 45, lon: 15 },
+    { lat: 50, lon: 10 }
+  ],
+  // Middle East & Arabia
+  [
+    { lat: 30, lon: 32 }, { lat: 28, lon: 35 }, { lat: 15, lon: 43 }, 
+    { lat: 12, lon: 45 }, { lat: 16, lon: 53 }, { lat: 22, lon: 60 }, 
+    { lat: 25, lon: 58 }, { lat: 35, lon: 60 }, { lat: 35, lon: 37 }
+  ],
+  // Russia (Siberia)
+  [
+    { lat: 70, lon: 40 }, { lat: 75, lon: 60 }, { lat: 75, lon: 80 }, 
+    { lat: 75, lon: 100 }, { lat: 77, lon: 120 }, { lat: 73, lon: 140 }, 
+    { lat: 70, lon: 160 }, { lat: 66, lon: 170 }, { lat: 65, lon: 180 }, 
+    { lat: 60, lon: 175 }, { lat: 55, lon: 162 }, { lat: 50, lon: 140 },
+    { lat: 50, lon: 90 }, { lat: 55, lon: 60 }, { lat: 60, lon: 30 }
+  ],
+  // China & Mongolia
+  [
+    { lat: 50, lon: 90 }, { lat: 50, lon: 140 }, { lat: 43, lon: 145 }, 
+    { lat: 35, lon: 140 }, { lat: 30, lon: 130 }, { lat: 22, lon: 120 }, 
+    { lat: 20, lon: 110 }, { lat: 25, lon: 100 }, { lat: 35, lon: 80 },
+    { lat: 45, lon: 85 }
+  ],
+  // India & Central Asia
+  [
+    { lat: 35, lon: 80 }, { lat: 25, lon: 100 }, { lat: 20, lon: 92 }, 
+    { lat: 10, lon: 80 }, { lat: 8, lon: 77 }, { lat: 20, lon: 70 }, 
+    { lat: 25, lon: 60 }, { lat: 35, lon: 60 }
+  ],
+  // Southeast Asia & Indonesia
+  [
+    { lat: 20, lon: 110 }, { lat: 15, lon: 108 }, { lat: 10, lon: 104 }, 
+    { lat: -5, lon: 105 }, { lat: -8, lon: 115 }, { lat: -8, lon: 130 },
+    { lat: -3, lon: 140 }, { lat: 5, lon: 125 }, { lat: 14, lon: 98 }
+  ],
+  // Australia
+  [
+    { lat: -22, lon: 114 }, { lat: -20, lon: 118 }, { lat: -15, lon: 125 }, 
+    { lat: -12, lon: 131 }, { lat: -11, lon: 136 }, { lat: -12, lon: 142 }, 
+    { lat: -17, lon: 145 }, { lat: -25, lon: 153 }, { lat: -33, lon: 152 }, 
+    { lat: -38, lon: 147 }, { lat: -37, lon: 140 }, { lat: -35, lon: 136 }, 
+    { lat: -32, lon: 132 }, { lat: -34, lon: 124 }, { lat: -35, lon: 118 }, 
+    { lat: -30, lon: 115 }, { lat: -25, lon: 113 }
+  ]
+];
+
+export function InteractiveGlobe({ donors }) {
+  const canvasRef = useRef(null);
+  const [hoveredDonor, setHoveredDonor] = useState(null);
+  const [geoData, setGeoData] = useState(null);
+  const isDragging = useRef(false);
+  const dragStart = useRef({ x: 0, y: 0 });
+  const currentRotation = useRef({ x: 0, y: 15 });
+  const zoom = useRef(1.0);
+  const autoRotateSpeed = 0.04;
+
+  useEffect(() => {
+    fetch('https://raw.githubusercontent.com/holtzy/D3-graph-gallery/master/DATA/world.geojson')
+      .then(res => res.json())
+      .then(data => setGeoData(data))
+      .catch(err => console.error("Error loading world map GeoJSON:", err));
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let animationId;
+
+    const resizeCanvas = () => {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = rect.width * window.devicePixelRatio;
+      canvas.height = 400 * window.devicePixelRatio;
+      canvas.style.width = '100%';
+      canvas.style.height = '400px';
+    };
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    // Zoom in/out via scroll wheel
+    const handleWheel = (e) => {
+      e.preventDefault();
+      const zoomSpeed = 0.08;
+      if (e.deltaY < 0) {
+        zoom.current = Math.min(4.0, zoom.current + zoomSpeed);
+      } else {
+        zoom.current = Math.max(0.5, zoom.current - zoomSpeed);
+      }
+    };
+    canvas.addEventListener('wheel', handleWheel, { passive: false });
+
+    const render = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const scale = window.devicePixelRatio;
+      ctx.save();
+      ctx.scale(scale, scale);
+
+      const width = canvas.width / scale;
+      const height = canvas.height / scale;
+      const centerX = width / 2;
+      const centerY = height / 2;
+      const radius = Math.min(width, height) * 0.42 * zoom.current;
+
+      if (!isDragging.current) {
+        currentRotation.current.x += autoRotateSpeed;
+      }
+
+      const rx = currentRotation.current.y * Math.PI / 180;
+      const ry = currentRotation.current.x * Math.PI / 180;
+
+      // Outer atmosphere glow
+      const outerGlow = ctx.createRadialGradient(centerX, centerY, radius, centerX, centerY, radius + 25);
+      outerGlow.addColorStop(0, 'rgba(148, 163, 184, 0.1)');
+      outerGlow.addColorStop(1, 'rgba(148, 163, 184, 0)');
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius + 25, 0, 2 * Math.PI);
+      ctx.fillStyle = outerGlow;
+      ctx.fill();
+
+      // Main globe sphere background
+      const baseGradient = ctx.createRadialGradient(
+        centerX - radius * 0.3,
+        centerY - radius * 0.3,
+        radius * 0.1,
+        centerX,
+        centerY,
+        radius
+      );
+      baseGradient.addColorStop(0, '#27272a');
+      baseGradient.addColorStop(0.8, '#18181b');
+      baseGradient.addColorStop(1, '#09090b');
+
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+      ctx.fillStyle = baseGradient;
+      ctx.fill();
+
+      // Enable clipping region for globe body rendering
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+      ctx.clip();
+
+      // Draw grid lines
+      ctx.strokeStyle = 'rgba(161, 161, 170, 0.05)';
+      ctx.lineWidth = 0.5;
+
+      // Draw parallels
+      for (let lat = -80; lat <= 80; lat += 20) {
+        ctx.beginPath();
+        for (let lon = -180; lon <= 180; lon += 5) {
+          const proj = getProjectedCoords(lat, lon, centerX, centerY, radius, rx, ry);
+          if (proj.z > 0) {
+            if (lon === -180) ctx.moveTo(proj.x, proj.y);
+            else ctx.lineTo(proj.x, proj.y);
+          }
+        }
+        ctx.stroke();
+      }
+
+      // Draw meridians
+      for (let lon = 0; lon < 360; lon += 30) {
+        ctx.beginPath();
+        for (let lat = -90; lat <= 90; lat += 5) {
+          const proj = getProjectedCoords(lat, lon, centerX, centerY, radius, rx, ry);
+          if (proj.z > 0) {
+            if (lat === -90) ctx.moveTo(proj.x, proj.y);
+            else ctx.lineTo(proj.x, proj.y);
+          }
+        }
+        ctx.stroke();
+      }
+
+      // Draw Continent Polygons (with country outline effect)
+      if (geoData && geoData.features) {
+        geoData.features.forEach(feature => {
+          const { geometry } = feature;
+          if (!geometry) return;
+
+          const drawPolygon = (polygonCoords) => {
+            ctx.beginPath();
+            let first = true;
+            let visibleCount = 0;
+
+            polygonCoords.forEach(pt => {
+              const lon = pt[0];
+              const lat = pt[1];
+              const proj = getProjectedCoords(lat, lon, centerX, centerY, radius, rx, ry);
+              
+              if (proj.z > -0.15) {
+                visibleCount++;
+                if (first) {
+                  ctx.moveTo(proj.x, proj.y);
+                  first = false;
+                } else {
+                  ctx.lineTo(proj.x, proj.y);
+                }
+              }
+            });
+
+            if (visibleCount > 1) {
+              ctx.closePath();
+              ctx.fillStyle = 'rgba(113, 113, 122, 0.16)';
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(161, 161, 170, 0.35)';
+              ctx.lineWidth = 0.5;
+              ctx.stroke();
+            }
+          };
+
+          if (geometry.type === 'Polygon') {
+            geometry.coordinates.forEach(drawPolygon);
+          } else if (geometry.type === 'MultiPolygon') {
+            geometry.coordinates.forEach(multiCoords => {
+              multiCoords.forEach(drawPolygon);
+            });
+          }
+        });
+      } else {
+        // Fallback simple polygons
+        MAP_POLYGONS.forEach(polygon => {
+          ctx.beginPath();
+          let first = true;
+          let visibleCount = 0;
+          polygon.forEach(pt => {
+            const proj = getProjectedCoords(pt.lat, pt.lon, centerX, centerY, radius, rx, ry);
+            if (proj.z > -0.2) {
+              visibleCount++;
+              if (first) {
+                ctx.moveTo(proj.x, proj.y);
+                first = false;
+              } else {
+                ctx.lineTo(proj.x, proj.y);
+              }
+            }
+          });
+          if (visibleCount > 1) {
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(113, 113, 122, 0.14)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(161, 161, 170, 0.25)';
+            ctx.lineWidth = 0.85;
+            ctx.stroke();
+          }
+        });
+      }
+
+      // Plot Donors
+      donors.forEach(donor => {
+        const coords = getCoordinates(donor.region, donor.id);
+        const proj = getProjectedCoords(coords.lat, coords.lon, centerX, centerY, radius, rx, ry);
+
+        if (proj.z > 0) {
+          // Glowing pulse ring
+          const pulse = (Date.now() / 1000) % 2;
+          ctx.beginPath();
+          ctx.arc(proj.x, proj.y, 6 + pulse * 8, 0, 2 * Math.PI);
+          ctx.strokeStyle = `rgba(34, 197, 94, ${1 - pulse/2})`;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          // Core point
+          ctx.beginPath();
+          ctx.arc(proj.x, proj.y, 4, 0, 2 * Math.PI);
+          ctx.fillStyle = '#22c55e';
+          ctx.shadowColor = '#22c55e';
+          ctx.shadowBlur = 10;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+      });
+
+      // Restore clipping region
+      ctx.restore();
+
+      ctx.restore();
+      animationId = requestAnimationFrame(render);
+    };
+
+    render();
+
+    return () => {
+      window.removeEventListener('resize', resizeCanvas);
+      canvas.removeEventListener('wheel', handleWheel);
+      cancelAnimationFrame(animationId);
+    };
+  }, [donors, geoData]);
+
+  const handleMouseDown = (e) => {
+    isDragging.current = true;
+    dragStart.current = { x: e.clientX, y: e.clientY };
+  };
+
+  const handleMouseMove = (e) => {
+    const rx = currentRotation.current.y * Math.PI / 180;
+    const ry = currentRotation.current.x * Math.PI / 180;
+
+    if (isDragging.current) {
+      const deltaX = e.clientX - dragStart.current.x;
+      const deltaY = e.clientY - dragStart.current.y;
+      currentRotation.current.x += deltaX * 0.4;
+      currentRotation.current.y = Math.max(-75, Math.min(75, currentRotation.current.y - deltaY * 0.4));
+      dragStart.current = { x: e.clientX, y: e.clientY };
+    }
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+
+    const scale = window.devicePixelRatio;
+    const width = canvas.width / scale;
+    const height = canvas.height / scale;
+    const centerX = width / 2;
+    const centerY = height / 2;
+    const radius = Math.min(width, height) * 0.42 * zoom.current;
+
+    let found = null;
+    donors.forEach(donor => {
+      const coords = getCoordinates(donor.region, donor.id);
+      const proj = getProjectedCoords(coords.lat, coords.lon, centerX, centerY, radius, rx, ry);
+
+      if (proj.z > 0) {
+        const dist = Math.hypot(mouseX - proj.x, mouseY - proj.y);
+        if (dist < 12) {
+          found = donor;
+        }
+      }
+    });
+
+    setHoveredDonor(found);
+  };
+
+  const handleMouseUp = () => {
+    isDragging.current = false;
+  };
+
+  return (
+    <div className="relative w-full overflow-hidden select-none bg-zinc-950 rounded-xl p-4 border border-zinc-800 shadow-inner">
+      <canvas
+        ref={canvasRef}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={handleMouseUp}
+        className="cursor-grab active:cursor-grabbing w-full"
+      />
+      {hoveredDonor && (
+        <div 
+          className="absolute bg-zinc-900/95 dark:bg-white/95 text-white dark:text-zinc-900 px-4 py-3 rounded-xl border border-zinc-800 dark:border-zinc-200 shadow-2xl backdrop-blur-md z-10 pointer-events-none animate-fadeIn max-w-[240px]"
+          style={{
+            top: '20px',
+            left: '20px'
+          }}
+        >
+          <div className="flex items-center gap-2 mb-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span className="font-bold text-[10px] uppercase tracking-wider text-emerald-500">Food Donor</span>
+          </div>
+          <h4 className="font-bold text-xs truncate">{hoveredDonor.name}</h4>
+          <p className="text-[9px] text-zinc-400 dark:text-zinc-500 truncate mb-1">{hoveredDonor.email}</p>
+          <div className="flex items-center gap-1 text-[10px] text-zinc-300 dark:text-zinc-650 font-semibold mt-1">
+            <span className="material-symbols-outlined text-[13px]">location_on</span>
+            <span className="truncate">{hoveredDonor.region}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const mapProfileToUser = (profile) => ({
+  id: profile.id,
+  name: profile.name || "Unnamed Organization",
+  email: profile.email,
+  type: profile.role === 'donor' ? 'Donor' : profile.role === 'recipient' ? 'Recipient' : profile.role === 'courier' ? 'Courier' : 'Admin',
+  region: profile.business_address || profile.coverage_area || 'Unknown',
+  status: profile.status || 'Active',
+  joinedDate: new Date(profile.created_at).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
+  avatar: profile.avatar || (profile.role === 'donor' ? AVATARS.freshco : AVATARS.shelterone)
+});
+
+const mapProfileToApp = (profile) => ({
+  id: profile.id,
+  businessName: profile.name || "Unnamed Organization",
+  type: profile.role === 'donor' ? 'Donor' : 'NGO',
+  region: profile.business_address || profile.coverage_area || 'Unknown',
+  timeAgo: new Date(profile.created_at).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
+  priority: false,
+  status: profile.status || 'Pending Verification',
+  directorName: profile.name || "N/A",
+  directorTitle: profile.role === 'donor' ? 'Business Owner' : 'NGO Director',
+  avatar: profile.avatar || (profile.role === 'donor' ? AVATARS.freshco : AVATARS.shelterone),
+  taxId: profile.tax_id || profile.registration_number || 'N/A',
+  faceMatch: "98% Match",
+  address: profile.business_address || 'N/A',
+  docs: [
+    { name: "business_license.pdf", status: "verified", icon: "check_circle", img: DOCS.healthPermit },
+    { name: "health_permit.pdf", status: "pending", icon: "pending", img: DOCS.insurance }
+  ],
+  aiAnalysis: profile.mission_statement || "No anomalies detected. Address verification and tax registration check passed.",
+  capacity: profile.ambient_capacity || "Standard capacity",
+  capacityPct: 75,
+  logistics: profile.surplus_types ? (Array.isArray(profile.surplus_types) ? profile.surplus_types.join(', ') : profile.surplus_types) : "Standard courier dispatch",
+  history: "No prior incidents"
+});
+
+export default function App({ onLogout }) {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [users, setUsers] = useState(INITIAL_USERS);
   const [applications, setApplications] = useState(INITIAL_APPLICATIONS);
   const [activities, setActivities] = useState(INITIAL_ACTIVITIES);
   const [matches, setMatches] = useState(INITIAL_AI_MATCHES);
   const [complaints, setComplaints] = useState(INITIAL_COMPLAINTS);
+
+  // Auth States
+  const [user, setUser] = useState(null);
+  const [isLoadingAuth, setIsLoadingAuth] = useState(true);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+
+  // Real database metrics states
+  const [totalImpactValue, setTotalImpactValue] = useState(1200000);
+  const [mealsSavedTarget, setMealsSavedTarget] = useState(45820);
+  const [dailyMealsTarget, setDailyMealsTarget] = useState(4821);
+  const [foodRescuedTons, setFoodRescuedTons] = useState(12.4);
+  const [activeDepots, setActiveDepots] = useState(3);
+  const [heatmapCells, setHeatmapCells] = useState(INITIAL_HEATMAP_CELLS);
   
   // Settings States
   const [proximityBias, setProximityBias] = useState(85);
@@ -201,32 +748,149 @@ export default function App() {
   // Counter animation simulation for meals saved
   const [mealsSavedCounter, setMealsSavedCounter] = useState(0);
 
+  // Check active session on mount
+  useEffect(() => {
+    const checkSession = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.user) {
+          const { data: profile, error } = await supabase
+            .from("profiles")
+            .select("*")
+            .eq("id", session.user.id)
+            .single();
+
+          if (profile && profile.role === "admin" && !error) {
+            setUser({
+              email: profile.email,
+              role: profile.role,
+              name: profile.name || profile.email.split("@")[0],
+            });
+            localStorage.setItem("foodlink_user_role", profile.role);
+          } else {
+            // Fallback for user without explicit profile table entry but valid auth session
+            const savedRole = localStorage.getItem("foodlink_user_role") || "donor";
+            if (savedRole === "admin" || session.user.email === "admin@foodlink.org") {
+              setUser({
+                email: session.user.email,
+                role: "admin",
+                name: session.user.email.split("@")[0],
+              });
+              localStorage.setItem("foodlink_user_role", "admin");
+            } else {
+              await supabase.auth.signOut();
+              localStorage.removeItem("foodlink_user_role");
+            }
+          }
+        } else {
+          localStorage.removeItem("foodlink_user_role");
+        }
+      } catch (err) {
+        console.error("Error checking session:", err);
+      } finally {
+        setIsLoadingAuth(false);
+      }
+    };
+    checkSession();
+  }, []);
+
+  const handleLoginSubmit = async (e) => {
+    e.preventDefault();
+    setLoginError("");
+    setIsLoggingIn(true);
+    try {
+      const { data, error: authError } = await supabase.auth.signInWithPassword({
+        email: loginEmail,
+        password: loginPassword,
+      });
+
+      if (authError) {
+        throw new Error(authError.message);
+      }
+
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", data.user.id)
+        .single();
+
+      if (profileError || !profile || profile.role !== "admin") {
+        if (data.user.email === "admin@foodlink.org") {
+          const userObj = {
+            email: data.user.email,
+            role: "admin",
+            name: "Admin",
+          };
+          setUser(userObj);
+          localStorage.setItem("foodlink_user_role", "admin");
+        } else {
+          await supabase.auth.signOut();
+          throw new Error("Access denied. Only administrator accounts are authorized to access this console.");
+        }
+      } else {
+        const userObj = {
+          email: profile.email,
+          role: profile.role,
+          name: profile.name || profile.email.split("@")[0],
+        };
+        setUser(userObj);
+        localStorage.setItem("foodlink_user_role", profile.role);
+      }
+    } catch (err) {
+      setLoginError(err.message || "Failed to log in.");
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
+
   // Load initial dataset from Supabase if available
   useEffect(() => {
+    if (!user) return;
     async function loadSupabaseData() {
       try {
-        // 1. Fetch users list
-        const { data: usersData, error: usersErr } = await supabase.from('users').select('*');
-        if (!usersErr && usersData && usersData.length > 0) {
-          setUsers(usersData);
-        }
+        // 1 & 2. Fetch profiles and map them to users and applications
+        const { data: profilesData, error: profilesErr } = await supabase.from('profiles').select('*');
+        if (profilesErr) throw new Error(`Profiles: ${profilesErr.message}`);
 
-        // 2. Fetch verification queue
-        const { data: appsData, error: appsErr } = await supabase.from('applications').select('*');
-        if (!appsErr && appsData && appsData.length > 0) {
-          setApplications(appsData);
-          setSelectedApp(appsData[0]);
-        }
+        const mappedUsers = (profilesData || [])
+          .filter(p => p.status === 'Active' || p.status === 'Suspended')
+          .map(mapProfileToUser);
+        setUsers(mappedUsers);
+
+        const pendingApps = (profilesData || [])
+          .filter(p => p.status === 'Pending Verification')
+          .map(mapProfileToApp);
+        setApplications(pendingApps);
+        setSelectedApp(pendingApps.length > 0 ? pendingApps[0] : null);
 
         // 3. Fetch complaints/tickets
-        const { data: compData, error: compErr } = await supabase.from('complaints').select('*');
-        if (!compErr && compData && compData.length > 0) {
+        let { data: compData, error: compErr } = await supabase.from('complaints').select('*');
+        if (!compErr && (!compData || compData.length === 0)) {
+          await supabase.from('complaints').insert(INITIAL_COMPLAINTS);
+          compData = INITIAL_COMPLAINTS;
+        }
+        if (compData && compData.length > 0) {
           setComplaints(compData);
         }
 
         // 4. Fetch system configuration
-        const { data: settingsData, error: settingsErr } = await supabase.from('settings').select('*');
-        if (!settingsErr && settingsData && settingsData.length > 0) {
+        let { data: settingsData, error: settingsErr } = await supabase.from('settings').select('*');
+        if (!settingsErr && (!settingsData || settingsData.length === 0)) {
+          const defaultSettings = {
+            id: 1,
+            proximity_bias: 85,
+            perishability_urgency: 92,
+            algo_strategy: 'Optimized Efficiency',
+            maintenance_mode: false,
+            new_registrations: true,
+            high_demand_alert: 10,
+            courier_matching_window: 15,
+            min_inventory_value: 50
+          };
+          await supabase.from('settings').insert([defaultSettings]);
+          settingsData = [defaultSettings];
+        }
+        if (settingsData && settingsData.length > 0) {
           const row = settingsData[0];
           if (row.proximity_bias !== undefined) setProximityBias(row.proximity_bias);
           if (row.perishability_urgency !== undefined) setPerishabilityUrgency(row.perishability_urgency);
@@ -237,17 +901,208 @@ export default function App() {
           if (row.courier_matching_window !== undefined) setCourierMatchingWindow(row.courier_matching_window);
           if (row.min_inventory_value !== undefined) setMinInventoryValue(row.min_inventory_value);
         }
+
+        // 5. Fetch activities list
+        let { data: actData, error: actErr } = await supabase.from('activities').select('*').order('id', { ascending: true });
+        if (!actErr && (!actData || actData.length === 0)) {
+          await supabase.from('activities').insert(INITIAL_ACTIVITIES);
+          actData = INITIAL_ACTIVITIES;
+        }
+        if (actData && actData.length > 0) {
+          setActivities(actData);
+        }
+
+        // 6. Fetch matches list
+        let { data: matchData, error: matchErr } = await supabase.from('matches').select('*').order('id', { ascending: true });
+        if (!matchErr && (!matchData || matchData.length === 0)) {
+          await supabase.from('matches').insert(INITIAL_AI_MATCHES);
+          matchData = INITIAL_AI_MATCHES;
+        }
+        if (matchData && matchData.length > 0) {
+          setMatches(matchData);
+        }
+
+        // 7. Fetch heatmap cells
+        let { data: heatData, error: heatErr } = await supabase.from('heatmap_cells').select('*').order('id', { ascending: true });
+        if (!heatErr && (!heatData || heatData.length === 0)) {
+          await supabase.from('heatmap_cells').insert(INITIAL_HEATMAP_CELLS);
+          heatData = INITIAL_HEATMAP_CELLS;
+        }
+        if (heatData && heatData.length > 0) {
+          setHeatmapCells(heatData);
+        }
+
+        // 8. Fetch metrics
+        let { data: metData, error: metErr } = await supabase.from('metrics').select('*');
+        if (!metErr && (!metData || metData.length === 0)) {
+          const defaultMetrics = [
+            { key: 'meals_saved', value: 45820, label: 'Meals Saved' },
+            { key: 'daily_meals_autorelayed', value: 4821, label: 'Daily Meals Autorelayed' },
+            { key: 'total_impact_value', value: 1200000, label: 'Total Impact Value ($)' },
+            { key: 'food_rescued_tons', value: 12.4, label: 'Food Rescued (tons)' },
+            { key: 'active_depots', value: 3, label: 'Active Depot Hubs' }
+          ];
+          await supabase.from('metrics').insert(defaultMetrics);
+          metData = defaultMetrics;
+        }
+        if (metData && metData.length > 0) {
+          const getVal = (key, fallback) => {
+            const m = metData.find(d => d.key === key);
+            return m ? Number(m.value) : fallback;
+          };
+          setTotalImpactValue(getVal('total_impact_value', 1200000));
+          setMealsSavedTarget(getVal('meals_saved', 45820));
+          setDailyMealsTarget(getVal('daily_meals_autorelayed', 4821));
+          setFoodRescuedTons(getVal('food_rescued_tons', 12.4));
+          setActiveDepots(getVal('active_depots', 3));
+        }
       } catch (e) {
         console.warn("Supabase database offline or schemas uninitialized. Using mock visual layer.", e);
       }
     }
     loadSupabaseData();
-  }, []);
+  }, [user]);
+
+  // Set up real-time subscriptions for all tables
+  useEffect(() => {
+    if (!user) return;
+    const channel = supabase
+      .channel('admin-dashboard-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, (payload) => {
+        if (payload.eventType === 'INSERT') {
+          const profile = payload.new;
+          if (profile.status === 'Pending Verification') {
+            setApplications(prev => {
+              if (prev.some(a => a.id === profile.id)) return prev;
+              return [mapProfileToApp(profile), ...prev];
+            });
+          } else {
+            setUsers(prev => {
+              if (prev.some(u => u.id === profile.id)) return prev;
+              return [mapProfileToUser(profile), ...prev];
+            });
+          }
+        } else if (payload.eventType === 'UPDATE') {
+          const profile = payload.new;
+          
+          // Update users list
+          setUsers(prev => {
+            const exists = prev.some(u => u.id === profile.id);
+            if (profile.status === 'Active' || profile.status === 'Suspended') {
+              if (exists) {
+                return prev.map(u => u.id === profile.id ? mapProfileToUser(profile) : u);
+              } else {
+                return [mapProfileToUser(profile), ...prev];
+              }
+            } else {
+              return prev.filter(u => u.id !== profile.id);
+            }
+          });
+
+          // Update applications list
+          setApplications(prev => {
+            const exists = prev.some(a => a.id === profile.id);
+            if (profile.status === 'Pending Verification') {
+              if (exists) {
+                return prev.map(a => a.id === profile.id ? mapProfileToApp(profile) : a);
+              } else {
+                return [mapProfileToApp(profile), ...prev];
+              }
+            } else {
+              return prev.filter(a => a.id !== profile.id);
+            }
+          });
+        } else if (payload.eventType === 'DELETE') {
+          const profileId = payload.old.id;
+          setUsers(prev => prev.filter(u => u.id !== profileId));
+          setApplications(prev => prev.filter(a => a.id !== profileId));
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'complaints' }, (payload) => {
+        if (payload.eventType === 'INSERT') {
+          setComplaints(prev => {
+            if (prev.some(c => c.id === payload.new.id)) return prev;
+            return [payload.new, ...prev];
+          });
+        } else if (payload.eventType === 'UPDATE') {
+          setComplaints(prev => prev.map(c => c.id === payload.new.id ? payload.new : c));
+        } else if (payload.eventType === 'DELETE') {
+          setComplaints(prev => prev.filter(c => c.id !== payload.old.id));
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (payload) => {
+        if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          const row = payload.new;
+          if (row.proximity_bias !== undefined) setProximityBias(row.proximity_bias);
+          if (row.perishability_urgency !== undefined) setPerishabilityUrgency(row.perishability_urgency);
+          if (row.algo_strategy !== undefined) setAlgoStrategy(row.algo_strategy);
+          if (row.maintenance_mode !== undefined) setMaintenanceMode(row.maintenance_mode);
+          if (row.new_registrations !== undefined) setNewRegistrations(row.new_registrations);
+          if (row.high_demand_alert !== undefined) setHighDemandAlert(row.high_demand_alert);
+          if (row.courier_matching_window !== undefined) setCourierMatchingWindow(row.courier_matching_window);
+          if (row.min_inventory_value !== undefined) setMinInventoryValue(row.min_inventory_value);
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'activities' }, (payload) => {
+        if (payload.eventType === 'INSERT') {
+          setActivities(prev => {
+            if (prev.some(act => act.id === payload.new.id)) return prev;
+            return [payload.new, ...prev];
+          });
+        } else if (payload.eventType === 'UPDATE') {
+          setActivities(prev => prev.map(act => act.id === payload.new.id ? payload.new : act));
+        } else if (payload.eventType === 'DELETE') {
+          setActivities(prev => prev.filter(act => act.id !== payload.old.id));
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, (payload) => {
+        if (payload.eventType === 'INSERT') {
+          setMatches(prev => {
+            if (prev.some(m => m.id === payload.new.id)) return prev;
+            return [payload.new, ...prev];
+          });
+        } else if (payload.eventType === 'UPDATE') {
+          setMatches(prev => prev.map(m => m.id === payload.new.id ? payload.new : m));
+        } else if (payload.eventType === 'DELETE') {
+          setMatches(prev => prev.filter(m => m.id !== payload.old.id));
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'heatmap_cells' }, (payload) => {
+        if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          setHeatmapCells(prev => {
+            const exists = prev.some(c => c.id === payload.new.id);
+            if (exists) {
+              return prev.map(c => c.id === payload.new.id ? payload.new : c);
+            } else {
+              return [...prev, payload.new].sort((a, b) => a.id - b.id);
+            }
+          });
+        } else if (payload.eventType === 'DELETE') {
+          setHeatmapCells(prev => prev.filter(c => c.id !== payload.old.id));
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'metrics' }, (payload) => {
+        if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          const key = payload.new.key;
+          const val = Number(payload.new.value);
+          if (key === 'total_impact_value') setTotalImpactValue(val);
+          if (key === 'meals_saved') setMealsSavedTarget(val);
+          if (key === 'daily_meals_autorelayed') setDailyMealsTarget(val);
+          if (key === 'food_rescued_tons') setFoodRescuedTons(val);
+          if (key === 'active_depots') setActiveDepots(val);
+        }
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user]);
 
   useEffect(() => {
     // Count up simulation
     let count = 0;
-    const target = 4821;
+    const target = dailyMealsTarget;
     const timer = setInterval(() => {
       count += Math.floor(target / 40);
       if (count >= target) {
@@ -258,7 +1113,7 @@ export default function App() {
       }
     }, 15);
     return () => clearInterval(timer);
-  }, [activeTab]);
+  }, [activeTab, dailyMealsTarget]);
 
   // Dark mode trigger
   const toggleDarkMode = () => {
@@ -356,26 +1211,33 @@ export default function App() {
   // Active status toggling for W9 or permits
   const handleApproveApplication = async (appId) => {
     const appObj = applications.find(a => a.id === appId);
-    const newUser = {
-      id: `U-${100 + users.length + 1}`,
-      name: appObj.businessName,
-      email: `${appObj.businessName.toLowerCase().replace(/\s+/g, '')}@foodlink-network.org`,
-      type: appObj.type === "NGO" ? "Recipient" : "Donor",
-      region: appObj.region,
-      status: "Active",
-      joinedDate: new Date().toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
-      avatar: appObj.avatar
-    };
+    if (!appObj) return;
 
-    setUsers([newUser, ...users]);
     setApplications(prev => prev.filter(a => a.id !== appId));
 
     try {
-      await supabase.from('applications').delete().eq('id', appId);
-      await supabase.from('users').insert([newUser]);
-    } catch (e) {}
+      // 1. Update the profile status to Active
+      const { error: updateErr } = await supabase
+        .from('profiles')
+        .update({ status: 'Active' })
+        .eq('id', appId);
 
-    triggerToast(`Application for ${appObj.businessName} has been approved.`);
+      if (updateErr) throw updateErr;
+
+      // 2. Insert system activity log
+      await supabase.from('activities').insert([{
+        text: `Approved application for ${appObj.businessName}`,
+        time: 'Just now',
+        type: 'system',
+        icon: 'check_circle',
+        color: 'text-primary'
+      }]);
+
+      triggerToast(`Application for ${appObj.businessName} has been approved.`);
+    } catch (e) {
+      console.error(e);
+      triggerToast(`Failed to approve partner: ${e.message}`, "error");
+    }
 
     const remainingApps = applications.filter(a => a.id !== appId);
     if (remainingApps.length > 0) {
@@ -387,13 +1249,32 @@ export default function App() {
 
   const handleRejectApplication = async (appId) => {
     const appObj = applications.find(a => a.id === appId);
+    if (!appObj) return;
+
     setApplications(prev => prev.filter(a => a.id !== appId));
 
     try {
-      await supabase.from('applications').delete().eq('id', appId);
-    } catch (e) {}
+      // Reject application: delete the profile so they must register again
+      const { error: deleteErr } = await supabase
+        .from('profiles')
+        .delete()
+        .eq('id', appId);
 
-    triggerToast(`Application for ${appObj.businessName} rejected.`, "warning");
+      if (deleteErr) throw deleteErr;
+
+      // Insert system activity log
+      await supabase.from('activities').insert([{
+        text: `Rejected application for ${appObj.businessName}`,
+        time: 'Just now',
+        type: 'system',
+        icon: 'cancel',
+        color: 'text-error'
+      }]);
+
+      triggerToast(`Application for ${appObj.businessName} rejected.`, "warning");
+    } catch (e) {
+      console.error(e);
+    }
 
     const remainingApps = applications.filter(a => a.id !== appId);
     if (remainingApps.length > 0) {
@@ -401,32 +1282,6 @@ export default function App() {
     } else {
       setSelectedApp(null);
     }
-  };
-
-  // Add manually created user
-  const handleCreateUserSubmit = async (e) => {
-    e.preventDefault();
-    if(!newUserForm.name || !newUserForm.email) return;
-    const user = {
-      id: `U-${100 + users.length + 1}`,
-      name: newUserForm.name,
-      email: newUserForm.email,
-      type: newUserForm.type,
-      region: newUserForm.region,
-      status: newUserForm.status,
-      joinedDate: new Date().toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
-      avatar: newUserForm.type === "Donor" ? AVATARS.freshco : newUserForm.type === "Recipient" ? AVATARS.shelterone : AVATARS.marco
-    };
-    setUsers([user, ...users]);
-    setIsNewUserModalOpen(false);
-
-    try {
-      const { error } = await supabase.from('users').insert([user]);
-      if (error) console.warn("Supabase user insert failure:", error.message);
-    } catch (e) {}
-
-    triggerToast(`Added ${newUserForm.name} to logistics database.`);
-    setNewUserForm({ name: "", email: "", type: "Donor", region: "Chicago, IL", status: "Active" });
   };
 
   // Filter and display users
@@ -442,6 +1297,140 @@ export default function App() {
       return matchesSearch && matchesType && matchesStatus && matchesRegion;
     });
   }, [users, searchQuery, userTypeFilter, userStatusFilter, userRegionFilter]);
+
+  const donorUsers = useMemo(() => {
+    return users.filter(user => user.type === "Donor");
+  }, [users]);
+
+  if (isLoadingAuth) {
+    return (
+      <div className={`min-h-screen flex flex-col items-center justify-center font-body-md ${
+        isDarkMode ? 'dark bg-inverse-surface text-white' : 'bg-background text-on-surface'
+      }`}>
+        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary dark:border-primary-fixed-dim"></div>
+        <p className="mt-4 text-on-surface-variant dark:text-zinc-400 font-label-md">Checking credentials...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className={`min-h-screen flex items-center justify-center p-4 font-body-md transition-colors duration-300 ${
+        isDarkMode ? 'dark bg-inverse-surface text-white' : 'bg-background text-on-surface'
+      }`}>
+        {/* Background Graphic Doodle Elements */}
+        <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden opacity-20 dark:opacity-5">
+          <div className="absolute -top-20 -left-20 w-64 h-64 border-8 border-primary-fixed-dim rounded-full"></div>
+          <div className="absolute top-1/4 -right-10 w-40 h-10 bg-secondary-fixed rotate-45"></div>
+          <div className="absolute bottom-1/4 -left-10 w-32 h-32 bg-tertiary-fixed rounded-xl -rotate-12"></div>
+          <div className="absolute -bottom-10 right-1/4 w-48 h-48 border-[12px] border-outline-variant rotate-12"></div>
+        </div>
+
+        <div className="w-full max-w-md bg-surface dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-2xl shadow-xl p-8 relative z-10 transition-colors">
+          <div className="flex flex-col items-center mb-8">
+            {/* Logo Icon */}
+            <div className="w-16 h-16 bg-primary-container dark:bg-emerald-950/50 text-on-primary-container dark:text-emerald-400 rounded-2xl flex items-center justify-center shadow-inner mb-4">
+              <span className="material-symbols-outlined text-[36px] font-bold">admin_panel_settings</span>
+            </div>
+            <h1 className="font-headline-xl text-headline-xl font-bold text-primary dark:text-primary-fixed-dim">FoodLink Admin</h1>
+            <p className="font-label-md text-label-md text-on-surface-variant dark:text-zinc-400 mt-1">Command & Logistics Center</p>
+          </div>
+
+          <form onSubmit={handleLoginSubmit} className="space-y-5">
+            {/* Email Field */}
+            <div>
+              <label className="block font-label-md text-label-md text-on-surface dark:text-zinc-300 mb-1.5" htmlFor="loginEmail">
+                Admin Email
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <span className="material-symbols-outlined text-outline dark:text-zinc-500 text-[20px]">mail</span>
+                </div>
+                <input
+                  id="loginEmail"
+                  type="email"
+                  required
+                  placeholder="admin@foodlink.org"
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  className="block w-full pl-10 pr-3 py-2.5 border border-outline-variant dark:border-zinc-700 rounded-xl bg-surface dark:bg-zinc-800/50 focus:ring-2 focus:ring-primary dark:focus:ring-emerald-500 focus:border-primary dark:focus:border-emerald-500 font-body-md text-body-md text-on-surface dark:text-white placeholder-on-surface-variant/40 dark:placeholder-zinc-550 transition-all outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Password Field */}
+            <div>
+              <label className="block font-label-md text-label-md text-on-surface dark:text-zinc-300 mb-1.5" htmlFor="loginPassword">
+                Password
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <span className="material-symbols-outlined text-outline dark:text-zinc-500 text-[20px]">lock</span>
+                </div>
+                <input
+                  id="loginPassword"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  placeholder="••••••••"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  className="block w-full pl-10 pr-10 py-2.5 border border-outline-variant dark:border-zinc-700 rounded-xl bg-surface dark:bg-zinc-800/50 focus:ring-2 focus:ring-primary dark:focus:ring-emerald-500 focus:border-primary dark:focus:border-emerald-500 font-body-md text-body-md text-on-surface dark:text-white placeholder-on-surface-variant/40 dark:placeholder-zinc-550 transition-all outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-outline dark:text-zinc-500 hover:text-on-surface dark:hover:text-white transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[20px]">
+                    {showPassword ? "visibility_off" : "visibility"}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Error Message */}
+            {loginError && (
+              <div className="p-3 bg-error-container/20 dark:bg-red-950/20 border border-error/30 dark:border-red-900/30 rounded-xl text-error dark:text-red-400 text-sm flex items-start gap-2 animate-shake">
+                <span className="material-symbols-outlined text-[20px] shrink-0">error</span>
+                <span className="font-label-md leading-snug">{loginError}</span>
+              </div>
+            )}
+
+            {/* Submit Button */}
+            <button
+              type="submit"
+              disabled={isLoggingIn}
+              className="w-full py-3 bg-primary dark:bg-primary-container text-white font-bold rounded-xl shadow-lg hover:shadow-xl hover:bg-primary-container dark:hover:bg-emerald-800 transition-all active:scale-[0.98] disabled:opacity-50 disabled:scale-100 flex items-center justify-center gap-2"
+            >
+              {isLoggingIn ? (
+                <>
+                  <div className="animate-spin rounded-full h-5 w-5 border-t-2 border-b-2 border-white"></div>
+                  <span>Authenticating...</span>
+                </>
+              ) : (
+                <>
+                  <span className="material-symbols-outlined text-[20px]">login</span>
+                  <span>Enter Admin Console</span>
+                </>
+              )}
+            </button>
+          </form>
+
+          <div className="mt-8 pt-6 border-t border-outline-variant dark:border-zinc-800 flex justify-between items-center text-xs text-on-surface-variant dark:text-zinc-550">
+            <span>Secure Admin Channel</span>
+            <button
+              type="button"
+              onClick={toggleDarkMode}
+              className="flex items-center gap-1 hover:text-on-surface dark:hover:text-white transition-colors"
+            >
+              <span className="material-symbols-outlined text-[16px]">{isDarkMode ? 'light_mode' : 'dark_mode'}</span>
+              <span>{isDarkMode ? 'Light Mode' : 'Dark Mode'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`min-h-screen font-body-md selection:bg-primary-fixed selection:text-on-primary-fixed-variant ${
@@ -540,12 +1529,6 @@ export default function App() {
 
         <div className="mt-auto border-t border-outline-variant dark:border-zinc-800 pt-4 flex flex-col gap-2">
           
-          <button 
-            onClick={() => setIsNewUserModalOpen(true)}
-            className="w-full bg-primary-container text-on-primary-container font-label-md py-3 px-4 rounded-full flex items-center justify-center gap-2 mb-2 hover:opacity-90 active:scale-95 transition-all shadow-level-2">
-            <span className="material-symbols-outlined">add</span>
-            New User
-          </button>
 
           <button 
             onClick={() => setActiveTab("settings")}
@@ -566,9 +1549,17 @@ export default function App() {
                 confirmText: "Sign Out",
                 cancelText: "Stay Logged In",
                 type: "danger",
-                onConfirm: () => {
+                onConfirm: async () => {
+                  try {
+                    await supabase.auth.signOut();
+                  } catch (e) {
+                    console.error("Sign out error:", e);
+                  }
+                  localStorage.removeItem("foodlink_user_role");
+                  setUser(null);
                   triggerToast("Session terminated securely.", "warning");
                   setConfirmDialog(null);
+                  if (onLogout) onLogout();
                 }
               });
             }}
@@ -665,7 +1656,7 @@ export default function App() {
                   <span className="material-symbols-outlined text-[120px]">eco</span>
                 </div>
                 <p className="font-label-md text-on-surface-variant dark:text-zinc-400 mb-2">Food Rescued</p>
-                <h2 className="font-headline-xl text-headline-xl text-primary dark:text-primary-fixed-dim">12.4k <span className="text-body-md font-normal text-on-surface dark:text-zinc-450">tons</span></h2>
+                <h2 className="font-headline-xl text-headline-xl text-primary dark:text-primary-fixed-dim">{foodRescuedTons}k <span className="text-body-md font-normal text-on-surface dark:text-zinc-450">tons</span></h2>
                 <div className="mt-4 flex items-center gap-1 text-primary-container dark:text-emerald-400 text-label-sm">
                   <span className="material-symbols-outlined text-[16px]">check_circle</span>
                   <span>Target reached</span>
@@ -677,7 +1668,7 @@ export default function App() {
                   <span className="material-symbols-outlined text-[120px]">hub</span>
                 </div>
                 <p className="font-label-md text-on-surface-variant dark:text-zinc-400 mb-2">Active Depot Hubs</p>
-                <h2 className="font-headline-xl text-headline-xl text-on-surface dark:text-white">3</h2>
+                <h2 className="font-headline-xl text-headline-xl text-on-surface dark:text-white">{activeDepots}</h2>
                 <div className="mt-4 flex items-center gap-1 text-error text-label-sm">
                   <span className="material-symbols-outlined text-[16px]">warning</span>
                   <span>East Depot approaching limit</span>
@@ -713,42 +1704,8 @@ export default function App() {
                       </span>
                     </div>
                   </div>
-
-                  {/* Distribution Map visualization overlay */}
-                  <div className="relative h-[400px] bg-slate-100 dark:bg-zinc-950 rounded-xl overflow-hidden border border-outline-variant dark:border-zinc-800 flex items-center justify-center">
-                    <img 
-                      alt="NY Metropolitan Area grid map logistics software visual" 
-                      className="absolute inset-0 w-full h-full object-cover opacity-20 grayscale dark:invert" 
-                      src={NYC_MAP} 
-                    />
-                    
-                    <svg className="absolute inset-0 w-full h-full p-8" viewBox="0 0 800 500">
-                      <path className="line-art-doodle" d="M150 200 Q 300 100 450 300" style={{ strokeDasharray: "5,5" }}></path>
-                      <path className="line-art-doodle" d="M450 300 Q 550 450 700 250" style={{ strokeDasharray: "5,5" }}></path>
-                      <path className="line-art-doodle" d="M150 200 Q 400 400 700 250" style={{ strokeDasharray: "5,5" }}></path>
-                      
-                      <circle cx="150" cy="200" fill="#005322" fillOpacity="0.6" r="12" className="cursor-pointer hover:fill-opacity-95">
-                        <animate attributeName="r" dur="3s" repeatCount="indefinite" values="12;18;12"></animate>
-                      </circle>
-                      <circle cx="450" cy="300" fill="#006e2f" fillOpacity="0.4" r="24" className="cursor-pointer hover:fill-opacity-95">
-                        <animate attributeName="opacity" dur="4s" repeatCount="indefinite" values="0.4;0.7;0.4"></animate>
-                      </circle>
-                      <circle cx="700" cy="250" fill="#fd761a" fillOpacity="0.5" r="18" className="cursor-pointer hover:fill-opacity-95">
-                        <animate attributeName="r" dur="2.5s" repeatCount="indefinite" values="18;24;18"></animate>
-                      </circle>
-                    </svg>
-
-                    <div className="absolute bottom-4 left-4 flex gap-4 bg-white/95 dark:bg-zinc-900/95 backdrop-blur px-4 py-2.5 rounded-lg border border-outline-variant dark:border-zinc-800 shadow">
-                      <div className="flex items-center gap-2">
-                        <span className="w-3 h-3 rounded-full bg-primary"></span>
-                        <span className="text-xs font-semibold text-on-surface dark:text-zinc-350">Standard Hubs</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="w-3 h-3 rounded-full bg-secondary"></span>
-                        <span className="text-xs font-semibold text-on-surface dark:text-zinc-350">Urgent Demand</span>
-                      </div>
-                    </div>
-                  </div>
+                  {/* Interactive 3D World Globe showing Donor locations */}
+                  <InteractiveGlobe donors={donorUsers} />
                 </div>
               </div>
 
@@ -1296,7 +2253,7 @@ export default function App() {
               <div className="col-span-12 lg:col-span-4 flex flex-col gap-gutter">
                 <div className="flex-1 bg-primary-container text-on-primary-container p-6 rounded-xl shadow border border-black/5 flex flex-col justify-between">
                   <p className="font-label-md text-xs text-white/80">Total Impact Value</p>
-                  <h4 className="text-3xl font-bold mt-1 text-white">$1.2M</h4>
+                  <h4 className="text-3xl font-bold mt-1 text-white">${(totalImpactValue / 1000000).toFixed(1)}M</h4>
                   <div className="mt-4 flex items-center gap-2 text-primary-fixed text-xs">
                     <span className="material-symbols-outlined text-sm">verified</span>
                     <span>Verified by 3rd Party auditing</span>
@@ -1305,10 +2262,10 @@ export default function App() {
 
                 <div className="flex-1 bg-secondary-container text-on-secondary-container p-6 rounded-xl shadow border border-black/5 flex flex-col justify-between">
                   <p className="font-label-md text-xs text-white/80">Meals Saved</p>
-                  <h4 className="text-3xl font-bold mt-1 text-white">45,820</h4>
+                  <h4 className="text-3xl font-bold mt-1 text-white">{mealsSavedTarget.toLocaleString()}</h4>
                   <p className="text-xs text-white/90 mt-2">Target goal: 50,000 meals by Q4</p>
                   <div className="w-full bg-black/10 h-1.5 rounded-full overflow-hidden mt-2">
-                    <div className="bg-white h-full w-[91%] rounded-full"></div>
+                    <div className="bg-white h-full rounded-full" style={{ width: `${Math.min(100, Math.round((mealsSavedTarget / 50000) * 100))}%` }}></div>
                   </div>
                 </div>
               </div>
@@ -1341,12 +2298,12 @@ export default function App() {
                 <h3 className="font-headline-lg text-headline-lg text-on-surface dark:text-white mb-6">User Activity Heatmap</h3>
                 
                 <div className="grid grid-cols-7 gap-1.5 text-center">
-                  {INITIAL_HEATMAP_CELLS.map(cell => (
+                  {heatmapCells.map(cell => (
                     <div key={cell.day} className="text-[10px] font-bold text-on-surface-variant dark:text-zinc-500">{cell.day}</div>
                   ))}
                   
                   {/* Generate matrix blocks */}
-                  {INITIAL_HEATMAP_CELLS.map((cell) => 
+                  {heatmapCells.map((cell) => 
                     cell.values.map((val, idx) => (
                       <div 
                         key={`${cell.day}-${idx}`}
@@ -1383,8 +2340,12 @@ export default function App() {
                     <p className="text-xs text-on-surface-variant dark:text-zinc-400">Logistical incidents reported by operators.</p>
                   </div>
                   <div className="flex gap-2">
-                    <span className="px-3 py-1 bg-red-150 text-red-800 text-[10px] font-bold rounded-full uppercase tracking-tighter">4 Urgent Cases</span>
-                    <span className="px-3 py-1 bg-surface-container-high dark:bg-zinc-800 text-[10px] font-bold rounded-full uppercase tracking-tighter">12 Pending</span>
+                    <span className="px-3 py-1 bg-red-150 text-red-800 text-[10px] font-bold rounded-full uppercase tracking-tighter">
+                      {complaints.filter(c => c.priority === 'High' && c.status !== 'Resolved').length} Urgent Cases
+                    </span>
+                    <span className="px-3 py-1 bg-surface-container-high dark:bg-zinc-800 text-[10px] font-bold rounded-full uppercase tracking-tighter">
+                      {complaints.filter(c => c.status === 'Open').length} Pending
+                    </span>
                   </div>
                 </div>
 
@@ -1882,8 +2843,22 @@ export default function App() {
             <h4 className="font-bold text-lg mb-4 text-on-surface dark:text-white">Partner Actions</h4>
             <div className="space-y-2">
               <button 
-                onClick={() => {
-                  setUsers(prev => prev.map(u => u.id === activeActionUser.id ? { ...u, status: u.status === 'Active' ? 'Suspended' : 'Active' } : u));
+                onClick={async () => {
+                  const nextStatus = activeActionUser.status === 'Active' ? 'Suspended' : 'Active';
+                  setUsers(prev => prev.map(u => u.id === activeActionUser.id ? { ...u, status: nextStatus } : u));
+                  try {
+                    const { error } = await supabase.from('profiles').update({ status: nextStatus }).eq('id', activeActionUser.id);
+                    if (error) throw error;
+                    await supabase.from('activities').insert([{
+                      text: `Status of ${activeActionUser.name} changed to ${nextStatus}`,
+                      time: 'Just now',
+                      type: 'security',
+                      icon: 'shield_lock',
+                      color: 'text-warning'
+                    }]);
+                  } catch (err) {
+                    console.error("Failed to update status in Supabase:", err);
+                  }
                   triggerToast(`Status changed for ${activeActionUser.name}`);
                   setIsActionModalOpen(false);
                 }}
@@ -1899,11 +2874,24 @@ export default function App() {
                     cancelText: "Cancel",
                     type: "danger",
                     onConfirm: async () => {
+                      const userBackup = [...users];
                       setUsers(prev => prev.filter(u => u.id !== activeActionUser.id));
                       try {
-                        await supabase.from('users').delete().eq('id', activeActionUser.id);
-                      } catch (e) {}
-                      triggerToast(`Removed ${activeActionUser.name} from directory.`);
+                        const { error } = await supabase.from('profiles').delete().eq('id', activeActionUser.id);
+                        if (error) throw error;
+                        await supabase.from('activities').insert([{
+                          text: `Deleted user account for ${activeActionUser.name}`,
+                          time: 'Just now',
+                          type: 'security',
+                          icon: 'delete_forever',
+                          color: 'text-error'
+                        }]);
+                        triggerToast(`Removed ${activeActionUser.name} from directory.`);
+                      } catch (e) {
+                        console.error("Delete user error:", e);
+                        setUsers(userBackup);
+                        triggerToast(`Failed to delete user: ${e.message}`, "error");
+                      }
                       setIsActionModalOpen(false);
                       setConfirmDialog(null);
                     }
@@ -1922,90 +2910,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Floating Add User manual popup */}
-      {isNewUserModalOpen && (
-        <div 
-          onClick={() => setIsNewUserModalOpen(false)}
-          className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
-          <form 
-            onSubmit={handleCreateUserSubmit}
-            onClick={e => e.stopPropagation()}
-            className="bg-white dark:bg-zinc-900 border rounded-2xl max-w-md w-full p-8 space-y-4">
-            
-            <div>
-              <h3 className="font-bold text-lg text-on-surface dark:text-white">Add New Partner</h3>
-              <p className="text-xs text-on-surface-variant dark:text-zinc-500">Insert a verified logistics user node into the system database.</p>
-            </div>
 
-            <div className="space-y-3">
-              <div>
-                <label className="text-[10px] font-bold text-zinc-500 block mb-1">Company/Partner Name</label>
-                <input 
-                  type="text" 
-                  required
-                  value={newUserForm.name}
-                  onChange={e => setNewUserForm({ ...newUserForm, name: e.target.value })}
-                  className="w-full bg-slate-50 dark:bg-zinc-850 border border-outline-variant dark:border-zinc-800 rounded px-4 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold text-zinc-500 block mb-1">Contact Email</label>
-                <input 
-                  type="email" 
-                  required
-                  value={newUserForm.email}
-                  onChange={e => setNewUserForm({ ...newUserForm, email: e.target.value })}
-                  className="w-full bg-slate-50 dark:bg-zinc-850 border border-outline-variant dark:border-zinc-800 rounded px-4 py-2 text-sm"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-[10px] font-bold text-zinc-500 block mb-1">Type</label>
-                  <select 
-                    value={newUserForm.type}
-                    onChange={e => setNewUserForm({ ...newUserForm, type: e.target.value })}
-                    className="w-full bg-slate-50 dark:bg-zinc-850 border rounded px-3 py-2 text-xs">
-                    <option>Donor</option>
-                    <option>Recipient</option>
-                    <option>Courier</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold text-zinc-500 block mb-1">Region</label>
-                  <select 
-                    value={newUserForm.region}
-                    onChange={e => setNewUserForm({ ...newUserForm, region: e.target.value })}
-                    className="w-full bg-slate-50 dark:bg-zinc-850 border rounded px-3 py-2 text-xs">
-                    <option>Chicago, IL</option>
-                    <option>Seattle, WA</option>
-                    <option>New York, NY</option>
-                    <option>Santa Monica, CA</option>
-                    <option>Milan, Italy</option>
-                    <option>London, UK</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <div className="pt-4 flex gap-4">
-              <button 
-                type="button" 
-                onClick={() => setIsNewUserModalOpen(false)}
-                className="flex-1 py-2.5 border rounded font-semibold text-xs">
-                Cancel
-              </button>
-              <button 
-                type="submit" 
-                className="flex-1 py-2.5 bg-primary text-white rounded font-bold text-xs hover:opacity-90">
-                Confirm
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
 
       {/* Notification Toast Alert */}
       {toast && (

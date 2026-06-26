@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
+import { supabase } from './supabaseClient';
 
 // Initial Listings with corresponding card images from screen 3
 const INITIAL_LISTINGS = [
@@ -108,7 +109,7 @@ const INITIAL_WEEKLY_DATA = [
   { day: 'Fri', volume: 90 },
 ];
 
-function App() {
+function App({ onLogout }) {
   const [listings, setListings] = useState(INITIAL_LISTINGS);
   const [pendingRequests, setPendingRequests] = useState(INITIAL_PENDING_REQUESTS);
   const [deliveries, setDeliveries] = useState(INITIAL_DELIVERIES);
@@ -191,6 +192,22 @@ function App() {
   const triggerAlert = (message) => {
     setAlertMessage(message);
     setTimeout(() => setAlertMessage(null), 3500);
+  };
+
+  const handleLogout = async () => {
+    try {
+      await supabase.auth.signOut();
+    } catch (err) {
+      console.error("Logout error:", err);
+    }
+    triggerAlert("Logged out of enterprise profile.");
+    setTimeout(() => {
+      if (onLogout) {
+        onLogout();
+      } else {
+        window.location.href = "http://localhost:5173/login";
+      }
+    }, 1500);
   };
 
   // Dynamic calculations based on listings state
@@ -636,7 +653,7 @@ function App() {
                 Help Center
               </button>
               <button 
-                onClick={() => { triggerAlert("Logged out of enterprise profile."); setIsMobileMenuOpen(false); }}
+                onClick={() => { handleLogout(); setIsMobileMenuOpen(false); }}
                 className="w-full flex items-center gap-3 px-3 py-2 text-error hover:bg-error-container/40 rounded-lg text-left"
               >
                 <span className="material-symbols-outlined text-lg">logout</span>
@@ -707,7 +724,7 @@ function App() {
               Help Center
             </button>
             <button 
-              onClick={() => triggerAlert("Logged out of enterprise profile.")}
+              onClick={handleLogout}
               className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-error hover:bg-error-container/40 transition-colors text-left font-label-md text-label-md font-semibold"
             >
               <span className="material-symbols-outlined">logout</span>

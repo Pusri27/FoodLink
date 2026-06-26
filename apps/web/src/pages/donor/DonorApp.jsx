@@ -1,4 +1,36 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { supabase } from '../../supabaseClient';
+
+const mapDBListingToState = (dbListing) => ({
+  id: dbListing.id.startsWith('#') ? dbListing.id : `#${dbListing.id}`,
+  contents: dbListing.contents,
+  quantity: dbListing.quantity,
+  weight: Number(dbListing.weight || 0),
+  status: dbListing.status,
+  category: dbListing.category,
+  date: dbListing.date,
+  expiration: dbListing.expiration,
+  expiryText: dbListing.expiry_text,
+  location: dbListing.location,
+  image: dbListing.image,
+});
+
+const mapDBRequestToState = (dbRequest) => ({
+  id: dbRequest.id,
+  organization: dbRequest.organization,
+  location: dbRequest.location,
+  timeAgo: dbRequest.time_ago,
+  requestText: dbRequest.request_text,
+  icon: dbRequest.icon,
+  badges: typeof dbRequest.badges === 'string' ? JSON.parse(dbRequest.badges) : (dbRequest.badges || []),
+  status: dbRequest.status, // 'Pending' | 'Ready for Pickup' | 'Completed' | 'Rejected'
+  pickupCode: dbRequest.pickup_code,
+  pickupLocation: dbRequest.pickup_location,
+  pickupNote: dbRequest.pickup_note,
+  pickupReadyAt: dbRequest.pickup_ready_at,
+  completedAt: dbRequest.completed_at,
+});
+
 
 // Initial Listings with corresponding card images from screen 3
 const INITIAL_LISTINGS = [
@@ -83,23 +115,6 @@ const INITIAL_PENDING_REQUESTS = [
   }
 ];
 
-const INITIAL_DELIVERIES = [
-  {
-    id: 'FL-8842',
-    route: 'Central Warehouse → Shelter Aid',
-    details: 'Est. Arrival: Today, 2:30 PM • Driver: Alex M.',
-    status: 'In Transit',
-    currentStep: 2, // 1: Picked Up, 2: In Transit, 3: Delivered
-  },
-  {
-    id: 'FL-8845',
-    route: 'Farm Fresh Co. → Hope Food Bank',
-    details: 'Scheduled: Today, 4:00 PM • Pending Assignment',
-    status: 'Awaiting Pickup',
-    currentStep: 1, // 1: Awaiting Pickup, 2: In Transit, 3: Delivered
-  }
-];
-
 const INITIAL_WEEKLY_DATA = [
   { day: 'Mon', volume: 120 },
   { day: 'Tue', volume: 195 },
@@ -109,9 +124,203 @@ const INITIAL_WEEKLY_DATA = [
 ];
 
 function DonorApp({ onLogout }) {
-  const [listings, setListings] = useState(INITIAL_LISTINGS);
-  const [pendingRequests, setPendingRequests] = useState(INITIAL_PENDING_REQUESTS);
-  const [deliveries, setDeliveries] = useState(INITIAL_DELIVERIES);
+  const [listings, setListings] = useState([]);
+  // All orders in one array — status: 'Pending' | 'Ready for Pickup' | 'Completed' | 'Rejected'
+  const [orders, setOrders] = useState([]);
+  // Pickup approval modal state
+  const [approvingOrderId, setApprovingOrderId] = useState(null);
+  const [pickupLocationInput, setPickupLocationInput] = useState('Warehouse B, Loading Dock 4');
+  const [pickupNoteInput, setPickupNoteInput] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [currentUserId, setCurrentUserId] = useState(null);
+  const [currentUserProfile, setCurrentUserProfile] = useState(null);
+
+  useEffect(() => {
+    async function loadData() {
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError || !user) {
+        setIsLoading(false);
+        return;
+      }
+      setCurrentUserId(user.id);
+
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (profile) {
+        setCurrentUserProfile(profile);
+        if (profile.name) setOrgName(profile.name);
+        if (profile.tax_id) setTaxId(profile.tax_id);
+        if (profile.mission_statement) setMission(profile.mission_statement);
+        if (profile.contact_name) setContactName(profile.contact_name);
+        if (profile.contact_phone) setContactPhone(profile.contact_phone);
+        if (profile.contact_email) setContactEmail(profile.contact_email);
+        else setContactEmail(user.email || '');
+        if (profile.pickup_addresses && profile.pickup_addresses.length > 0) setAddresses(profile.pickup_addresses);
+        if (profile.team_members && profile.team_members.length > 0) setTeam(profile.team_members);
+        if (profile.notification_settings) setNotifs(profile.notification_settings);
+      }
+
+      const { data: dbListings, error: listingsError } = await supabase
+        .from('donor_listings')
+        .select('*')
+        .eq('donor_id', user.id)
+        .order('created_at', { ascending: false });
+
+      if (dbListings) {
+        setListings(dbListings.map(mapDBListingToState));
+      }
+
+      // Fetch all orders (requests) — all statuses
+      try {
+        const { data: dbOrders, error: ordersError } = await supabase
+          .from('requests')
+          .select('*')
+          .eq('donor_id', user.id)
+          .order('created_at', { ascending: false });
+
+        if (ordersError) {
+          console.warn("Requests table not found, seeding with demo data:", ordersError.message);
+          setOrders(INITIAL_PENDING_REQUESTS.map(r => ({ ...r, status: 'Pending', pickupCode: null, pickupLocation: null, pickupNote: null })));
+        } else if (dbOrders && dbOrders.length > 0) {
+          setOrders(dbOrders.map(mapDBRequestToState));
+        } else {
+          // Auto-seed demo requests for new donors
+          const seedRequests = INITIAL_PENDING_REQUESTS.map(req => ({
+            id: `${req.id}-${user.id.substring(0, 6)}`,
+            donor_id: user.id,
+            organization: req.organization,
+            location: req.location,
+            time_ago: req.timeAgo,
+            request_text: req.requestText,
+            icon: req.icon,
+            badges: req.badges,
+            status: 'Pending'
+          }));
+          const { data: inserted, error: insertErr } = await supabase
+            .from('requests')
+            .insert(seedRequests)
+            .select();
+          if (inserted && !insertErr) {
+            setOrders(inserted.map(mapDBRequestToState));
+          } else {
+            setOrders(INITIAL_PENDING_REQUESTS.map(r => ({ ...r, status: 'Pending', pickupCode: null, pickupLocation: null, pickupNote: null })));
+          }
+        }
+      } catch (e) {
+        console.error("Orders fetch failed:", e);
+        setOrders(INITIAL_PENDING_REQUESTS.map(r => ({ ...r, status: 'Pending', pickupCode: null, pickupLocation: null, pickupNote: null })));
+      }
+
+      setIsLoading(false);
+    }
+    loadData();
+  }, []);
+
+  useEffect(() => {
+    if (!currentUserId) return;
+
+    const listingsChannel = supabase.channel(`public:donor_listings:donor_id=eq.${currentUserId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'donor_listings',
+          filter: `donor_id=eq.${currentUserId}`
+        },
+        (payload) => {
+          console.log('Realtime listings payload:', payload);
+          if (payload.eventType === 'INSERT') {
+            const mapped = mapDBListingToState(payload.new);
+            setListings((prev) => {
+              if (prev.some(item => item.id === mapped.id)) return prev;
+              return [mapped, ...prev];
+            });
+          } else if (payload.eventType === 'UPDATE') {
+            const mapped = mapDBListingToState(payload.new);
+            setListings((prev) =>
+              prev.map((item) => (item.id === mapped.id || item.id === `#${mapped.id}` || `#${item.id}` === mapped.id ? mapped : item))
+            );
+          } else if (payload.eventType === 'DELETE') {
+            const idToDelete = payload.old.id;
+            setListings((prev) =>
+              prev.filter((item) => item.id !== idToDelete && item.id !== `#${idToDelete}`)
+            );
+          }
+        }
+      )
+      .subscribe();
+
+    const ordersChannel = supabase.channel(`public:orders:donor_id=eq.${currentUserId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'requests',
+          filter: `donor_id=eq.${currentUserId}`
+        },
+        (payload) => {
+          console.log('Realtime orders payload:', payload);
+          if (payload.eventType === 'INSERT') {
+            const mapped = mapDBRequestToState(payload.new);
+            setOrders((prev) => {
+              if (prev.some(item => item.id === mapped.id)) return prev;
+              return [mapped, ...prev];
+            });
+          } else if (payload.eventType === 'UPDATE') {
+            const mapped = mapDBRequestToState(payload.new);
+            setOrders((prev) =>
+              prev.map((item) => (item.id === mapped.id ? mapped : item))
+            );
+          } else if (payload.eventType === 'DELETE') {
+            const idToDelete = payload.old.id;
+            setOrders((prev) =>
+              prev.filter((item) => item.id !== idToDelete)
+            );
+          }
+        }
+      )
+      .subscribe();
+
+    const profilesChannel = supabase.channel(`public:profiles:id=eq.${currentUserId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'profiles',
+          filter: `id=eq.${currentUserId}`
+        },
+        (payload) => {
+          console.log('Realtime profile payload:', payload);
+          const profile = payload.new;
+          if (profile) {
+            setCurrentUserProfile(profile);
+            if (profile.name) setOrgName(profile.name);
+            if (profile.tax_id) setTaxId(profile.tax_id);
+            if (profile.mission_statement) setMission(profile.mission_statement);
+            if (profile.contact_name) setContactName(profile.contact_name);
+            if (profile.contact_phone) setContactPhone(profile.contact_phone);
+            if (profile.contact_email) setContactEmail(profile.contact_email);
+            if (profile.pickup_addresses) setAddresses(profile.pickup_addresses);
+            if (profile.team_members) setTeam(profile.team_members);
+            if (profile.notification_settings) setNotifs(profile.notification_settings);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(listingsChannel);
+      supabase.removeChannel(ordersChannel);
+      supabase.removeChannel(profilesChannel);
+    };
+  }, [currentUserId]);
   
   const [activeTab, setActiveTab] = useState('Dashboard'); // 'Dashboard', 'Listings', 'CreateListing', 'Orders', 'Logistics', 'Impact', 'Settings'
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -195,8 +404,8 @@ function DonorApp({ onLogout }) {
 
   // Dynamic calculations based on listings state
   const stats = useMemo(() => {
-    const baseMeals = 14208;
-    const baseCO2 = 4.2;
+    const baseMeals = currentUserProfile?.total_meals_donated ?? 14208;
+    const baseCO2 = Number(currentUserProfile?.co2_saved ?? 4.2);
 
     const addedCompletedWeight = listings
       .filter(l => l.status === 'Completed')
@@ -212,10 +421,10 @@ function DonorApp({ onLogout }) {
 
     const completedCount = listings.filter(l => l.status === 'Completed').length;
     const totalCount = listings.length;
-    const impactScore = totalCount > 0 ? Math.round((completedCount / totalCount) * 40 + 60) : 98;
+    const impactScore = totalCount > 0 ? Math.round((completedCount / totalCount) * 40 + 60) : (currentUserProfile?.impact_score ?? 98);
 
     return { totalMeals, activeLogisticsCount, co2Saved, impactScore };
-  }, [listings]);
+  }, [listings, currentUserProfile]);
 
   // Dynamic Pending Pickup Badge count
   const pendingCount = useMemo(() => {
@@ -232,20 +441,24 @@ function DonorApp({ onLogout }) {
     }, 2000);
   };
 
-  // Cycle status for dashboard rows
-  const handleToggleStatus = (id) => {
-    setListings(listings.map(item => {
-      if (item.id === id) {
-        const nextStatus = item.status === 'Pending Pickup' 
-          ? 'Active' 
-          : item.status === 'Active' 
-          ? 'Completed' 
-          : 'Pending Pickup';
-        triggerAlert(`Listing ${id} status updated to ${nextStatus}.`);
-        return { ...item, status: nextStatus };
-      }
-      return item;
-    }));
+  // Cycle status for dashboard rows — persists to Supabase
+  const handleToggleStatus = async (id) => {
+    const item = listings.find(l => l.id === id);
+    if (!item) return;
+    const nextStatus = item.status === 'Pending Pickup' ? 'Active'
+      : item.status === 'Active' ? 'Completed' : 'Pending Pickup';
+    // Optimistic UI update
+    setListings(prev => prev.map(l => l.id === id ? { ...l, status: nextStatus } : l));
+    triggerAlert(`Listing ${id} status updated to ${nextStatus}.`);
+
+    const cleanId = id.replace('#', '');
+    const { error } = await supabase.from('donor_listings').update({ status: nextStatus }).eq('id', cleanId);
+    if (error) {
+      console.error('Failed to update status:', error);
+      // Revert on failure
+      setListings(prev => prev.map(l => l.id === id ? { ...l, status: item.status } : l));
+      triggerAlert('Gagal mengubah status. Coba lagi.');
+    }
   };
 
   // Handle Image Upload simulation
@@ -307,69 +520,54 @@ function DonorApp({ onLogout }) {
     triggerAlert(`Editing listing ${item.id}`);
   };
 
-  // Handle Create or Update Listing Submission
-  const handleSubmitListing = (statusOption = 'Pending Pickup') => {
-    if (!foodName.trim()) {
-      triggerAlert("Error: Food Name is required.");
-      return;
-    }
-    if (!category) {
-      triggerAlert("Error: Please select a Category.");
-      return;
-    }
-    if (!quantity || parseFloat(quantity) <= 0) {
-      triggerAlert("Error: Please enter a valid quantity.");
-      return;
-    }
-    if (!expiration) {
-      triggerAlert("Error: Expiration Window is required.");
-      return;
-    }
-    if (!location.trim()) {
-      triggerAlert("Error: Pickup Location is required.");
-      return;
-    }
+  // Handle Create or Update Listing Submission — persists to Supabase
+  const handleSubmitListing = async (statusOption = 'Pending Pickup') => {
+    if (!foodName.trim()) { triggerAlert("Error: Food Name is required."); return; }
+    if (!category) { triggerAlert("Error: Please select a Category."); return; }
+    if (!quantity || parseFloat(quantity) <= 0) { triggerAlert("Error: Please enter a valid quantity."); return; }
+    if (!expiration) { triggerAlert("Error: Expiration Window is required."); return; }
+    if (!location.trim()) { triggerAlert("Error: Pickup Location is required."); return; }
+
+    const isBakery = category === 'bakery';
+    const quantityStr = `${quantity} ${category === 'produce' ? 'kg' : 'units'}`;
+    const expiryText = isBakery ? 'Expires in 12h' : 'Expires in 24h';
+
+    // In state editModeId has hash prefix, e.g. '#FL-1234'. Database stores it without hash.
+    const cleanId = editModeId ? editModeId.replace('#', '') : null;
 
     if (editModeId) {
-      // Update existing item
-      setListings(listings.map(item => {
-        if (item.id === editModeId) {
-          return {
-            ...item,
-            contents: foodName,
-            quantity: `${quantity} ${category === 'produce' ? 'kg' : 'units'}`,
-            weight: parseFloat(quantity),
-            category: category,
-            expiration: expiration,
-            location: location,
-            image: uploadedImage
-          };
-        }
-        return item;
-      }));
-      
+      // Update existing in Supabase
+      const { error } = await supabase.from('donor_listings').update({
+        contents: foodName,
+        quantity: quantityStr,
+        weight: parseFloat(quantity),
+        category,
+        expiration,
+        location,
+        image: uploadedImage,
+      }).eq('id', cleanId);
+      if (error) { triggerAlert(`Gagal update: ${error.message}`); return; }
       triggerAlert(`Listing ${editModeId} updated successfully!`);
       setEditModeId(null);
     } else {
-      // Create new item
-      const randomIdNumber = Math.floor(1000 + Math.random() * 9000);
-      const isBakery = category === 'bakery';
-      const newListingItem = {
-        id: `#FL-${randomIdNumber}`,
+      // Insert new into Supabase
+      const newId = `FL-${Math.floor(1000 + Math.random() * 9000)}`;
+      const { error } = await supabase.from('donor_listings').insert([{
+        id: newId,
+        donor_id: currentUserId,
         contents: foodName,
-        quantity: `${quantity} ${category === 'produce' ? 'kg' : 'units'}`,
+        quantity: quantityStr,
         weight: parseFloat(quantity),
         status: statusOption,
-        category: category,
+        category,
         date: new Date().toISOString().split('T')[0],
-        expiration: expiration,
-        location: location,
-        expiryText: isBakery ? 'Expires in 12h' : 'Expires in 24h',
-        image: uploadedImage
-      };
-
-      setListings([newListingItem, ...listings]);
-      triggerAlert(`Listing ${newListingItem.id} published successfully!`);
+        expiration,
+        expiry_text: expiryText,
+        location,
+        image: uploadedImage,
+      }]);
+      if (error) { triggerAlert(`Gagal membuat listing: ${error.message}`); return; }
+      triggerAlert(`Listing #${newId} published successfully!`);
     }
 
     // Reset form states
@@ -379,7 +577,6 @@ function DonorApp({ onLogout }) {
     setExpiration('');
     setUploadedImage(null);
     setUploadedImageName('');
-    
     setActiveTab('Listings');
   };
 
@@ -387,15 +584,14 @@ function DonorApp({ onLogout }) {
     handleSubmitListing('Pending Pickup');
   };
 
-  // Handle Cancel Listing (status becomes expired or cancel alert)
-  const handleCancelListing = (id) => {
+  // Handle Cancel Listing — persists to Supabase
+  const handleCancelListing = async (id) => {
     if (window.confirm(`Are you sure you want to cancel listing ${id}?`)) {
-      setListings(listings.map(item => {
-        if (item.id === id) {
-          return { ...item, status: 'Expired', expiryText: 'Cancelled by owner' };
-        }
-        return item;
-      }));
+      setListings(prev => prev.map(item => item.id === id ? { ...item, status: 'Expired', expiryText: 'Cancelled by owner' } : item));
+      const cleanId = id.replace('#', '');
+      const { error } = await supabase.from('donor_listings')
+        .update({ status: 'Expired', expiry_text: 'Cancelled by owner' }).eq('id', cleanId);
+      if (error) console.error('Cancel listing error:', error);
       triggerAlert(`Listing ${id} cancelled and marked as Expired.`);
     }
   };
@@ -430,57 +626,196 @@ function DonorApp({ onLogout }) {
 
   const totalPages = Math.max(1, Math.ceil(filteredListings.length / 3));
 
-  // Orders Tab Handlers
-  const handleApproveRequest = (reqId, org, reqText) => {
-    setPendingRequests(pendingRequests.filter(r => r.id !== reqId));
-    
-    const newDeliveryId = `FL-88${Math.floor(10 + Math.random() * 90)}`;
-    const newDeliv = {
-      id: newDeliveryId,
-      route: `Central Warehouse → ${org}`,
-      details: `Est. Arrival: Today, 3:45 PM • Driver: Pending Assign`,
-      status: 'Awaiting Pickup',
-      currentStep: 1
-    };
-    
-    setDeliveries([newDeliv, ...deliveries]);
-    triggerAlert(`Approved ${org} request! Dispatched Delivery ${newDeliveryId}.`);
+  // Orders Tab Handlers — Self-Pickup Flow
+  // Generate a readable pickup code
+  const generatePickupCode = () => {
+    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const nums = '0123456789';
+    return `FLK-${letters[Math.floor(Math.random() * letters.length)]}${letters[Math.floor(Math.random() * letters.length)]}${nums[Math.floor(Math.random() * nums.length)]}${nums[Math.floor(Math.random() * nums.length)]}`;
   };
 
-  const handleRejectRequest = (reqId, org) => {
-    setPendingRequests(pendingRequests.filter(r => r.id !== reqId));
-    triggerAlert(`Rejected pending request from ${org}.`);
+  // Step 1: Donor clicks "Approve" → open confirmation modal
+  const handleApproveRequest = (orderId) => {
+    setApprovingOrderId(orderId);
+    setPickupNoteInput('');
   };
 
-  const handleStepClick = (delivId, stepNumber) => {
-    const statuses = { 1: 'Awaiting Pickup', 2: 'In Transit', 3: 'Delivered' };
-    setDeliveries(deliveries.map(d => {
-      if (d.id === delivId) {
-        triggerAlert(`Delivery ${delivId} updated to: ${statuses[stepNumber]}`);
-        return {
-          ...d,
-          currentStep: stepNumber,
-          status: statuses[stepNumber],
-          details: stepNumber === 3 
-            ? `Delivered today • Verification sign-off complete`
-            : d.details
-        };
+  // Step 2: Donor confirms → save pickup details to DB, status → 'Ready for Pickup'
+  const handleConfirmApproval = async () => {
+    if (!currentUserId || !approvingOrderId) return;
+    const code = generatePickupCode();
+    const now = new Date().toISOString();
+    try {
+      const { error } = await supabase
+        .from('requests')
+        .update({
+          status: 'Ready for Pickup',
+          pickup_code: code,
+          pickup_location: pickupLocationInput,
+          pickup_note: pickupNoteInput,
+          pickup_ready_at: now,
+        })
+        .eq('id', approvingOrderId);
+
+      if (error) {
+        console.error('Error approving order:', error.message);
+        triggerAlert('Error: Failed to approve request.');
+        return;
       }
-      return d;
-    }));
+      triggerAlert(`Request approved! Pickup code ${code} issued. Ready for self-pickup.`);
+      setApprovingOrderId(null);
+    } catch (err) {
+      console.error(err);
+      triggerAlert('Error approving request.');
+    }
   };
+
+  const handleRejectRequest = async (orderId, org) => {
+    if (!currentUserId) return;
+    try {
+      const { error } = await supabase
+        .from('requests')
+        .update({ status: 'Rejected' })
+        .eq('id', orderId);
+
+      if (error) {
+        console.error('Error rejecting request in DB:', error.message);
+        triggerAlert('Error: Failed to reject request.');
+        return;
+      }
+      triggerAlert(`Rejected request from ${org}.`);
+    } catch (err) {
+      console.error(err);
+      triggerAlert('Error rejecting request.');
+    }
+  };
+
+  // Donor confirms item was picked up → status → 'Completed'
+  const handleMarkPickedUp = async (orderId, org) => {
+    if (!currentUserId) return;
+    try {
+      const { error } = await supabase
+        .from('requests')
+        .update({ status: 'Completed', completed_at: new Date().toISOString() })
+        .eq('id', orderId);
+
+      if (error) {
+        console.error('Error marking order as picked up:', error.message);
+        triggerAlert('Error: Failed to update order.');
+        return;
+      }
+      triggerAlert(`Order from ${org} marked as picked up. Great job!`);
+    } catch (err) {
+      console.error(err);
+      triggerAlert('Error updating order.');
+    }
+  };
+
 
   // Dynamic Impact Metrics matching Screen 5 (Impact Analytics)
   const impactKPIs = useMemo(() => {
     const scaleFactor = impactPeriod === 'YTD 2026' ? 1.0 : impactPeriod === 'YTD 2025' ? 0.78 : 2.45;
+    
+    const completedListings = listings.filter(l => l.status === 'Completed');
+    const totalRescuedKg = completedListings.reduce((sum, l) => sum + Number(l.weight || 0), 0);
+    const rescuedLbs = totalRescuedKg * 2.20462;
+    
+    const profileMeals = currentUserProfile?.total_meals_donated ?? 14208;
+    const baseRescuedLbs = profileMeals * 1.33; 
+    const rescuedVal = (((baseRescuedLbs + rescuedLbs) * scaleFactor) / 1000000).toFixed(2);
+    
+    const baseCO2SavedTons = Number(currentUserProfile?.co2_saved ?? 4.2);
+    const baseCO2Kg = baseCO2SavedTons * 1000;
+    const co2SavedKg = totalRescuedKg * 0.5;
+    const co2Val = Math.round(((baseCO2Kg + co2SavedKg) * scaleFactor) / 1000);
+    
+    const mealsVal = (((profileMeals + (totalRescuedKg * 2.0)) * scaleFactor) / 1000000).toFixed(2);
+
+    const growthRate = listings.length > 0 ? (completedListings.length / listings.length * 15).toFixed(1) : '12.5';
+    
     return {
-      rescued: (2.4 * scaleFactor).toFixed(1),
-      co2: Math.round(850 * scaleFactor),
-      meals: (1.8 * scaleFactor).toFixed(1),
-      co2Percentage: impactPeriod === 'YTD 2026' ? '12.5%' : impactPeriod === 'YTD 2025' ? '8.2%' : '18.9%',
-      mealsPercentage: impactPeriod === 'YTD 2026' ? '8.2%' : impactPeriod === 'YTD 2025' ? '4.1%' : '14.0%'
+      rescued: rescuedVal,
+      co2: co2Val,
+      meals: mealsVal,
+      co2Percentage: `${growthRate}%`,
+      mealsPercentage: `${(Number(growthRate) * 0.75).toFixed(1)}%`
     };
-  }, [impactPeriod]);
+  }, [impactPeriod, listings]);
+
+  const categoryBreakdown = useMemo(() => {
+    const total = listings.length;
+    if (total === 0) {
+      return [
+        { color: 'bg-primary-container', name: 'Fresh Produce', val: '55%', pct: 55 },
+        { color: 'bg-secondary-container', name: 'Dairy & Refrigerated', val: '25%', pct: 25 },
+        { color: 'bg-secondary', name: 'Dry Goods / Pantry', val: '15%', pct: 15 },
+        { color: 'bg-surface-dim', name: 'Other', val: '5%', pct: 5 }
+      ];
+    }
+    const counts = { produce: 0, dairy: 0, pantry: 0, other: 0 };
+    listings.forEach(l => {
+      const cat = (l.category || '').toLowerCase();
+      if (cat.includes('produce')) counts.produce++;
+      else if (cat.includes('dairy') || cat.includes('refrigerated')) counts.dairy++;
+      else if (cat.includes('pantry') || cat.includes('dry') || cat.includes('bakery')) counts.pantry++;
+      else counts.other++;
+    });
+    const producePct = Math.round((counts.produce / total) * 100);
+    const dairyPct = Math.round((counts.dairy / total) * 100);
+    const pantryPct = Math.round((counts.pantry / total) * 100);
+    const otherPct = 100 - producePct - dairyPct - pantryPct;
+
+    return [
+      { color: 'bg-primary-container', name: 'Fresh Produce', val: `${producePct}%`, pct: producePct },
+      { color: 'bg-secondary-container', name: 'Dairy & Refrigerated', val: `${dairyPct}%`, pct: dairyPct },
+      { color: 'bg-secondary', name: 'Dry Goods / Pantry', val: `${pantryPct}%`, pct: pantryPct },
+      { color: 'bg-surface-dim', name: 'Other', val: `${otherPct}%`, pct: otherPct }
+    ];
+  }, [listings]);
+
+  const conicGradient = useMemo(() => {
+    let current = 0;
+    const segments = categoryBreakdown.map((item, idx) => {
+      const start = current;
+      current += item.pct;
+      const color = idx === 0 ? '#006e2f' : idx === 1 ? '#fd761a' : idx === 2 ? '#9d4300' : '#cfdaf2';
+      return `${color} ${start}% ${current}%`;
+    });
+    return `conic-gradient(${segments.join(', ')})`;
+  }, [categoryBreakdown]);
+
+  const monthlyTrend = useMemo(() => {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'];
+    const baseValues = [42, 58, 48, 75, 89, 64, 102];
+    
+    const addedWeights = { Jan: 0, Feb: 0, Mar: 0, Apr: 0, May: 0, Jun: 0, Jul: 0 };
+    listings.forEach(l => {
+      if (!l.date) return;
+      try {
+        const dateObj = new Date(l.date);
+        const mName = dateObj.toLocaleString('en-US', { month: 'short' });
+        if (addedWeights[mName] !== undefined) {
+          addedWeights[mName] += (Number(l.weight || 0) * 2.20462) / 1000;
+        }
+      } catch (e) {}
+    });
+
+    const items = months.map((m, idx) => {
+      const total = Math.round(baseValues[idx] + (addedWeights[m] || 0));
+      return {
+        month: m,
+        value: `${total}k lbs`,
+        pctNum: total,
+        isApril: m === 'Apr'
+      };
+    });
+
+    const maxVal = Math.max(...items.map(i => i.pctNum), 1);
+    return items.map(i => ({
+      ...i,
+      heightPct: `${Math.round((i.pctNum / maxVal) * 95)}%`
+    }));
+  }, [listings]);
 
   // Line chart coordinates for Q1-Q4 based on timeline tabs (6M, 1Y, ALL)
   const lineChartPath = useMemo(() => {
@@ -494,36 +829,103 @@ function DonorApp({ onLogout }) {
   }, [co2TimeFilter]);
 
   // Settings action handlers
-  const handleSaveOrgProfile = () => {
+  const handleSaveOrgProfile = async () => {
     setIsEditingOrgProfile(false);
+    if (currentUserId) {
+      const { error } = await supabase.from('profiles').update({
+        name: orgName,
+        tax_id: taxId,
+        mission_statement: mission,
+      }).eq('id', currentUserId);
+      if (error) {
+        triggerAlert(`Gagal update profil: ${error.message}`);
+        return;
+      }
+    }
     triggerAlert("Organization profile successfully updated.");
   };
 
-  const handleSaveContact = () => {
+  const handleSaveContact = async () => {
     setIsEditingContact(false);
+    if (currentUserId) {
+      const { error } = await supabase.from('profiles').update({
+        contact_name: contactName,
+        contact_phone: contactPhone,
+        contact_email: contactEmail
+      }).eq('id', currentUserId);
+      if (error) {
+        triggerAlert(`Gagal update kontak: ${error.message}`);
+        return;
+      }
+    }
     triggerAlert("Primary contact updated.");
   };
 
-  const handleAddAddress = (e) => {
+  const handleToggleNotif = async (optionId) => {
+    const updated = { ...notifs, [optionId]: !notifs[optionId] };
+    setNotifs(updated);
+    if (currentUserId) {
+      const { error } = await supabase.from('profiles').update({
+        notification_settings: updated
+      }).eq('id', currentUserId);
+      if (error) {
+        triggerAlert(`Gagal memperbarui notifikasi: ${error.message}`);
+        return;
+      }
+    }
+    triggerAlert("Notification configuration updated.");
+  };
+
+  const handleAddAddress = async (e) => {
     e.preventDefault();
     if (!newAddressName || !newAddressVal) return;
-    setAddresses([...addresses, { id: Date.now(), name: newAddressName, address: newAddressVal }]);
+    const updated = [...addresses, { id: Date.now(), name: newAddressName, address: newAddressVal }];
+    setAddresses(updated);
     setNewAddressName('');
     setNewAddressVal('');
+    if (currentUserId) {
+      const { error } = await supabase.from('profiles').update({
+        pickup_addresses: updated
+      }).eq('id', currentUserId);
+      if (error) {
+        triggerAlert(`Gagal menyimpan alamat: ${error.message}`);
+        return;
+      }
+    }
     triggerAlert("New pickup warehouse address added.");
   };
 
-  const handleRemoveAddress = (id) => {
-    setAddresses(addresses.filter(a => a.id !== id));
+  const handleRemoveAddress = async (id) => {
+    const updated = addresses.filter(a => a.id !== id);
+    setAddresses(updated);
+    if (currentUserId) {
+      const { error } = await supabase.from('profiles').update({
+        pickup_addresses: updated
+      }).eq('id', currentUserId);
+      if (error) {
+        triggerAlert(`Gagal menghapus alamat: ${error.message}`);
+        return;
+      }
+    }
     triggerAlert("Pickup address removed.");
   };
 
-  const handleAddTeamMember = (e) => {
+  const handleAddTeamMember = async (e) => {
     e.preventDefault();
     if (!newMemberName || !newMemberEmail) return;
-    setTeam([...team, { name: newMemberName, email: newMemberEmail, role: 'Logistics Handler' }]);
+    const updated = [...team, { name: newMemberName, email: newMemberEmail, role: 'Logistics Handler' }];
+    setTeam(updated);
     setNewMemberName('');
     setNewMemberEmail('');
+    if (currentUserId) {
+      const { error } = await supabase.from('profiles').update({
+        team_members: updated
+      }).eq('id', currentUserId);
+      if (error) {
+        triggerAlert(`Gagal mengundang anggota tim: ${error.message}`);
+        return;
+      }
+    }
     triggerAlert("Team member invited via verification email link.");
   };
 
@@ -532,10 +934,18 @@ function DonorApp({ onLogout }) {
     { name: 'Dashboard', icon: 'dashboard' },
     { name: 'Listings', icon: 'fastfood' },
     { name: 'Orders', icon: 'receipt_long' },
-    { name: 'Logistics', icon: 'local_shipping' },
     { name: 'Impact', icon: 'eco' },
     { name: 'Settings', icon: 'settings' }
   ];
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background text-on-background flex flex-col items-center justify-center gap-4">
+        <span className="material-symbols-outlined text-4xl text-primary animate-spin">autorenew</span>
+        <p className="font-headline-md text-on-surface">Loading real-time donor dashboard...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background text-on-background flex flex-col md:flex-row w-full font-body-md antialiased selection:bg-primary-container selection:text-on-primary-container">
@@ -1066,17 +1476,7 @@ function DonorApp({ onLogout }) {
                             </>
                           )}
 
-                          {item.status === 'Pending Pickup' ? (
-                            <button 
-                              onClick={() => {
-                                setActiveTab('Logistics');
-                                triggerAlert(`Loading logistics mapping for courier matching listing ${item.id}`);
-                              }}
-                              className="px-4 py-2 rounded-full border border-outline text-on-surface font-label-md text-label-md hover:bg-surface-container-low transition-colors active:scale-95 font-semibold text-xs"
-                            >
-                              View Route
-                            </button>
-                          ) : item.status === 'Completed' ? (
+                          {item.status === 'Completed' ? (
                             <button 
                               onClick={() => triggerAlert(`Downloading receipt audit document for completed listing ${item.id}`)}
                               className="px-4 py-2 rounded-full border border-outline text-on-surface font-label-md text-label-md hover:bg-surface-container-low transition-colors active:scale-95 font-semibold text-xs"
@@ -1373,352 +1773,322 @@ function DonorApp({ onLogout }) {
 
           {/* VIEW 4: Orders Tab */}
           {activeTab === 'Orders' && (
-            <div className="flex flex-col gap-12 w-full">
-              {/* Top stats header bar */}
-              <div className="flex justify-between items-center border-b border-outline-variant pb-6">
+            <div className="flex flex-col gap-10 w-full">
+
+              {/* Approval Modal Overlay */}
+              {approvingOrderId && (() => {
+                const order = orders.find(o => o.id === approvingOrderId);
+                return (
+                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+                    <div className="bg-surface rounded-2xl shadow-2xl border border-outline-variant w-full max-w-md flex flex-col gap-6 p-8 animate-fade-in">
+                      <div className="flex items-center gap-3">
+                        <div className="w-12 h-12 rounded-full bg-primary-container flex items-center justify-center">
+                          <span className="material-symbols-outlined text-primary text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>storefront</span>
+                        </div>
+                        <div>
+                          <h2 className="font-headline-lg text-headline-lg text-on-surface font-semibold">Confirm Approval</h2>
+                          <p className="font-body-sm text-body-sm text-on-surface-variant">Set pickup details for {order?.organization}</p>
+                        </div>
+                      </div>
+
+                      <div className="bg-surface-container-low rounded-xl p-4 border border-outline-variant/50">
+                        <p className="text-sm text-on-surface-variant font-medium mb-1">Requested:</p>
+                        <p className="text-sm text-on-surface font-semibold">{order?.requestText}</p>
+                      </div>
+
+                      <div className="flex flex-col gap-4">
+                        <div>
+                          <label className="block font-label-sm text-label-sm text-on-surface-variant font-semibold mb-2 uppercase tracking-wider text-xs">
+                            Pickup Location
+                          </label>
+                          <input
+                            type="text"
+                            value={pickupLocationInput}
+                            onChange={e => setPickupLocationInput(e.target.value)}
+                            placeholder="e.g. Warehouse B, Loading Dock 4"
+                            className="w-full bg-surface-container border border-outline-variant rounded-xl px-4 py-3 text-sm text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:ring-2 focus:ring-primary/30 transition-shadow"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-label-sm text-label-sm text-on-surface-variant font-semibold mb-2 uppercase tracking-wider text-xs">
+                            Pickup Note <span className="normal-case font-normal">(optional)</span>
+                          </label>
+                          <textarea
+                            value={pickupNoteInput}
+                            onChange={e => setPickupNoteInput(e.target.value)}
+                            placeholder="e.g. Please bring a bag. Available Mon–Fri, 8 AM – 5 PM."
+                            rows={3}
+                            className="w-full bg-surface-container border border-outline-variant rounded-xl px-4 py-3 text-sm text-on-surface placeholder:text-on-surface-variant/50 focus:outline-none focus:ring-2 focus:ring-primary/30 transition-shadow resize-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="bg-primary-container/30 rounded-xl p-4 flex items-start gap-3">
+                        <span className="material-symbols-outlined text-primary text-xl mt-0.5">info</span>
+                        <p className="text-sm text-on-surface-variant leading-relaxed">
+                          A unique <strong className="text-on-surface">pickup code</strong> will be automatically generated and must be shown by the requester when collecting their order.
+                        </p>
+                      </div>
+
+                      <div className="flex gap-3">
+                        <button
+                          onClick={() => setApprovingOrderId(null)}
+                          className="flex-1 border border-outline text-on-surface py-3 rounded-full font-semibold text-sm hover:bg-surface-container transition-colors active:scale-95"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          onClick={handleConfirmApproval}
+                          className="flex-1 bg-primary text-on-primary py-3 rounded-full font-semibold text-sm hover:bg-primary/90 transition-colors shadow-sm active:scale-95 flex items-center justify-center gap-2"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">check_circle</span>
+                          Approve & Issue Code
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Header */}
+              <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 border-b border-outline-variant pb-6">
                 <div>
-                  <h1 className="font-headline-xl text-headline-xl text-on-surface">Order Management</h1>
-                  <p className="font-body-md text-body-md text-on-surface-variant mt-1">Review requests and track active logistics.</p>
+                  <p className="font-label-md text-label-md text-primary uppercase tracking-widest font-semibold">Self-Pickup System</p>
+                  <h1 className="font-headline-xl text-headline-xl text-on-surface mt-1 font-semibold">Order Management</h1>
+                  <p className="font-body-md text-body-md text-on-surface-variant mt-1 max-w-xl">
+                    Recipients request food and collect it directly from your facility. No delivery needed.
+                  </p>
                 </div>
-                <button 
-                  onClick={() => triggerAlert("Filtering processed.")}
-                  className="bg-surface border border-outline-variant text-on-surface px-4 py-2 rounded-full font-label-md text-label-md hover:bg-surface-container-high transition-colors flex items-center gap-2 font-semibold text-sm"
-                >
-                  <span className="material-symbols-outlined text-[18px]">filter_list</span>
-                  Filter
-                </button>
+                {/* Summary pills */}
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { label: 'Pending', count: orders.filter(o => o.status === 'Pending').length, color: 'bg-secondary-container text-on-secondary-container' },
+                    { label: 'Ready for Pickup', count: orders.filter(o => o.status === 'Ready for Pickup').length, color: 'bg-primary-container text-on-primary-container' },
+                    { label: 'Completed', count: orders.filter(o => o.status === 'Completed').length, color: 'bg-surface-container text-on-surface-variant' },
+                  ].map(p => (
+                    <span key={p.label} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold ${p.color}`}>
+                      {p.count} {p.label}
+                    </span>
+                  ))}
+                </div>
               </div>
 
-              {/* Pending Requests Section */}
-              <section className="flex flex-col gap-6">
-                <h2 className="font-headline-lg text-headline-lg text-on-surface flex items-center gap-2 font-semibold">
-                  <span className="material-symbols-outlined text-secondary" style={{ fontVariationSettings: "'FILL' 1" }}>move_to_inbox</span>
-                  Pending Requests
-                  {pendingRequests.length > 0 && (
-                    <span className="bg-secondary-container text-on-secondary-container font-label-sm text-label-sm px-2.5 py-0.5 rounded-full ml-2 text-xs font-bold">
-                      {pendingRequests.length} New
+              {/* ──────────────── SECTION 1: Incoming Requests ──────────────── */}
+              <section className="flex flex-col gap-5">
+                <div className="flex items-center gap-3">
+                  <span className="material-symbols-outlined text-secondary text-xl" style={{ fontVariationSettings: "'FILL' 1" }}>move_to_inbox</span>
+                  <h2 className="font-headline-lg text-headline-lg text-on-surface font-semibold">Incoming Requests</h2>
+                  {orders.filter(o => o.status === 'Pending').length > 0 && (
+                    <span className="bg-secondary-container text-on-secondary-container px-2.5 py-0.5 rounded-full text-xs font-bold">
+                      {orders.filter(o => o.status === 'Pending').length} Awaiting Review
                     </span>
                   )}
-                </h2>
-                
-                <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-gutter">
-                  {pendingRequests.map((req) => (
-                    <div 
-                      key={req.id} 
-                      className="bg-surface rounded-xl p-6 border border-outline-variant shadow-sm hover:-translate-y-1 transition-transform duration-200 flex flex-col"
-                    >
-                      <div className="flex justify-between items-start mb-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center border border-outline-variant/50">
-                            <span className="material-symbols-outlined text-primary text-xl">{req.icon}</span>
-                          </div>
-                          <div>
-                            <h3 className="font-label-md text-label-md font-bold text-on-surface">{req.organization}</h3>
-                            <p className="font-label-sm text-label-sm text-on-surface-variant text-xs">{req.location}</p>
-                          </div>
-                        </div>
-                        <span className="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1 text-xs">
-                          <span className="material-symbols-outlined text-[14px]">schedule</span>
-                          {req.timeAgo}
-                        </span>
-                      </div>
+                </div>
 
-                      <div className="flex-1 bg-surface-bright rounded-lg p-4 mb-6 border border-surface-container-high">
-                        <p className="font-body-md text-body-md text-on-surface mb-2">
-                          <span className="font-semibold">Request:</span> {req.requestText}
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                          {req.badges.map((b, i) => (
-                            <span 
-                              key={i} 
-                              className={`inline-flex items-center gap-1 font-label-sm text-label-sm px-2.5 py-1 rounded-full text-xs font-semibold ${
-                                b.type === 'urgent' 
-                                  ? 'bg-error-container text-on-error-container' 
-                                  : b.type === 'cold'
-                                  ? 'bg-blue-100 text-blue-800'
+                {orders.filter(o => o.status === 'Pending').length === 0 ? (
+                  <div className="bg-surface-container-low rounded-2xl border border-dashed border-outline-variant p-10 flex flex-col items-center justify-center gap-3 text-center">
+                    <span className="material-symbols-outlined text-[48px] text-outline-variant">inbox</span>
+                    <p className="text-sm text-on-surface-variant font-semibold">No new requests right now.</p>
+                    <p className="text-xs text-on-surface-variant max-w-xs">When recipients submit a request for your listed food items, they'll appear here for your review.</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-gutter">
+                    {orders.filter(o => o.status === 'Pending').map(req => (
+                      <div
+                        key={req.id}
+                        className="bg-surface rounded-2xl p-6 border border-outline-variant shadow-sm hover:-translate-y-1 transition-all duration-200 flex flex-col"
+                      >
+                        <div className="flex justify-between items-start mb-4">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center border border-outline-variant/50">
+                              <span className="material-symbols-outlined text-primary text-xl">{req.icon}</span>
+                            </div>
+                            <div>
+                              <h3 className="font-label-md text-label-md font-bold text-on-surface">{req.organization}</h3>
+                              <p className="text-xs text-on-surface-variant">{req.location}</p>
+                            </div>
+                          </div>
+                          <span className="text-xs text-on-surface-variant flex items-center gap-1">
+                            <span className="material-symbols-outlined text-[14px]">schedule</span>
+                            {req.timeAgo}
+                          </span>
+                        </div>
+
+                        <div className="flex-1 bg-surface-bright rounded-xl p-4 mb-5 border border-surface-container-high">
+                          <p className="text-sm text-on-surface mb-3">
+                            <span className="font-semibold">Requesting:</span> {req.requestText}
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {req.badges.map((b, i) => (
+                              <span
+                                key={i}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${
+                                  b.type === 'urgent' ? 'bg-error-container text-on-error-container'
+                                  : b.type === 'cold' ? 'bg-blue-100 text-blue-800'
                                   : 'bg-surface-container text-on-surface-variant'
-                              }`}
-                            >
-                              <span className="material-symbols-outlined text-[14px]">
-                                {b.type === 'urgent' ? 'priority_high' : b.type === 'transport' ? 'local_shipping' : b.type === 'cold' ? 'ac_unit' : 'check_circle'}
-                              </span> 
-                              {b.text}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="flex gap-3 mt-auto">
-                        <button 
-                          onClick={() => handleApproveRequest(req.id, req.organization, req.requestText)}
-                          className="flex-1 bg-primary-container text-on-primary-container font-label-md text-label-md py-2.5 px-4 rounded-full hover:bg-surface-tint hover:text-on-primary transition-all ring-1 ring-inset ring-black/5 flex justify-center items-center gap-2 active:scale-95 font-semibold text-xs"
-                        >
-                          <span className="material-symbols-outlined text-[18px]">check</span> Approve
-                        </button>
-                        <button 
-                          onClick={() => handleRejectRequest(req.id, req.organization)}
-                          className="flex-1 bg-transparent border border-outline text-on-surface font-label-md text-label-md py-2.5 px-4 rounded-full hover:bg-surface-container-highest transition-colors flex justify-center items-center gap-2 active:scale-95 font-semibold text-xs"
-                        >
-                          <span className="material-symbols-outlined text-[18px]">close</span> Reject
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-
-                  {/* Empty state visual */}
-                  <div className="bg-surface-container-low rounded-xl p-6 border border-dashed border-outline-variant flex items-center justify-center text-center opacity-70 flex-col gap-3 min-h-[220px]">
-                    <span className="material-symbols-outlined text-[48px] text-outline-variant font-variation-settings-fill">inventory_2</span>
-                    <p className="font-body-md text-body-md text-on-surface-variant max-w-[200px] text-xs font-semibold">
-                      {pendingRequests.length === 0 ? 'All incoming requests have been approved or rejected.' : 'All other requests have been processed.'}
-                    </p>
-                  </div>
-                </div>
-              </section>
-
-              <hr className="border-outline-variant/50"/>
-
-              {/* Bottom Section: Active Deliveries */}
-              <section className="flex flex-col gap-6">
-                <div className="flex justify-between items-end">
-                  <div>
-                    <h2 className="font-headline-lg text-headline-lg text-on-surface flex items-center gap-2 font-semibold">
-                      <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>route</span>
-                      Active Deliveries
-                    </h2>
-                    <p className="font-body-md text-body-md text-on-surface-variant mt-1">Real-time status of fulfilled requests. Tap timeline steps to update.</p>
-                  </div>
-                  <button 
-                    onClick={() => triggerAlert("Displaying active logistics.")}
-                    className="text-primary font-label-md text-label-md hover:underline text-sm font-semibold"
-                  >
-                    View All
-                  </button>
-                </div>
-
-                <div className="flex flex-col gap-4">
-                  {deliveries.map((deliv) => (
-                    <div 
-                      key={deliv.id} 
-                      className="bg-surface rounded-xl p-6 border border-outline-variant shadow-sm flex flex-col md:flex-row gap-8 items-start md:items-center"
-                    >
-                      <div className="flex-1 min-w-[250px]">
-                        <div className="flex items-center gap-2 mb-2">
-                          <span className="bg-surface-container-high text-on-surface font-label-sm text-label-sm px-2 py-0.5 rounded uppercase tracking-wider font-bold text-[10px]">
-                            ID: {deliv.id}
-                          </span>
-                          
-                          <span className={`font-label-sm text-label-sm px-2.5 py-0.5 rounded-full flex items-center gap-1 border text-xs font-semibold ${
-                            deliv.status === 'In Transit' 
-                              ? 'bg-primary text-on-primary border-primary/20' 
-                              : deliv.status === 'Awaiting Pickup'
-                              ? 'bg-secondary-container text-on-secondary-container border-secondary-container/20'
-                              : 'bg-surface-variant text-on-surface-variant border-outline-variant'
-                          }`}>
-                            <span className="material-symbols-outlined text-[12px]">
-                              {deliv.status === 'In Transit' ? 'cached' : deliv.status === 'Awaiting Pickup' ? 'pending' : 'check_circle'}
-                            </span> 
-                            {deliv.status}
-                          </span>
-                        </div>
-                        
-                        <h3 className="font-headline-lg text-headline-lg text-on-surface mb-1 font-semibold">{deliv.route}</h3>
-                        <p className="font-body-md text-body-md text-on-surface-variant">{deliv.details}</p>
-                      </div>
-
-                      {/* Interactive delivery stepper */}
-                      <div className="flex-2 w-full max-w-[500px]">
-                        <div className="relative flex items-center justify-between w-full h-12">
-                          <div className="absolute left-[5%] right-[5%] top-1/2 -translate-y-1/2 h-1 bg-surface-variant rounded-full z-0"></div>
-                          
-                          <div 
-                            className="absolute left-[5%] top-1/2 -translate-y-1/2 h-1 bg-primary rounded-full z-0 transition-all duration-300"
-                            style={{
-                              right: deliv.currentStep === 1 ? '75%' : deliv.currentStep === 2 ? '45%' : '5%'
-                            }}
-                          ></div>
-
-                          {/* Step 1: Pickup */}
-                          <div 
-                            onClick={() => handleStepClick(deliv.id, 1)}
-                            className="relative z-10 flex flex-col items-center gap-2 w-1/3 cursor-pointer group"
-                          >
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center ring-4 ring-surface transition-all ${
-                              deliv.currentStep >= 1 
-                                ? 'bg-primary text-on-primary scale-110 shadow-sm' 
-                                : 'bg-surface-container text-outline group-hover:bg-surface-variant'
-                            }`}>
-                              <span className="material-symbols-outlined text-[16px]">
-                                {deliv.currentStep > 1 ? 'check' : 'inventory_2'}
+                                }`}
+                              >
+                                <span className="material-symbols-outlined text-[13px]">
+                                  {b.type === 'urgent' ? 'priority_high' : b.type === 'cold' ? 'ac_unit' : b.type === 'transport' ? 'local_shipping' : 'check_circle'}
+                                </span>
+                                {b.text}
                               </span>
-                            </div>
-                            <span className={`font-label-sm text-label-sm whitespace-nowrap text-xs ${
-                              deliv.currentStep === 1 ? 'text-primary font-bold' : 'text-on-surface-variant'
-                            }`}>
-                              Awaiting Pickup
-                            </span>
+                            ))}
                           </div>
+                        </div>
 
-                          {/* Step 2: Transit */}
-                          <div 
-                            onClick={() => handleStepClick(deliv.id, 2)}
-                            className="relative z-10 flex flex-col items-center gap-2 w-1/3 cursor-pointer group"
+                        <div className="flex gap-2.5 mt-auto">
+                          <button
+                            onClick={() => handleApproveRequest(req.id)}
+                            className="flex-1 bg-primary text-on-primary py-2.5 px-4 rounded-full font-semibold text-xs hover:bg-primary/90 transition-all active:scale-95 flex justify-center items-center gap-1.5 shadow-sm"
                           >
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center ring-4 ring-surface transition-all ${
-                              deliv.currentStep >= 2 
-                                ? 'bg-primary text-on-primary scale-110 shadow-sm' 
-                                : deliv.currentStep === 1
-                                ? 'bg-primary-container text-on-primary-container animate-pulse'
-                                : 'bg-surface-container text-outline group-hover:bg-surface-variant'
-                            }`}>
-                              <span className="material-symbols-outlined text-[16px]">local_shipping</span>
-                            </div>
-                            <span className={`font-label-sm text-label-sm whitespace-nowrap text-xs ${
-                              deliv.currentStep === 2 ? 'text-primary font-bold' : 'text-on-surface-variant'
-                            }`}>
-                              In Transit
-                            </span>
-                          </div>
-
-                          {/* Step 3: Delivered */}
-                          <div 
-                            onClick={() => handleStepClick(deliv.id, 3)}
-                            className="relative z-10 flex flex-col items-center gap-2 w-1/3 cursor-pointer group"
+                            <span className="material-symbols-outlined text-[16px]">check</span>
+                            Approve
+                          </button>
+                          <button
+                            onClick={() => handleRejectRequest(req.id, req.organization)}
+                            className="flex-1 border border-outline text-on-surface py-2.5 px-4 rounded-full font-semibold text-xs hover:bg-surface-container-highest transition-colors active:scale-95 flex justify-center items-center gap-1.5"
                           >
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center ring-4 ring-surface transition-all ${
-                              deliv.currentStep === 3 
-                                ? 'bg-primary text-on-primary scale-110 shadow-sm' 
-                                : 'bg-surface-container text-outline group-hover:bg-surface-variant'
-                            }`}>
-                              <span className="material-symbols-outlined text-[16px]">home_work</span>
-                            </div>
-                            <span className={`font-label-sm text-label-sm whitespace-nowrap text-xs ${
-                              deliv.currentStep === 3 ? 'text-primary font-bold' : 'text-on-surface-variant'
-                            }`}>
-                              Delivered
-                            </span>
-                          </div>
-
+                            <span className="material-symbols-outlined text-[16px]">close</span>
+                            Reject
+                          </button>
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </section>
-            </div>
-          )}
 
-          {/* VIEW 5: Logistics Tab */}
-          {activeTab === 'Logistics' && (
-            <div className="w-full">
-              <div className="bg-surface border border-outline-variant rounded-xl p-6">
-                <h1 className="font-headline-xl text-headline-xl text-on-surface mb-2 font-semibold">Logistics Center</h1>
-                <p className="font-body-md text-body-md text-on-surface-variant mb-6">
-                  Manage routes, carrier assignments, and live temperature logs for cold-chain compliance.
-                </p>
+              <hr className="border-outline-variant/50" />
 
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter">
-                  <div className="lg:col-span-2 space-y-4">
-                    <div className="p-4 border border-outline-variant rounded-xl hover:border-primary transition-all bg-surface-bright">
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="inline-block px-2.5 py-0.5 rounded bg-primary-container text-on-primary-container text-xs font-bold">Cold Chain Active</span>
-                        <span className="text-xs text-on-surface-variant font-medium">Route #RT-9921</span>
-                      </div>
-                      <div className="flex gap-2 items-center text-sm font-semibold text-on-surface my-2">
-                        <span>Facility Alpha</span>
-                        <span className="material-symbols-outlined text-sm">arrow_forward</span>
-                        <span>City Hope Center</span>
-                      </div>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 pt-2 border-t border-outline-variant text-xs text-on-surface-variant">
-                        <div>
-                          <p className="text-[10px] text-outline uppercase font-semibold">Temp Sensor</p>
-                          <p className="font-bold text-primary">3.4°C (Normal)</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] text-outline uppercase font-semibold">ETA</p>
-                          <p className="font-bold">24 Minutes</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] text-outline uppercase font-semibold">Distance</p>
-                          <p className="font-bold">6.8 Miles</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] text-outline uppercase font-semibold">Driver</p>
-                          <p className="font-bold">John D. (Volvo EV)</p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="p-4 border border-outline-variant rounded-xl hover:border-primary transition-all bg-surface-bright">
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="inline-block px-2.5 py-0.5 rounded bg-surface-container-highest text-on-surface text-xs font-bold">Standard Route</span>
-                        <span className="text-xs text-on-surface-variant font-medium">Route #RT-9918</span>
-                      </div>
-                      <div className="flex gap-2 items-center text-sm font-semibold text-on-surface my-2">
-                        <span>Retailer Bakery B</span>
-                        <span className="material-symbols-outlined text-sm">arrow_forward</span>
-                        <span>Salvation Depot</span>
-                      </div>
-                      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 pt-2 border-t border-outline-variant text-xs text-on-surface-variant">
-                        <div>
-                          <p className="text-[10px] text-outline uppercase font-semibold">Temp Sensor</p>
-                          <p className="font-bold">N/A (Dry goods)</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] text-outline uppercase font-semibold">ETA</p>
-                          <p className="font-bold text-secondary">Awaiting Courier</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] text-outline uppercase font-semibold">Distance</p>
-                          <p className="font-bold">12.1 Miles</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] text-outline uppercase font-semibold">Dispatched</p>
-                          <p className="font-bold">No</p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="bg-surface-container-low border border-outline-variant rounded-xl p-4 flex flex-col justify-between">
-                    <div>
-                      <h3 className="font-headline-lg text-lg font-bold text-on-surface mb-2">Live Fleet Summary</h3>
-                      <div className="h-40 bg-surface-container-high rounded-lg flex items-center justify-center border border-outline-variant overflow-hidden relative">
-                        <div className="absolute inset-0 bg-blue-100/30 flex flex-col items-center justify-center p-2 text-center">
-                          <span className="material-symbols-outlined text-3xl text-primary animate-pulse">place</span>
-                          <span className="text-xs font-bold text-on-surface mt-1">Map View Placeholder</span>
-                          <span className="text-[10px] text-on-surface-variant">Tracking 2 live couriers in the metro area</span>
-                        </div>
-                      </div>
-
-                      <ul className="mt-4 space-y-2 text-xs text-on-surface-variant font-medium">
-                        <li className="flex justify-between">
-                          <span>Total Active Couriers:</span>
-                          <strong className="text-on-surface">2</strong>
-                        </li>
-                        <li className="flex justify-between">
-                          <span>Eco-delivery Rate:</span>
-                          <strong className="text-primary">100% (EV / Bike)</strong>
-                        </li>
-                        <li className="flex justify-between">
-                          <span>Delivery Success rate:</span>
-                          <strong className="text-on-surface">99.8%</strong>
-                        </li>
-                      </ul>
-                    </div>
-
-                    <button 
-                      onClick={() => triggerAlert("Fleet dispatch automation optimal.")}
-                      className="mt-4 w-full bg-primary-container text-on-primary-container text-xs font-bold py-2 rounded-lg hover:bg-primary hover:text-on-primary transition-all text-center"
-                    >
-                      Optimize All Routes
-                    </button>
-                  </div>
+              {/* ──────────────── SECTION 2: Ready for Pickup ──────────────── */}
+              <section className="flex flex-col gap-5">
+                <div className="flex items-center gap-3">
+                  <span className="material-symbols-outlined text-primary text-xl" style={{ fontVariationSettings: "'FILL' 1" }}>storefront</span>
+                  <h2 className="font-headline-lg text-headline-lg text-on-surface font-semibold">Ready for Pickup</h2>
+                  {orders.filter(o => o.status === 'Ready for Pickup').length > 0 && (
+                    <span className="bg-primary-container text-on-primary-container px-2.5 py-0.5 rounded-full text-xs font-bold">
+                      {orders.filter(o => o.status === 'Ready for Pickup').length} Active
+                    </span>
+                  )}
                 </div>
-              </div>
+                <p className="text-sm text-on-surface-variant -mt-2">Approved orders waiting for recipient to collect. Confirm pickup when item is collected.</p>
+
+                {orders.filter(o => o.status === 'Ready for Pickup').length === 0 ? (
+                  <div className="bg-surface-container-low rounded-2xl border border-dashed border-outline-variant p-10 flex flex-col items-center justify-center gap-3 text-center">
+                    <span className="material-symbols-outlined text-[48px] text-outline-variant">storefront</span>
+                    <p className="text-sm text-on-surface-variant font-semibold">No orders ready for pickup yet.</p>
+                    <p className="text-xs text-on-surface-variant max-w-xs">Approved requests will appear here with a unique pickup code for the recipient to present.</p>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-4">
+                    {orders.filter(o => o.status === 'Ready for Pickup').map(order => (
+                      <div
+                        key={order.id}
+                        className="bg-surface rounded-2xl p-6 border border-outline-variant shadow-sm flex flex-col md:flex-row gap-6 md:items-start"
+                      >
+                        {/* Left: Order info */}
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2 mb-3 flex-wrap">
+                            <span className="bg-primary-container text-on-primary-container px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1">
+                              <span className="material-symbols-outlined text-[14px]">storefront</span>
+                              Ready for Pickup
+                            </span>
+                            <span className="text-xs text-on-surface-variant">
+                              Approved {order.pickupReadyAt ? new Date(order.pickupReadyAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
+                            </span>
+                          </div>
+                          <h3 className="font-headline-lg text-headline-lg text-on-surface font-semibold mb-1">{order.organization}</h3>
+                          <p className="text-sm text-on-surface-variant mb-3">{order.requestText}</p>
+
+                          {/* Pickup Details */}
+                          <div className="flex flex-col gap-2 text-sm">
+                            <div className="flex items-center gap-2 text-on-surface-variant">
+                              <span className="material-symbols-outlined text-[16px] text-primary">location_on</span>
+                              <span>{order.pickupLocation || 'Pickup location not set'}</span>
+                            </div>
+                            {order.pickupNote && (
+                              <div className="flex items-start gap-2 text-on-surface-variant">
+                                <span className="material-symbols-outlined text-[16px] text-primary mt-0.5">info</span>
+                                <span>{order.pickupNote}</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Center: Pickup Code */}
+                        <div className="flex flex-col items-center justify-center bg-primary-container/20 border border-primary/20 rounded-2xl px-8 py-5 gap-1 min-w-[160px]">
+                          <p className="text-xs font-bold uppercase tracking-widest text-primary">Pickup Code</p>
+                          <p className="font-mono text-2xl font-black text-on-surface tracking-wider">{order.pickupCode}</p>
+                          <p className="text-[10px] text-on-surface-variant text-center mt-1">Recipient must show<br/>this code at collection</p>
+                        </div>
+
+                        {/* Right: Action */}
+                        <div className="flex flex-col gap-2 justify-center min-w-[140px]">
+                          <button
+                            onClick={() => handleMarkPickedUp(order.id, order.organization)}
+                            className="bg-primary text-on-primary py-3 px-5 rounded-full font-semibold text-sm hover:bg-primary/90 transition-all active:scale-95 flex items-center justify-center gap-2 shadow-sm"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">done_all</span>
+                            Mark Picked Up
+                          </button>
+                          <p className="text-[10px] text-on-surface-variant text-center">Click when recipient collects the item</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <hr className="border-outline-variant/50" />
+
+              {/* ──────────────── SECTION 3: Completed History ──────────────── */}
+              <section className="flex flex-col gap-5">
+                <div className="flex items-center gap-3">
+                  <span className="material-symbols-outlined text-on-surface-variant text-xl" style={{ fontVariationSettings: "'FILL' 1" }}>history</span>
+                  <h2 className="font-headline-lg text-headline-lg text-on-surface font-semibold">Pickup History</h2>
+                  {orders.filter(o => o.status === 'Completed').length > 0 && (
+                    <span className="bg-surface-container text-on-surface-variant px-2.5 py-0.5 rounded-full text-xs font-bold">
+                      {orders.filter(o => o.status === 'Completed').length} Completed
+                    </span>
+                  )}
+                </div>
+
+                {orders.filter(o => o.status === 'Completed').length === 0 ? (
+                  <div className="bg-surface-container-low rounded-2xl border border-dashed border-outline-variant p-8 flex flex-col items-center justify-center gap-2 text-center opacity-70">
+                    <span className="material-symbols-outlined text-[40px] text-outline-variant">history</span>
+                    <p className="text-sm text-on-surface-variant font-semibold">No completed pickups yet.</p>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    {orders.filter(o => o.status === 'Completed').map(order => (
+                      <div
+                        key={order.id}
+                        className="bg-surface-container-low rounded-xl px-5 py-4 border border-outline-variant/60 flex items-center gap-4"
+                      >
+                        <div className="w-9 h-9 rounded-full bg-surface-container flex items-center justify-center shrink-0">
+                          <span className="material-symbols-outlined text-on-surface-variant text-lg" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-semibold text-on-surface truncate">{order.organization}</p>
+                          <p className="text-xs text-on-surface-variant truncate">{order.requestText}</p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="font-mono text-xs font-bold text-on-surface-variant">{order.pickupCode}</p>
+                          <p className="text-xs text-on-surface-variant mt-0.5">
+                            {order.completedAt ? new Date(order.completedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Completed'}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
             </div>
           )}
-
           {/* VIEW 6: Impact Tab (Analytics screen) */}
+
           {activeTab === 'Impact' && (
             <div className="flex flex-col gap-8 w-full">
               
@@ -1858,19 +2228,12 @@ function DonorApp({ onLogout }) {
                       <div className="border-t border-outline-variant/30 w-full h-0"></div>
                     </div>
 
-                    {[
-                      { month: 'Jan', value: '42k lbs', pct: 'h-[40%]', isApril: false },
-                      { month: 'Feb', value: '58k lbs', pct: 'h-[55%]', isApril: false },
-                      { month: 'Mar', value: '48k lbs', pct: 'h-[45%]', isApril: false },
-                      { month: 'Apr', value: '75k lbs', pct: 'h-[70%]', isApril: true },
-                      { month: 'May', value: '89k lbs', pct: 'h-[85%]', isApril: false },
-                      { month: 'Jun', value: '64k lbs', pct: 'h-[60%]', isApril: false },
-                      { month: 'Jul', value: '102k lbs', pct: 'h-[95%]', isApril: false }
-                    ].map((bar, idx) => (
+                    {monthlyTrend.map((bar, idx) => (
                       <div 
                         key={idx} 
                         onClick={() => triggerAlert(`${bar.month} volume rescued: ${bar.value}`)}
-                        className={`w-full relative group ${bar.pct} transition-colors rounded-t-sm flex justify-center cursor-pointer chart-bar-hover ${
+                        style={{ height: bar.heightPct }}
+                        className={`w-full relative group transition-colors rounded-t-sm flex justify-center cursor-pointer chart-bar-hover ${
                           bar.isApril 
                             ? 'bg-primary-container hover:bg-primary shadow-[0_-4px_10px_rgba(0,110,47,0.2)]' 
                             : 'bg-surface-container hover:bg-primary-container'
@@ -1902,27 +2265,17 @@ function DonorApp({ onLogout }) {
                     <div 
                       className="absolute inset-0 rounded-full shadow-sm" 
                       style={{ 
-                        background: `conic-gradient(
-                          #006e2f 0% 55%, 
-                          #fd761a 55% 80%, 
-                          #9d4300 80% 95%, 
-                          #cfdaf2 95% 100%
-                        )` 
+                        background: conicGradient 
                       }}
                     ></div>
                     <div className="absolute inset-[20%] bg-surface rounded-full flex flex-col items-center justify-center shadow-inner">
-                      <span className="font-headline-xl text-2xl font-bold text-on-surface">55%</span>
+                      <span className="font-headline-xl text-2xl font-bold text-on-surface">{categoryBreakdown[0].val}</span>
                       <span className="font-label-sm text-[10px] text-on-surface-variant uppercase tracking-wider font-semibold">Produce</span>
                     </div>
                   </div>
 
                   <div className="flex flex-col gap-2.5 mt-6 border-t border-outline-variant/40 pt-4">
-                    {[
-                      { color: 'bg-primary-container', name: 'Fresh Produce', val: '55%' },
-                      { color: 'bg-secondary-container', name: 'Dairy & Refrigerated', val: '25%' },
-                      { color: 'bg-secondary', name: 'Dry Goods / Pantry', val: '15%' },
-                      { color: 'bg-surface-dim', name: 'Other', val: '5%' }
-                    ].map((leg, i) => (
+                    {categoryBreakdown.map((leg, i) => (
                       <div key={i} className="flex items-center justify-between text-sm">
                         <div className="flex items-center gap-2">
                           <span className={`w-3 h-3 rounded-full ${leg.color}`}></span>
@@ -2392,11 +2745,8 @@ function DonorApp({ onLogout }) {
                             <label className="relative inline-flex items-center cursor-pointer">
                               <input 
                                 type="checkbox" 
-                                checked={notifs[notifOption.id]} 
-                                onChange={() => {
-                                  setNotifs({ ...notifs, [notifOption.id]: !notifs[notifOption.id] });
-                                  triggerAlert("Notification configuration updated.");
-                                }}
+                                checked={!!notifs[notifOption.id]} 
+                                onChange={() => handleToggleNotif(notifOption.id)}
                                 className="sr-only peer"
                               />
                               <div className="w-11 h-6 bg-surface-container-highest rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:border-outline-variant after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
