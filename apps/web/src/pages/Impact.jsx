@@ -338,18 +338,69 @@ export default function ImpactPage({ setCurrentPage }) {
             
             {/* Donut Chart with dynamic scale and rotate */}
             <div className="relative w-40 h-40 mx-auto my-6 transition-transform duration-500 ease-out group-hover/donut:scale-105 group-hover/donut:rotate-12 cursor-pointer">
-              <div className="absolute inset-0 rounded-full border-[16px] border-surface-container-high"></div>
-              <div 
-                className="absolute inset-0 rounded-full border-[16px] border-primary" 
-                style={{ clipPath: 'polygon(50% 50%, 50% 0, 100% 0, 100% 100%, 50% 100%)' }}
-              ></div>
-              <div 
-                className="absolute inset-0 rounded-full border-[16px] border-secondary-container" 
-                style={{ 
-                  clipPath: 'polygon(50% 50%, 50% 100%, 0 100%, 0 50%)', 
-                  transform: 'rotate(45deg)' 
-                }}
-              ></div>
+              <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                {/* Background track */}
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="36"
+                  fill="transparent"
+                  stroke="#f8fafc"
+                  strokeWidth="12"
+                />
+                {/* Produce (45%) */}
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="36"
+                  fill="transparent"
+                  className="stroke-primary"
+                  stroke="#005322"
+                  strokeWidth="12"
+                  strokeDasharray="101.79 226.2"
+                  strokeDashoffset="0"
+                  strokeLinecap="round"
+                />
+                {/* Bakery (30%) */}
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="36"
+                  fill="transparent"
+                  className="stroke-secondary-container"
+                  stroke="#fd761a"
+                  strokeWidth="12"
+                  strokeDasharray="67.86 226.2"
+                  strokeDashoffset="-101.79"
+                  strokeLinecap="round"
+                />
+                {/* Dairy (15%) */}
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="36"
+                  fill="transparent"
+                  className="stroke-surface-container-high"
+                  stroke="#dee8ff"
+                  strokeWidth="12"
+                  strokeDasharray="33.93 226.2"
+                  strokeDashoffset="-169.65"
+                  strokeLinecap="round"
+                />
+                {/* Other (10%) */}
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="36"
+                  fill="transparent"
+                  className="stroke-outline-variant"
+                  stroke="#becabc"
+                  strokeWidth="12"
+                  strokeDasharray="22.62 226.2"
+                  strokeDashoffset="-203.58"
+                  strokeLinecap="round"
+                />
+              </svg>
               <div className="absolute inset-0 flex items-center justify-center flex-col transition-transform duration-350 group-hover/donut:-rotate-12">
                 <span className="text-xs text-on-surface-variant">Total</span>
                 <span className="font-bold text-lg text-on-surface">100%</span>
