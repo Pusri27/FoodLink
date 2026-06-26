@@ -9,6 +9,7 @@ export default function ContactUsPage() {
     inquiryType: "Partner Onboarding",
     message: "",
   });
+  const [showSuccess, setShowSuccess] = useState(false);
 
   const handleInputChange = (e) => {
     const { id, value } = e.target;
@@ -36,10 +37,83 @@ export default function ContactUsPage() {
       if (error) {
         console.warn("Could not insert message to database. Showing success fallback.", error);
       }
+
+      // Send simulation email via Mailtrap
+      const emailHtml = `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);">
+          <div style="background-color: #005322; color: #ffffff; padding: 24px; text-align: center;">
+            <h1 style="margin: 0; font-size: 24px; font-weight: bold; letter-spacing: -0.5px;">FoodLink Support</h1>
+            <p style="margin: 8px 0 0 0; font-size: 14px; opacity: 0.9;">New Contact Us Inquiry Received</p>
+          </div>
+          <div style="padding: 32px; background-color: #ffffff;">
+            <h2 style="margin-top: 0; color: #1e293b; font-size: 18px; border-bottom: 2px solid #f1f5f9; padding-bottom: 12px;">Inquiry Details</h2>
+            
+            <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px;">
+              <tr>
+                <td style="padding: 8px 0; color: #64748b; font-size: 14px; width: 120px; font-weight: 600;">Sender:</td>
+                <td style="padding: 8px 0; color: #0f172a; font-size: 14px;">${formData.firstName} ${formData.lastName}</td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0; color: #64748b; font-size: 14px; font-weight: 600;">Email:</td>
+                <td style="padding: 8px 0; color: #0f172a; font-size: 14px;"><a href="mailto:${formData.email}" style="color: #10b981; text-decoration: none;">${formData.email}</a></td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0; color: #64748b; font-size: 14px; font-weight: 600;">Inquiry Type:</td>
+                <td style="padding: 8px 0; color: #0f172a; font-size: 14px;"><span style="background-color: #f0fdf4; color: #166534; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold;">${formData.inquiryType}</span></td>
+              </tr>
+              <tr>
+                <td style="padding: 8px 0; color: #64748b; font-size: 14px; font-weight: 600;">Received At:</td>
+                <td style="padding: 8px 0; color: #0f172a; font-size: 14px;">${new Date().toLocaleString()}</td>
+              </tr>
+            </table>
+
+            <h3 style="color: #1e293b; font-size: 16px; margin-bottom: 8px;">Message:</h3>
+            <div style="background-color: #f8fafc; border-left: 4px solid #10b981; padding: 16px; border-radius: 4px; color: #334155; font-size: 14px; line-height: 1.6; font-style: italic; margin-bottom: 32px;">
+              "${formData.message}"
+            </div>
+
+            <div style="text-align: center;">
+              <a href="mailto:${formData.email}?subject=Re: FoodLink Inquiry [${formData.inquiryType}]" style="background-color: #10b981; color: #ffffff; padding: 12px 32px; border-radius: 9999px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);">
+                Reply to Sender
+              </a>
+            </div>
+          </div>
+          <div style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px; text-align: center; color: #64748b; font-size: 12px;">
+            This is an automated simulation message from FoodLink.
+          </div>
+        </div>
+      `;
+
+      const apiToken = import.meta.env.VITE_MAILTRAP_API_TOKEN;
+      const inboxId = import.meta.env.VITE_MAILTRAP_INBOX_ID;
+
+      await fetch(`/api-mailtrap/api/send/${inboxId}`, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${apiToken}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          from: {
+            email: "system@foodlink.org",
+            name: "FoodLink System"
+          },
+          to: [
+            {
+              email: "support@foodlink.org",
+              name: "FoodLink Support"
+            }
+          ],
+          subject: `[Contact Us] ${formData.inquiryType} from ${formData.firstName}`,
+          html: emailHtml,
+          text: `Inquiry from ${formData.firstName} ${formData.lastName} (${formData.email}) - [${formData.inquiryType}]: ${formData.message}`
+        })
+      });
+
     } catch (err) {
       console.warn("Error submitting contact message:", err);
     }
-    alert("Thank you for your message! We will get back to you soon.");
+    setShowSuccess(true);
     setFormData({
       firstName: "",
       lastName: "",
@@ -488,6 +562,42 @@ export default function ContactUsPage() {
           </div>
         </div>
       </div>
+
+      {/* Success Modal */}
+      {showSuccess && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 animate-fade-in">
+          {/* Backdrop */}
+          <div 
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300"
+            onClick={() => setShowSuccess(false)}
+          ></div>
+          
+          {/* Modal Content Card */}
+          <div className="relative bg-white rounded-3xl p-8 md:p-10 max-w-md w-full shadow-[0_20px_50px_rgba(0,0,0,0.15)] border border-outline-variant text-center transform scale-100 transition-all duration-300 animate-scale-up z-10">
+            {/* Animated green icon wrapper */}
+            <div className="mx-auto w-20 h-20 bg-emerald-50 rounded-full flex items-center justify-center mb-6 border border-emerald-100 shadow-inner">
+              <span className="material-symbols-outlined text-[48px] text-emerald-600 animate-pulse">
+                check_circle
+              </span>
+            </div>
+            
+            <h3 className="font-headline-lg text-headline-lg text-on-surface mb-3">
+              Message Sent!
+            </h3>
+            
+            <p className="font-body-md text-body-md text-on-surface-variant mb-8 leading-relaxed">
+              Thank you for reaching out to us. We have received your inquiry and our team will get back to you shortly.
+            </p>
+            
+            <button
+              onClick={() => setShowSuccess(false)}
+              className="w-full inline-flex items-center justify-center py-4 rounded-full bg-primary text-white font-label-md text-label-md hover:bg-primary/95 hover:shadow-lg active:scale-[0.98] transition-all duration-200"
+            >
+              Back to Website
+            </button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

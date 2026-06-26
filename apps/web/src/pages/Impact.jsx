@@ -39,6 +39,7 @@ const DEFAULT_REVIEWS = [
 
 export default function ImpactPage({ setCurrentPage }) {
   const [reviews, setReviews] = useState(DEFAULT_REVIEWS);
+  const [showAllReviews, setShowAllReviews] = useState(false);
 
   useEffect(() => {
     const fetchReviews = async () => {
@@ -303,7 +304,7 @@ export default function ImpactPage({ setCurrentPage }) {
             <div id="leaflet-map" className="w-full h-full absolute inset-0 z-10" />
             
             {/* Map Overlay Glass Panel */}
-            <div className="absolute bottom-6 left-6 z-[1000] glass-panel rounded-lg p-4 shadow-lg w-72 pointer-events-auto">
+            <div className="absolute bottom-6 left-6 z-20 glass-panel rounded-lg p-4 shadow-lg w-72 pointer-events-auto">
               <h4 className="font-label-md text-label-md font-bold mb-2">Active Regions</h4>
               <ul className="space-y-2 text-sm">
                 <li className="flex justify-between items-center">
@@ -337,18 +338,69 @@ export default function ImpactPage({ setCurrentPage }) {
             
             {/* Donut Chart with dynamic scale and rotate */}
             <div className="relative w-40 h-40 mx-auto my-6 transition-transform duration-500 ease-out group-hover/donut:scale-105 group-hover/donut:rotate-12 cursor-pointer">
-              <div className="absolute inset-0 rounded-full border-[16px] border-surface-container-high"></div>
-              <div 
-                className="absolute inset-0 rounded-full border-[16px] border-primary" 
-                style={{ clipPath: 'polygon(50% 50%, 50% 0, 100% 0, 100% 100%, 50% 100%)' }}
-              ></div>
-              <div 
-                className="absolute inset-0 rounded-full border-[16px] border-secondary-container" 
-                style={{ 
-                  clipPath: 'polygon(50% 50%, 50% 100%, 0 100%, 0 50%)', 
-                  transform: 'rotate(45deg)' 
-                }}
-              ></div>
+              <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                {/* Background track */}
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="36"
+                  fill="transparent"
+                  stroke="#f8fafc"
+                  strokeWidth="12"
+                />
+                {/* Produce (45%) */}
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="36"
+                  fill="transparent"
+                  className="stroke-primary"
+                  stroke="#005322"
+                  strokeWidth="12"
+                  strokeDasharray="101.79 226.2"
+                  strokeDashoffset="0"
+                  strokeLinecap="round"
+                />
+                {/* Bakery (30%) */}
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="36"
+                  fill="transparent"
+                  className="stroke-secondary-container"
+                  stroke="#fd761a"
+                  strokeWidth="12"
+                  strokeDasharray="67.86 226.2"
+                  strokeDashoffset="-101.79"
+                  strokeLinecap="round"
+                />
+                {/* Dairy (15%) */}
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="36"
+                  fill="transparent"
+                  className="stroke-surface-container-high"
+                  stroke="#dee8ff"
+                  strokeWidth="12"
+                  strokeDasharray="33.93 226.2"
+                  strokeDashoffset="-169.65"
+                  strokeLinecap="round"
+                />
+                {/* Other (10%) */}
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="36"
+                  fill="transparent"
+                  className="stroke-outline-variant"
+                  stroke="#becabc"
+                  strokeWidth="12"
+                  strokeDasharray="22.62 226.2"
+                  strokeDashoffset="-203.58"
+                  strokeLinecap="round"
+                />
+              </svg>
               <div className="absolute inset-0 flex items-center justify-center flex-col transition-transform duration-350 group-hover/donut:-rotate-12">
                 <span className="text-xs text-on-surface-variant">Total</span>
                 <span className="font-bold text-lg text-on-surface">100%</span>
@@ -416,7 +468,7 @@ export default function ImpactPage({ setCurrentPage }) {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {reviews.map((rev) => (
+          {reviews.slice(0, showAllReviews ? reviews.length : 6).map((rev) => (
             <div key={rev.id} className="bg-surface-container-lowest p-8 rounded-2xl shadow-level-2 border border-outline-variant hover-lift flex flex-col justify-between min-h-[240px]">
               <div>
                 <div className="flex items-center justify-between mb-4">
@@ -461,6 +513,18 @@ export default function ImpactPage({ setCurrentPage }) {
             </div>
           ))}
         </div>
+
+        {reviews.length > 6 && !showAllReviews && (
+          <div className="flex justify-center mt-10">
+            <button 
+              onClick={() => setShowAllReviews(true)}
+              className="font-label-md text-label-md bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white px-6 py-3 rounded-full hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 ease-out flex items-center justify-center gap-2 shadow-sm hover:shadow-md cursor-pointer font-semibold"
+            >
+              <span className="material-symbols-outlined text-[18px]">expand_more</span>
+              See More Reviews and Feedback
+            </button>
+          </div>
+        )}
       </section>
 
       {/* CTA Section */}

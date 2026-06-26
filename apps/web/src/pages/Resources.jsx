@@ -293,14 +293,74 @@ export default function ResourcesPage() {
   const handleSubscribe = async (e) => {
     e.preventDefault();
     if (email.trim()) {
+      const emailAddress = email.trim();
       try {
         const { error } = await supabase
           .from("newsletter_subscribers")
-          .insert([{ email: email.trim() }]);
+          .insert([{ email: emailAddress }]);
 
         if (error) {
           console.warn("Could not insert subscriber to database. Showing success fallback.", error);
         }
+
+        // Send simulation email via Mailtrap
+        const emailHtml = `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);">
+            <div style="background-color: #0f172a; color: #ffffff; padding: 24px; text-align: center;">
+              <h1 style="margin: 0; font-size: 24px; font-weight: bold; letter-spacing: -0.5px;">FoodLink Community</h1>
+              <p style="margin: 8px 0 0 0; font-size: 14px; opacity: 0.9;">New Newsletter Subscription</p>
+            </div>
+            <div style="padding: 32px; background-color: #ffffff; text-align: center;">
+              <div style="width: 64px; height: 64px; background-color: #f0fdf4; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 24px;">
+                <span style="color: #10b981; font-size: 32px; font-weight: bold; line-height: 64px;">✓</span>
+              </div>
+              <h2 style="margin-top: 0; color: #0f172a; font-size: 20px; font-weight: bold;">New Subscriber Joined!</h2>
+              <p style="color: #475569; font-size: 15px; margin-bottom: 24px; line-height: 1.5;">
+                We have a new member in our green community network who wants to receive weekly sustainability reports and food preservation tips.
+              </p>
+              
+              <div style="background-color: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 16px; display: inline-block; margin-bottom: 32px; font-size: 16px; color: #0f172a; font-weight: bold;">
+                ${emailAddress}
+              </div>
+
+              <div style="border-top: 1px solid #f1f5f9; padding-top: 24px; margin-top: 24px;">
+                <p style="color: #64748b; font-size: 12px;">
+                  Received At: ${new Date().toLocaleString()}
+                </p>
+              </div>
+            </div>
+            <div style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px; text-align: center; color: #64748b; font-size: 12px;">
+              This is an automated simulation message from FoodLink.
+            </div>
+          </div>
+        `;
+
+        const apiToken = import.meta.env.VITE_MAILTRAP_API_TOKEN;
+        const inboxId = import.meta.env.VITE_MAILTRAP_INBOX_ID;
+
+        await fetch(`/api-mailtrap/api/send/${inboxId}`, {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${apiToken}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            from: {
+              email: "newsletter@foodlink.org",
+              name: "FoodLink Newsletter"
+            },
+            to: [
+              {
+                email: "support@foodlink.org",
+                name: "FoodLink Support"
+              }
+            ],
+            subject: `[Newsletter] New Subscriber: ${emailAddress}`,
+            html: emailHtml,
+            text: `New newsletter subscriber: ${emailAddress} subscribed at ${new Date().toLocaleString()}`
+          })
+        });
+
       } catch (err) {
         console.warn("Error subscribing:", err);
       }
