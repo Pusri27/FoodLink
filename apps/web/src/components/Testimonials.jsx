@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../supabaseClient';
 
 const DEFAULT_REVIEWS = [
@@ -65,8 +65,7 @@ export default function Testimonials({ setCurrentPage }) {
     fetchReviews();
   }, []);
 
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [isMobile, setIsMobile] = useState(false);
+  const sliderRef = useRef(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [hoverRating, setHoverRating] = useState(0);
   const [showToast, setShowToast] = useState(false);
@@ -78,35 +77,40 @@ export default function Testimonials({ setCurrentPage }) {
     text: ""
   });
 
-  useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 768);
-    };
-    checkMobile();
-    window.addEventListener("resize", checkMobile);
-    return () => window.removeEventListener("resize", checkMobile);
-  }, []);
-
-  const itemsPerView = isMobile ? 1 : 2;
-
   const nextSlide = () => {
-    setCurrentIndex((prev) => {
-      const maxIndex = reviews.length - itemsPerView;
-      if (prev >= maxIndex) {
-        return 0; // Wrap around
+    if (sliderRef.current) {
+      const { scrollLeft, clientWidth, scrollWidth } = sliderRef.current;
+      // If we are close to the end, wrap around to start
+      if (scrollLeft + clientWidth >= scrollWidth - 15) {
+        sliderRef.current.scrollTo({
+          left: 0,
+          behavior: 'smooth'
+        });
+      } else {
+        sliderRef.current.scrollBy({
+          left: clientWidth,
+          behavior: 'smooth'
+        });
       }
-      return prev + 1;
-    });
+    }
   };
 
   const prevSlide = () => {
-    setCurrentIndex((prev) => {
-      const maxIndex = reviews.length - itemsPerView;
-      if (prev <= 0) {
-        return maxIndex > 0 ? maxIndex : 0; // Wrap around
+    if (sliderRef.current) {
+      const { scrollLeft, clientWidth, scrollWidth } = sliderRef.current;
+      // If we are close to the start, wrap around to end
+      if (scrollLeft <= 15) {
+        sliderRef.current.scrollTo({
+          left: scrollWidth,
+          behavior: 'smooth'
+        });
+      } else {
+        sliderRef.current.scrollBy({
+          left: -clientWidth,
+          behavior: 'smooth'
+        });
       }
-      return prev - 1;
-    });
+    }
   };
 
   const handleReviewSubmit = async (e) => {
@@ -204,19 +208,24 @@ export default function Testimonials({ setCurrentPage }) {
         </div>
 
         {/* Right Side Sliding Content */}
-        <div className="lg:col-span-2 relative overflow-hidden py-4 -mx-4 px-4">
+        <div className="lg:col-span-2 relative py-4">
+          <style>{`
+            .no-scrollbar::-webkit-scrollbar {
+              display: none;
+            }
+            .no-scrollbar {
+              -ms-overflow-style: none;
+              scrollbar-width: none;
+            }
+          `}</style>
           <div 
-            className="flex transition-transform duration-500 ease-in-out gap-6"
-            style={{ 
-              transform: `translateX(-${currentIndex * (100 / itemsPerView)}%)`,
-              width: `${(reviews.length / itemsPerView) * 100}%`
-            }}
+            ref={sliderRef}
+            className="flex gap-6 overflow-x-auto scroll-smooth snap-x snap-mandatory no-scrollbar -mx-4 px-4 pb-4"
           >
             {reviews.map((rev) => (
               <div 
                 key={rev.id} 
-                className="flex-shrink-0 px-1 transition-all duration-300"
-                style={{ width: `calc(${100 / reviews.length}% - ${((reviews.length - 1) * 24) / reviews.length}px)` }}
+                className="flex-shrink-0 snap-start w-full md:w-[calc(50%-12px)] transition-all duration-300"
               >
                 <div className="bg-white p-8 rounded-2xl shadow-level-2 border border-outline-variant bento-card hover:shadow-md h-full flex flex-col justify-between min-h-[280px]">
                   <div>
@@ -247,7 +256,7 @@ export default function Testimonials({ setCurrentPage }) {
                       </span>
                     </div>
 
-                    <p className="font-body-md text-body-md text-on-surface-variant mb-6 italic">
+                    <p className="font-body-md text-body-md text-on-surface-variant mb-6 italic select-none">
                       "{rev.text}"
                     </p>
                   </div>

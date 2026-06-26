@@ -7,5 +7,16 @@ export default defineConfig({
   envDir: '../../',
   server: {
     port: 5173,
+    proxy: {
+      '/api-mailtrap': {
+        target: 'https://sandbox.api.mailtrap.io',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api-mailtrap/, ''),
+        headers: {
+          'origin': 'https://sandbox.api.mailtrap.io',
+          'referer': 'https://sandbox.api.mailtrap.io'
+        }
+      }
+    }
   },
 })
