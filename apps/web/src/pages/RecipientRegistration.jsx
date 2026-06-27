@@ -1,24 +1,121 @@
 import React, { useState } from "react";
 import { supabase } from "../supabaseClient";
 import recipientRegIllustration from "../recipient_reg_illustration.png";
+const ALL_COUNTRY_CODES = [
+  { code: "+62", flag: "🇮🇩", name: "Indonesia" },
+  { code: "+1", flag: "🇺🇸", name: "United States/Canada" },
+  { code: "+44", flag: "🇬🇧", name: "United Kingdom" },
+  { code: "+61", flag: "🇦🇺", name: "Australia" },
+  { code: "+65", flag: "🇸🇬", name: "Singapore" },
+  { code: "+60", flag: "🇲🇾", name: "Malaysia" },
+  { code: "+63", flag: "🇵🇭", name: "Philippines" },
+  { code: "+66", flag: "🇹🇭", name: "Thailand" },
+  { code: "+84", flag: "🇻🇳", name: "Vietnam" },
+  { code: "+86", flag: "🇨🇳", name: "China" },
+  { code: "+81", flag: "🇯🇵", name: "Japan" },
+  { code: "+82", flag: "🇰🇷", name: "South Korea" },
+  { code: "+91", flag: "🇮🇳", name: "India" },
+  { code: "+92", flag: "🇵🇰", name: "Pakistan" },
+  { code: "+966", flag: "🇸🇦", name: "Saudi Arabia" },
+  { code: "+971", flag: "🇦🇪", name: "UAE" },
+  { code: "+90", flag: "🇹🇷", name: "Turkey" },
+  { code: "+49", flag: "🇩🇪", name: "Germany" },
+  { code: "+33", flag: "🇫🇷", name: "France" },
+  { code: "+39", flag: "🇮🇹", name: "Italy" },
+  { code: "+34", flag: "🇪🇸", name: "Spain" },
+  { code: "+31", flag: "🇳🇱", name: "Netherlands" },
+  { code: "+41", flag: "🇨🇭", name: "Switzerland" },
+  { code: "+46", flag: "🇸🇪", name: "Sweden" },
+  { code: "+47", flag: "🇳🇴", name: "Norway" },
+  { code: "+64", flag: "🇳🇿", name: "New Zealand" },
+  { code: "+55", flag: "🇧🇷", name: "Brazil" },
+  { code: "+52", flag: "🇲🇽", name: "Mexico" },
+  { code: "+27", flag: "🇿🇦", name: "South Africa" },
+  { code: "+20", flag: "🇪🇬", name: "Egypt" },
+  { code: "+234", flag: "🇳🇬", name: "Nigeria" },
+  { code: "+7", flag: "🇷🇺", name: "Russia" },
+  { code: "+353", flag: "🇮🇪", name: "Ireland" },
+  { code: "+32", flag: "🇧🇪", name: "Belgium" },
+  { code: "+43", flag: "🇦🇹", name: "Austria" },
+  { code: "+45", flag: "🇩🇰", name: "Denmark" },
+  { code: "+358", flag: "🇫🇮", name: "Finland" },
+  { code: "+351", flag: "🇵🇹", name: "Portugal" },
+  { code: "+30", flag: "🇬🇷", name: "Greece" },
+  { code: "+48", flag: "🇵🇱", name: "Poland" },
+  { code: "+380", flag: "🇺🇦", name: "Ukraine" },
+  { code: "+420", flag: "🇨🇿", name: "Czech Republic" },
+  { code: "+36", flag: "🇭🇺", name: "Hungary" },
+  { code: "+40", flag: "🇷🇴", name: "Romania" },
+  { code: "+356", flag: "🇲🇹", name: "Malta" },
+  { code: "+352", flag: "🇱🇺", name: "Luxembourg" },
+  { code: "+972", flag: "🇮🇱", name: "Israel" },
+  { code: "+961", flag: "🇱🇧", name: "Lebanon" },
+  { code: "+962", flag: "🇯🇴", name: "Jordan" },
+  { code: "+965", flag: "🇰🇼", name: "Kuwait" },
+  { code: "+968", flag: "🇴🇲", name: "Oman" },
+  { code: "+974", flag: "🇶🇦", name: "Qatar" },
+  { code: "+973", flag: "🇧🇭", name: "Bahrain" },
+  { code: "+94", flag: "🇱🇰", name: "Sri Lanka" },
+  { code: "+880", flag: "🇧🇩", name: "Bangladesh" },
+  { code: "+977", flag: "🇳🇵", name: "Nepal" },
+  { code: "+95", flag: "🇲🇲", name: "Myanmar" },
+  { code: "+855", flag: "🇰🇭", name: "Cambodia" },
+  { code: "+856", flag: "🇱🇦", name: "Laos" },
+  { code: "+673", flag: "🇧🇳", name: "Brunei" },
+  { code: "+852", flag: "🇭🇰", name: "Hong Kong" },
+  { code: "+886", flag: "🇹🇼", name: "Taiwan" },
+  { code: "+853", flag: "🇲🇴", name: "Macau" },
+  { code: "+976", flag: "🇲🇳", name: "Mongolia" },
+  { code: "+7", flag: "🇰🇿", name: "Kazakhstan" },
+  { code: "+998", flag: "🇺🇿", name: "Uzbekistan" },
+  { code: "+994", flag: "🇦🇿", name: "Azerbaijan" },
+  { code: "+995", flag: "🇬🇪", name: "Georgia" },
+  { code: "+374", flag: "🇦🇲", name: "Armenia" },
+  { code: "+54", flag: "🇦🇷", name: "Argentina" },
+  { code: "+56", flag: "🇨🇱", name: "Chile" },
+  { code: "+57", flag: "🇨🇴", name: "Colombia" },
+  { code: "+51", flag: "🇵🇪", name: "Peru" },
+  { code: "+58", flag: "🇻🇪", name: "Venezuela" },
+  { code: "+593", flag: "🇪🇨", name: "Ecuador" },
+  { code: "+598", flag: "🇺🇾", name: "Uruguay" },
+  { code: "+595", flag: "🇵🇾", name: "Paraguay" },
+  { code: "+591", flag: "🇧🇴", name: "Bolivia" },
+  { code: "+506", flag: "🇨🇷", name: "Costa Rica" },
+  { code: "+507", flag: "🇵🇦", name: "Panama" },
+  { code: "+502", flag: "🇬🇹", name: "Guatemala" },
+  { code: "+503", flag: "🇸🇻", name: "El Salvador" },
+  { code: "+504", flag: "🇭🇳", name: "Honduras" },
+  { code: "+505", flag: "🇳🇮", name: "Nicaragua" },
+  { code: "+53", flag: "🇨🇺", name: "Cuba" },
+  { code: "+254", flag: "🇰🇪", name: "Kenya" },
+  { code: "+255", flag: "🇹🇿", name: "Tanzania" },
+  { code: "+256", flag: "🇺🇬", name: "Uganda" },
+  { code: "+251", flag: "🇪🇹", name: "Ethiopia" },
+  { code: "+212", flag: "🇲🇦", name: "Morocco" },
+  { code: "+213", flag: "🇩🇿", name: "Algeria" },
+  { code: "+216", flag: "🇹🇳", name: "Tunisia" },
+  { code: "+218", flag: "🇱🇾", name: "Libya" },
+  { code: "+233", flag: "🇬🇭", name: "Ghana" },
+  { code: "+244", flag: "🇦🇴", name: "Angola" },
+  { code: "+263", flag: "🇿🇼", name: "Zimbabwe" }
+];
 
 const RecipientRegistrationPage = ({ setCurrentPage }) => {
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [selectedCountryCode, setSelectedCountryCode] = useState("+62");
   const [formData, setFormData] = useState({
     email: "",
     password: "",
     organizationName: "",
-    registrationNumber: "",
-    missionStatement: "",
+    contactName: "",
+    contactPhone: "",
     coverageArea: "",
-    populationServed: "0 - 500 people / week",
-    coldStorageAvailable: true,
-    ambientCapacity: "",
-    dailyRecipientCount: 100,
+    dailyRecipientCount: 50,
+    preferredFoodTypes: "",
   });
 
-  const totalSteps = 3;
+  const totalSteps = 2;
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -28,17 +125,10 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
     }));
   };
 
-  const handleToggleColdStorage = (value) => {
-    setFormData((prev) => ({
-      ...prev,
-      coldStorageAvailable: value,
-    }));
-  };
-
   const handleNext = () => {
     if (currentStep === 1) {
-      if (!formData.email || !formData.password || !formData.organizationName) {
-        alert("Please fill in email, password, and organization name.");
+      if (!formData.email || !formData.password || !formData.organizationName || !formData.contactName) {
+        alert("Please fill in all details (email, password, organization/name, and contact person).");
         return;
       }
     }
@@ -55,8 +145,8 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.email || !formData.password || !formData.organizationName) {
-      alert("Please fill in email, password, and organization name.");
+    if (!formData.email || !formData.password || !formData.organizationName || !formData.contactName) {
+      alert("Please fill in email, password, recipient/organization name, and contact name.");
       return;
     }
 
@@ -75,6 +165,7 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
         throw new Error("Registration failed. Please try again.");
       }
 
+      // Upsert profile for recipient
       const { error: profileError } = await supabase
         .from("profiles")
         .upsert({
@@ -82,19 +173,32 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
           email: formData.email,
           role: "recipient",
           name: formData.organizationName,
-          registration_number: formData.registrationNumber,
-          mission_statement: formData.missionStatement,
+          registration_number: "N/A (Simplified Recipient)",
+          mission_statement: formData.preferredFoodTypes || "Simplified recipient looking for food support",
           coverage_area: formData.coverageArea,
-          population_served: formData.populationServed,
-          cold_storage_available: formData.coldStorageAvailable,
-          ambient_capacity: formData.ambientCapacity,
+          population_served: `${formData.dailyRecipientCount} people / day`,
+          cold_storage_available: false,
+          ambient_capacity: "N/A",
           daily_recipient_count: formData.dailyRecipientCount,
+          contact_name: formData.contactName,
+          contact_phone: `${selectedCountryCode} ${formData.contactPhone}`,
+          contact_email: formData.email,
           status: "Pending Verification"
         });
 
       if (profileError) {
         throw new Error(profileError.message);
       }
+
+      // Insert registration activity into database
+      await supabase.from("activities").insert({
+        title: "New Registration",
+        text: `Recipient "${formData.organizationName}" submitted simplified application.`,
+        time: "Just now",
+        type: "alert",
+        icon: "how_to_reg",
+        location: formData.coverageArea || "Online"
+      });
 
       alert("Registration successful! You can now log in.");
       setCurrentPage("login");
@@ -144,8 +248,12 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
             <span className="text-on-surface-variant font-label-md text-label-md">
               Onboarding Status: Recipient Registration
             </span>
-            <button className="bg-surface-container-low text-on-surface-variant px-4 py-2 rounded-full border border-outline-variant font-label-md text-label-md hover:bg-surface-variant transition-all">
-              Save Progress
+            <button 
+              type="button"
+              onClick={() => setCurrentPage("register")}
+              className="bg-surface-container-low text-on-surface-variant px-4 py-2 rounded-full border border-outline-variant font-label-md text-label-md hover:bg-surface-variant transition-all"
+            >
+              Cancel
             </button>
           </div>
         </div>
@@ -153,7 +261,7 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
 
       {/* Main Content */}
       <main className="relative min-h-screen pt-24 pb-20 px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto overflow-hidden">
-        {/* Memphis Aesthetic Background */}
+        {/* Ambient Background Glow */}
         <div className="fixed top-20 -left-10 w-48 h-48 rounded-full bg-secondary-fixed/30 blur-3xl pointer-events-none z-0"></div>
         <div className="fixed bottom-10 -right-20 w-96 h-96 rounded-full bg-primary-fixed/20 blur-3xl pointer-events-none z-0"></div>
 
@@ -166,8 +274,7 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
                 Join the Network
               </h1>
               <p className="text-on-surface-variant mb-8 text-body-md">
-                Establish your organization's presence within FoodLink to start
-                receiving surplus food supplies.
+                Establish your presence on FoodLink to start receiving fresh food surplus and community meals.
               </p>
 
               {/* Step Navigation */}
@@ -183,10 +290,10 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
                   {renderStepIcon(1)}
                   <div>
                     <h3 className="font-label-md text-label-md font-bold">
-                      Organization Details
+                      Account & Profile
                     </h3>
                     <p className="text-sm text-on-surface-variant">
-                      Legal and mission info
+                      Credentials & Identity
                     </p>
                   </div>
                 </div>
@@ -202,36 +309,17 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
                   {renderStepIcon(2)}
                   <div>
                     <h3 className="font-label-md text-label-md font-bold">
-                      Service Area
+                      Location & Needs
                     </h3>
                     <p className="text-sm text-on-surface-variant">
-                      Coverage & population
-                    </p>
-                  </div>
-                </div>
-
-                {/* Step 3 */}
-                <div
-                  className={`flex items-start gap-4 transition-all duration-300 ${
-                    getStepStatus(3) !== "inactive"
-                      ? "opacity-100"
-                      : "opacity-40"
-                  }`}
-                >
-                  {renderStepIcon(3)}
-                  <div>
-                    <h3 className="font-label-md text-label-md font-bold">
-                      Capacity
-                    </h3>
-                    <p className="text-sm text-on-surface-variant">
-                      Storage & throughput
+                      Address & food options
                     </p>
                   </div>
                 </div>
               </nav>
             </div>
 
-            {/* Testimonial Image */}
+            {/* Support Image */}
             <div className="hidden lg:block relative rounded-xl overflow-hidden shadow-md h-64 border border-outline-variant bg-white">
               <img
                 alt="Community Support"
@@ -240,8 +328,7 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-transparent flex items-end p-6">
                 <p className="text-white text-sm font-semibold italic">
-                  "FoodLink has doubled our distribution capacity in just six
-                  months." — Global Hope NGO
+                  "FoodLink helps connect local food surpluses with individuals and community kitchens in need."
                 </p>
               </div>
             </div>
@@ -250,18 +337,18 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
           {/* Main Form */}
           <div className="lg:col-span-8">
             <form
-              className="bg-white p-8 md:p-12 rounded-xl shadow-md border border-outline-variant min-h-[600px] flex flex-col justify-between"
+              className="bg-white p-8 md:p-12 rounded-xl shadow-md border border-outline-variant min-h-[500px] flex flex-col justify-between"
               onSubmit={handleSubmit}
             >
-              {/* Section 1: Organization Details */}
+              {/* Section 1: Account & Profile Details */}
               {currentStep === 1 && (
                 <section className="space-y-8 animate-fade-in">
                   <div className="flex items-center gap-3 text-secondary">
                     <span className="material-symbols-outlined">
-                      corporate_fare
+                      account_circle
                     </span>
                     <h2 className="font-headline-lg text-headline-lg">
-                      Organization Identity
+                      Account Credentials & Identity
                     </h2>
                   </div>
 
@@ -276,7 +363,7 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
                         name="email"
                         value={formData.email}
                         onChange={handleInputChange}
-                        placeholder="name@organization.org"
+                        placeholder="name@example.com"
                         required
                         className="w-full p-4 rounded-xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
                       />
@@ -298,50 +385,37 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {/* Organization Name */}
+                    {/* Organization / Family Name */}
                     <div className="space-y-2">
                       <label className="font-label-md text-label-md text-on-surface-variant block">
-                        NGO / Food Bank Name
+                        Recipient Name / Organization
                       </label>
                       <input
                         type="text"
                         name="organizationName"
                         value={formData.organizationName}
                         onChange={handleInputChange}
-                        placeholder="e.g. Metro Food Rescue"
+                        placeholder="e.g. Hope Shelter, Community Center, or Family Name"
+                        required
                         className="w-full p-4 rounded-xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
                       />
                     </div>
 
-                    {/* Registration Number */}
+                    {/* Contact Person Name */}
                     <div className="space-y-2">
                       <label className="font-label-md text-label-md text-on-surface-variant block">
-                        Registration Number
+                        Contact Person Name
                       </label>
                       <input
                         type="text"
-                        name="registrationNumber"
-                        value={formData.registrationNumber}
+                        name="contactName"
+                        value={formData.contactName}
                         onChange={handleInputChange}
-                        placeholder="EIN or Charity ID"
+                        placeholder="Who should we contact?"
+                        required
                         className="w-full p-4 rounded-xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
                       />
                     </div>
-                  </div>
-
-                  {/* Mission Statement */}
-                  <div className="space-y-2">
-                    <label className="font-label-md text-label-md text-on-surface-variant block">
-                      Mission Statement
-                    </label>
-                    <textarea
-                      name="missionStatement"
-                      value={formData.missionStatement}
-                      onChange={handleInputChange}
-                      placeholder="Briefly describe your organization's primary goal..."
-                      rows="4"
-                      className="w-full p-4 rounded-xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all resize-none"
-                    ></textarea>
                   </div>
 
                   {/* Info Box */}
@@ -353,133 +427,66 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
                       info
                     </span>
                     <p className="text-sm text-on-secondary-fixed-variant">
-                      This information will be used to verify your eligibility
-                      for corporate food donations. Please ensure accuracy.
+                      Please register with an email you check regularly. Our team will verify and activate your profile.
                     </p>
                   </div>
                 </section>
               )}
 
-              {/* Section 2: Service Area */}
+              {/* Section 2: Location & Needs */}
               {currentStep === 2 && (
                 <section className="space-y-8 animate-fade-in">
                   <div className="flex items-center gap-3 text-secondary">
                     <span className="material-symbols-outlined">map</span>
                     <h2 className="font-headline-lg text-headline-lg">
-                      Service Geography
+                      Location & Preferences
                     </h2>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {/* Coverage Area */}
+                  <div className="space-y-6">
+                    {/* Contact Phone */}
                     <div className="space-y-2">
                       <label className="font-label-md text-label-md text-on-surface-variant block">
-                        Primary Coverage Area
+                        Contact Phone Number
+                      </label>
+                      <div className="flex gap-2">
+                        <select
+                          value={selectedCountryCode}
+                          onChange={(e) => setSelectedCountryCode(e.target.value)}
+                          className="p-4 rounded-xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all w-36 md:w-44 text-body-md"
+                        >
+                          {[...ALL_COUNTRY_CODES]
+                            .sort((a, b) => a.name.localeCompare(b.name))
+                            .map((country, idx) => (
+                              <option key={idx} value={country.code}>
+                                {country.flag} {country.code} ({country.name})
+                              </option>
+                            ))}
+                        </select>
+                        <input
+                          type="tel"
+                          name="contactPhone"
+                          value={formData.contactPhone}
+                          onChange={handleInputChange}
+                          placeholder="8123456789"
+                          required
+                          className="flex-grow p-4 rounded-xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
+                        />
+                      </div>
+                    </div>
+
+                    {/* City / Area / Region */}
+                    <div className="space-y-2">
+                      <label className="font-label-md text-label-md text-on-surface-variant block">
+                        City / Region
                       </label>
                       <input
                         type="text"
                         name="coverageArea"
                         value={formData.coverageArea}
                         onChange={handleInputChange}
-                        placeholder="City or District"
-                        className="w-full p-4 rounded-xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
-                      />
-                    </div>
-
-                    {/* Population Served */}
-                    <div className="space-y-2">
-                      <label className="font-label-md text-label-md text-on-surface-variant block">
-                        Estimated Population Served
-                      </label>
-                      <select
-                        name="populationServed"
-                        value={formData.populationServed}
-                        onChange={handleInputChange}
-                        className="w-full p-4 rounded-xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
-                      >
-                        <option>0 - 500 people / week</option>
-                        <option>500 - 2,000 people / week</option>
-                        <option>2,000 - 10,000 people / week</option>
-                        <option>10,000+ people / week</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Map Placeholder */}
-                  <div className="h-64 rounded-xl bg-surface-container overflow-hidden border border-outline-variant relative">
-                    <div className="absolute inset-0 flex items-center justify-center bg-surface-container-high">
-                      <div className="text-center space-y-2">
-                        <span className="material-symbols-outlined text-4xl text-outline block">
-                          location_on
-                        </span>
-                        <p className="text-sm text-on-surface-variant">
-                          Interactive Service Map Loading...
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </section>
-              )}
-
-              {/* Section 3: Capacity */}
-              {currentStep === 3 && (
-                <section className="space-y-8 animate-fade-in">
-                  <div className="flex items-center gap-3 text-secondary">
-                    <span className="material-symbols-outlined">warehouse</span>
-                    <h2 className="font-headline-lg text-headline-lg">
-                      Logistics & Storage
-                    </h2>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                    {/* Cold Storage Section */}
-                    <div className="space-y-4">
-                      <label className="font-label-md text-label-md text-on-surface-variant block">
-                        Cold Storage Available?
-                      </label>
-                      <div className="flex gap-4">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleColdStorage(true)}
-                          className={`flex-1 py-4 px-2 border-2 rounded-xl flex flex-col items-center gap-2 font-bold transition-all ${
-                            formData.coldStorageAvailable
-                              ? "border-primary bg-primary-container/10 text-primary"
-                              : "border-outline-variant text-on-surface-variant hover:bg-surface-container-low"
-                          }`}
-                        >
-                          <span className="material-symbols-outlined">
-                            ac_unit
-                          </span>
-                          <span>Yes</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleColdStorage(false)}
-                          className={`flex-1 py-4 px-2 border-2 rounded-xl flex flex-col items-center gap-2 font-bold transition-all ${
-                            !formData.coldStorageAvailable
-                              ? "border-primary bg-primary-container/10 text-primary"
-                              : "border-outline-variant text-on-surface-variant hover:bg-surface-container-low"
-                          }`}
-                        >
-                          <span className="material-symbols-outlined">
-                            block
-                          </span>
-                          <span>No</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Ambient Capacity */}
-                    <div className="space-y-4">
-                      <label className="font-label-md text-label-md text-on-surface-variant block">
-                        Ambient Capacity (ft²)
-                      </label>
-                      <input
-                        type="number"
-                        name="ambientCapacity"
-                        value={formData.ambientCapacity}
-                        onChange={handleInputChange}
-                        placeholder="Total square footage"
+                        placeholder="e.g. Downtown Chicago, Northside"
+                        required
                         className="w-full p-4 rounded-xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
                       />
                     </div>
@@ -488,24 +495,39 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
                   {/* Daily Recipient Slider */}
                   <div className="space-y-4">
                     <label className="font-label-md text-label-md text-on-surface-variant block">
-                      Daily Recipient Count
+                      Estimated People Served
                     </label>
                     <input
                       type="range"
                       name="dailyRecipientCount"
                       min="1"
-                      max="1000"
+                      max="300"
                       value={formData.dailyRecipientCount}
                       onChange={handleInputChange}
                       className="w-full h-2 bg-surface-container-highest rounded-lg appearance-none cursor-pointer accent-secondary"
                     />
                     <div className="flex justify-between text-xs text-on-surface-variant font-mono">
-                      <span>1 Recipient</span>
+                      <span>1 Person</span>
                       <span className="text-primary font-bold">
-                        Approx. {formData.dailyRecipientCount} / day
+                        Approx. {formData.dailyRecipientCount} people / day
                       </span>
-                      <span>1000+ Recipients</span>
+                      <span>300+ People</span>
                     </div>
+                  </div>
+
+                  {/* Preferred Food types / Mission Statement replacement */}
+                  <div className="space-y-2">
+                    <label className="font-label-md text-label-md text-on-surface-variant block">
+                      Preferred Food Types or Needs (Optional)
+                    </label>
+                    <textarea
+                      name="preferredFoodTypes"
+                      value={formData.preferredFoodTypes}
+                      onChange={handleInputChange}
+                      placeholder="e.g. Fresh vegetables, baked bread, warm meals, baby food, vegetarian preferences..."
+                      rows="4"
+                      className="w-full p-4 rounded-xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all resize-none"
+                    ></textarea>
                   </div>
                 </section>
               )}
@@ -541,9 +563,10 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
                   {currentStep === totalSteps && (
                     <button
                       type="submit"
-                      className="bg-secondary-container text-on-secondary-container px-10 py-3 rounded-full font-bold shadow-md hover:scale-105 active:scale-95 transition-all font-label-md text-label-md"
+                      disabled={isSubmitting}
+                      className="bg-secondary-container text-on-secondary-container px-10 py-3 rounded-full font-bold shadow-md hover:scale-105 active:scale-95 disabled:opacity-50 transition-all font-label-md text-label-md"
                     >
-                      Complete Registration
+                      {isSubmitting ? "Registering..." : "Complete Registration"}
                     </button>
                   )}
                 </div>
@@ -561,7 +584,7 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
               FoodLink
             </div>
             <p className="text-on-surface-variant text-body-md">
-              © 2024 FoodLink. Delivering dignity through logistics.
+              © 2026 FoodLink. Connecting communities, preventing waste.
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-6">
@@ -576,12 +599,6 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
               className="text-on-surface-variant hover:text-primary transition-colors text-body-md"
             >
               Terms of Service
-            </a>
-            <a
-              href="#"
-              className="text-on-surface-variant hover:text-primary transition-colors text-body-md"
-            >
-              CSR Report
             </a>
             <a
               href="#"
