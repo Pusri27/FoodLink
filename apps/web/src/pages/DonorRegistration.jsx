@@ -139,6 +139,16 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
           throw new Error(profileError.message);
         }
 
+        // Insert registration activity into database
+        await supabase.from("activities").insert({
+          title: "New Registration",
+          text: `Donor partner "${formData.businessName}" submitted application for verification.`,
+          time: "Just now",
+          type: "alert",
+          icon: "how_to_reg",
+          location: formData.businessAddress ? formData.businessAddress.split(",")[0] : "Online"
+        });
+
         alert("Registration successful! You can now log in.");
         setCurrentPage("login");
       } catch (err) {

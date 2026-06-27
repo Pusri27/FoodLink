@@ -32,96 +32,8 @@ const mapDBRequestToState = (dbRequest) => ({
 });
 
 
-// Initial Listings with corresponding card images from screen 3
-const INITIAL_LISTINGS = [
-  {
-    id: '#FL-8902',
-    contents: 'Mixed Organic Produce',
-    quantity: '45 kg',
-    weight: 99, // for impact calculations
-    status: 'Active',
-    date: '2026-06-10',
-    category: 'produce',
-    location: 'Warehouse B, Loading Dock 4',
-    expiryText: 'Expires in 24h',
-    expiration: '2026-06-11T20:00',
-    image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuA3YZuWRtohVgSHHa7MMLUrXqP3QZb8lOrsRA7Y6Q32iuxeB88y4K5Z16EMM1CcKkpqCxYS6KPP2i51n-_UYJvDp0-8_EfpXFPVySvYQH6lndQKGX-qwEbAnmKe7JWMfafsMPPnb8WEmEOTAEvklbc40zXjbJaevuo2ZKN0-6t7H-_OVEOBcO39iCh2BqwiI5gJUkDJBBAVNcTN8fK5TMaN1Ttz-RHrUUZYIek5SzpypuB5aJd-Heg_lK6rQ8tXp9R0Zb4-x2ZjuP0'
-  },
-  {
-    id: '#FL-8901',
-    contents: 'Artisan Bread Surplus',
-    quantity: '120 units',
-    weight: 120,
-    status: 'Pending Pickup',
-    date: '2026-06-09',
-    category: 'bakery',
-    location: 'Bakery Facility B, Loading Area',
-    expiryText: 'Driver arriving in 2h',
-    expiration: '2026-06-10T22:30',
-    image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuB2G3X4ihYC7dWLl9yh-vwFq8MqKRyS9LxKdi5tprUgGN7N-Cy4U6e4lCFb-WEPp59jCn27GSUZ10Gu__y1eRih9y2J41RkYvycVqpZfxeruACThpJM5GhW_uEaYZrS3XpIY6erTiKBNJVmfONAdewhqvzxyfwJ25dtkbOpYiXxAsR1IU8EuAUUtDJoEErM9a3R_nwu-mz-5IqGMOLJ2S9wNHPJL199fAcdgMu4b8cTt2LBgrKSXObgIv8tRZtKsiurHhSlorl3Hj8'
-  },
-  {
-    id: '#FL-8895',
-    contents: 'Assorted Dairy Pack',
-    quantity: '50 units',
-    weight: 80,
-    status: 'Completed',
-    date: '2026-06-07',
-    category: 'dairy',
-    location: 'Warehouse B, Loading Dock 4',
-    expiryText: 'Donated Oct 24, 2024',
-    expiration: '2026-06-07T12:00',
-    image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDhdK94UK6qsQwlb35fk6cs9yRd2RRZugUW72GQhzW-FYKXsd986cIUbBgqyEoFlHIVX2oSZikDH3ugvXB05she3KaHLpiiwC_pIA3s82AaHhXh-2Vz5PRo_JS0PavDyLXCHLPinrJaFrsdu-MsRly3ZIXMbweztlPrt7TmThgfUpDU6m086scqbVA7gjkcQDeV3BZ6EnetTCjEXl-xBJzfhiqsHSaFYsC6jJy2-khLH9N4pVkUHVL6lftCjoUQgsKQ550zKxYsQUs'
-  },
-  {
-    id: '#FL-8890',
-    contents: 'Packaged Dry Goods',
-    quantity: '250 lbs',
-    weight: 250,
-    status: 'Completed',
-    date: '2026-06-05',
-    category: 'pantry',
-    location: 'Warehouse C, Aisle 12',
-    expiryText: 'Donated Jun 05, 2026',
-    expiration: '2026-06-05T00:00',
-    image: null
-  }
-];
+// No mock data — all data is fetched from Supabase
 
-const INITIAL_PENDING_REQUESTS = [
-  {
-    id: 'REQ-101',
-    organization: 'Hope Food Bank',
-    location: 'Downtown District',
-    timeAgo: '10m ago',
-    requestText: '500kg Fresh Produce (Assorted)',
-    icon: 'volunteer_activism',
-    badges: [
-      { text: 'Urgent', type: 'urgent' },
-      { text: 'Needs Transport', type: 'transport' }
-    ]
-  },
-  {
-    id: 'REQ-102',
-    organization: 'Community Kitchens',
-    location: 'Northside Area',
-    timeAgo: '1h ago',
-    requestText: '200 units Dairy & Bakery',
-    icon: 'soup_kitchen',
-    badges: [
-      { text: 'Cold Storage', type: 'cold' },
-      { text: 'Self-Pickup', type: 'pickup' }
-    ]
-  }
-];
-
-const INITIAL_WEEKLY_DATA = [
-  { day: 'Mon', volume: 120 },
-  { day: 'Tue', volume: 195 },
-  { day: 'Wed', volume: 255, active: true },
-  { day: 'Thu', volume: 150 },
-  { day: 'Fri', volume: 90 },
-];
 
 function DonorApp({ onLogout }) {
   const [listings, setListings] = useState([]);
@@ -134,6 +46,43 @@ function DonorApp({ onLogout }) {
   const [isLoading, setIsLoading] = useState(true);
   const [currentUserId, setCurrentUserId] = useState(null);
   const [currentUserProfile, setCurrentUserProfile] = useState(null);
+
+  const weeklyData = useMemo(() => {
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+    const volumeByDay = { 'Mon': 0, 'Tue': 0, 'Wed': 0, 'Thu': 0, 'Fri': 0 };
+    
+    listings.forEach(lst => {
+      if (lst.date) {
+        const dateObj = new Date(lst.date);
+        const dayOfWeek = dateObj.getDay(); // 0 = Sunday, 1 = Monday, etc.
+        const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const name = dayNames[dayOfWeek];
+        if (volumeByDay[name] !== undefined) {
+          volumeByDay[name] += Number(lst.weight || 0);
+        }
+      }
+    });
+
+    const activeDayIndex = new Date().getDay(); // 1-5 for Mon-Fri
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const currentDayName = dayNames[activeDayIndex] || 'Wed';
+
+    return days.map(day => ({
+      day,
+      volume: volumeByDay[day] || 0,
+      active: day === currentDayName
+    }));
+  }, [listings]);
+
+  const maxVolume = useMemo(() => {
+    const vals = weeklyData.map(d => d.volume);
+    return Math.max(100, ...vals);
+  }, [weeklyData]);
+
+  const averageVolume = useMemo(() => {
+    const totalVolume = weeklyData.reduce((sum, d) => sum + d.volume, 0);
+    return Math.round(totalVolume / weeklyData.length);
+  }, [weeklyData]);
 
   useEffect(() => {
     async function loadData() {
@@ -152,8 +101,12 @@ function DonorApp({ onLogout }) {
 
       if (profile) {
         setCurrentUserProfile(profile);
+        if (profile.avatar) setOrgLogo(profile.avatar);
         if (profile.name) setOrgName(profile.name);
-        if (profile.tax_id) setTaxId(profile.tax_id);
+        if (profile.tax_id) {
+          setTaxId(profile.tax_id);
+          setHasInitialTaxId(true);
+        }
         if (profile.mission_statement) setMission(profile.mission_statement);
         if (profile.contact_name) setContactName(profile.contact_name);
         if (profile.contact_phone) setContactPhone(profile.contact_phone);
@@ -161,7 +114,12 @@ function DonorApp({ onLogout }) {
         else setContactEmail(user.email || '');
         if (profile.pickup_addresses && profile.pickup_addresses.length > 0) setAddresses(profile.pickup_addresses);
         if (profile.team_members && profile.team_members.length > 0) setTeam(profile.team_members);
-        if (profile.notification_settings) setNotifs(profile.notification_settings);
+        if (profile.notification_settings) {
+          setNotifs(profile.notification_settings);
+          if (profile.notification_settings.twoFactorEnabled !== undefined) {
+            setTwoFactorEnabled(profile.notification_settings.twoFactorEnabled);
+          }
+        }
       }
 
       const { data: dbListings, error: listingsError } = await supabase
@@ -183,36 +141,14 @@ function DonorApp({ onLogout }) {
           .order('created_at', { ascending: false });
 
         if (ordersError) {
-          console.warn("Requests table not found, seeding with demo data:", ordersError.message);
-          setOrders(INITIAL_PENDING_REQUESTS.map(r => ({ ...r, status: 'Pending', pickupCode: null, pickupLocation: null, pickupNote: null })));
-        } else if (dbOrders && dbOrders.length > 0) {
-          setOrders(dbOrders.map(mapDBRequestToState));
+          console.warn('Requests fetch error:', ordersError.message);
+          setOrders([]);
         } else {
-          // Auto-seed demo requests for new donors
-          const seedRequests = INITIAL_PENDING_REQUESTS.map(req => ({
-            id: `${req.id}-${user.id.substring(0, 6)}`,
-            donor_id: user.id,
-            organization: req.organization,
-            location: req.location,
-            time_ago: req.timeAgo,
-            request_text: req.requestText,
-            icon: req.icon,
-            badges: req.badges,
-            status: 'Pending'
-          }));
-          const { data: inserted, error: insertErr } = await supabase
-            .from('requests')
-            .insert(seedRequests)
-            .select();
-          if (inserted && !insertErr) {
-            setOrders(inserted.map(mapDBRequestToState));
-          } else {
-            setOrders(INITIAL_PENDING_REQUESTS.map(r => ({ ...r, status: 'Pending', pickupCode: null, pickupLocation: null, pickupNote: null })));
-          }
+          setOrders((dbOrders || []).map(mapDBRequestToState));
         }
       } catch (e) {
-        console.error("Orders fetch failed:", e);
-        setOrders(INITIAL_PENDING_REQUESTS.map(r => ({ ...r, status: 'Pending', pickupCode: null, pickupLocation: null, pickupNote: null })));
+        console.error('Orders fetch failed:', e);
+        setOrders([]);
       }
 
       setIsLoading(false);
@@ -301,15 +237,24 @@ function DonorApp({ onLogout }) {
           const profile = payload.new;
           if (profile) {
             setCurrentUserProfile(profile);
+            if (profile.avatar) setOrgLogo(profile.avatar);
             if (profile.name) setOrgName(profile.name);
-            if (profile.tax_id) setTaxId(profile.tax_id);
+            if (profile.tax_id) {
+              setTaxId(profile.tax_id);
+              setHasInitialTaxId(true);
+            }
             if (profile.mission_statement) setMission(profile.mission_statement);
             if (profile.contact_name) setContactName(profile.contact_name);
             if (profile.contact_phone) setContactPhone(profile.contact_phone);
             if (profile.contact_email) setContactEmail(profile.contact_email);
             if (profile.pickup_addresses) setAddresses(profile.pickup_addresses);
             if (profile.team_members) setTeam(profile.team_members);
-            if (profile.notification_settings) setNotifs(profile.notification_settings);
+            if (profile.notification_settings) {
+              setNotifs(profile.notification_settings);
+              if (profile.notification_settings.twoFactorEnabled !== undefined) {
+                setTwoFactorEnabled(profile.notification_settings.twoFactorEnabled);
+              }
+            }
           }
         }
       )
@@ -322,7 +267,10 @@ function DonorApp({ onLogout }) {
     };
   }, [currentUserId]);
   
-  const [activeTab, setActiveTab] = useState('Dashboard'); // 'Dashboard', 'Listings', 'CreateListing', 'Orders', 'Logistics', 'Impact', 'Settings'
+  const [activeTab, setActiveTab] = useState(() => localStorage.getItem('foodlink_donor_active_tab') || 'Dashboard'); // 'Dashboard', 'Listings', 'CreateListing', 'Orders', 'Logistics', 'Impact', 'Settings'
+  useEffect(() => {
+    localStorage.setItem('foodlink_donor_active_tab', activeTab);
+  }, [activeTab]);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   
   // Listings Search & Tab filter
@@ -341,6 +289,7 @@ function DonorApp({ onLogout }) {
   const [location, setLocation] = useState('Warehouse B, Loading Dock 4');
   const [uploadedImage, setUploadedImage] = useState(null);
   const [uploadedImageName, setUploadedImageName] = useState('');
+  const [selectedListingFile, setSelectedListingFile] = useState(null);
   
   // Feedback messages / Alerts
   const [alertMessage, setAlertMessage] = useState(null);
@@ -356,23 +305,57 @@ function DonorApp({ onLogout }) {
   const [isEditingOrgProfile, setIsEditingOrgProfile] = useState(false);
   
   // Editable Org profile fields
-  const [orgName, setOrgName] = useState('Fresh Harvest Market');
+  const [orgName, setOrgName] = useState(() => localStorage.getItem('foodlink_donor_name') || 'Fresh Harvest Market');
   const [orgType, setOrgType] = useState('Enterprise Logistics');
-  const [taxId, setTaxId] = useState('XX-XXX4829');
-  const [mission, setMission] = useState('Dedicated to providing fresh, high-quality organic produce while actively reducing food waste through community partnerships and efficient logistics.');
-  const [orgLogo, setOrgLogo] = useState('https://lh3.googleusercontent.com/aida-public/AB6AXuANozuRBLCLg3JaVdKZlqBhRArD0TID0SBteotz5X3ZLZpObZpoC8OojBKdY4F-QD2sH-UsTlcVagj1c0FnwwsXP82XMmRgL3ofmEEa0ugjgZkUhnb3ufwWfNdzZCHvb8Ur4lr8Siz3GT6ZGgh0wqIHCw6YTV0o95Pc2jhuUxCBGUJgyD4hG3VN87YkpAmPQB8UXHgGDU4OloSRv6hqINHi5VgYWLfjiYQeOdwTdJ3LrD1ghzc82TkkELxbLwrlu9uSQFKuroXWjjw');
+  const [taxId, setTaxId] = useState(() => localStorage.getItem('foodlink_donor_tax_id') || 'XX-XXX4829');
+  const [mission, setMission] = useState(() => localStorage.getItem('foodlink_donor_mission') || 'Dedicated to providing fresh, high-quality organic produce while actively reducing food waste through community partnerships and efficient logistics.');
+  const [orgLogo, setOrgLogo] = useState(() => localStorage.getItem('foodlink_donor_logo') || 'https://lh3.googleusercontent.com/aida-public/AB6AXuANozuRBLCLg3JaVdKZlqBhRArD0TID0SBteotz5X3ZLZpObZpoC8OojBKdY4F-QD2sH-UsTlcVagj1c0FnwwsXP82XMmRgL3ofmEEa0ugjgZkUhnb3ufwWfNdzZCHvb8Ur4lr8Siz3GT6ZGgh0wqIHCw6YTV0o95Pc2jhuUxCBGUJgyD4hG3VN87YkpAmPQB8UXHgGDU4OloSRv6hqINHi5VgYWLfjiYQeOdwTdJ3LrD1ghzc82TkkELxbLwrlu9uSQFKuroXWjjw');
+  const [hasInitialTaxId, setHasInitialTaxId] = useState(() => {
+    const saved = localStorage.getItem('foodlink_donor_tax_id');
+    return !!saved && saved !== 'XX-XXX4829';
+  });
+
+  useEffect(() => { localStorage.setItem('foodlink_donor_name', orgName); }, [orgName]);
+  useEffect(() => { localStorage.setItem('foodlink_donor_tax_id', taxId); }, [taxId]);
+  useEffect(() => { localStorage.setItem('foodlink_donor_mission', mission); }, [mission]);
+  useEffect(() => { localStorage.setItem('foodlink_donor_logo', orgLogo); }, [orgLogo]);
 
   // Contact Info states
   const [isEditingContact, setIsEditingContact] = useState(false);
-  const [contactName, setContactName] = useState('Sarah Jenkins');
-  const [contactEmail, setContactEmail] = useState('s.jenkins@freshharvest.com');
-  const [contactPhone, setContactPhone] = useState('+1 (555) 293-4811');
+  const [contactName, setContactName] = useState(() => localStorage.getItem('foodlink_donor_contact_name') || 'Sarah Jenkins');
+  const [contactEmail, setContactEmail] = useState(() => localStorage.getItem('foodlink_donor_contact_email') || 's.jenkins@freshharvest.com');
+  const [contactPhone, setContactPhone] = useState(() => localStorage.getItem('foodlink_donor_contact_phone') || '+1 (555) 293-4811');
+
+  useEffect(() => { localStorage.setItem('foodlink_donor_contact_name', contactName); }, [contactName]);
+  useEffect(() => { localStorage.setItem('foodlink_donor_contact_email', contactEmail); }, [contactEmail]);
+  useEffect(() => { localStorage.setItem('foodlink_donor_contact_phone', contactPhone); }, [contactPhone]);
+
+  // Security/Auth fields states
+  const [isEditingPassword, setIsEditingPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(true);
 
   // Address entries in settings
-  const [addresses, setAddresses] = useState([
-    { id: 1, name: 'Warehouse B Loading Dock', address: '142 Logistics Blvd, Dock 4, Metro Area' },
-    { id: 2, name: 'Bakery Facility B Loading Area', address: '89 Grain St, Side Entrance, Metro Area' }
-  ]);
+  const [addresses, setAddresses] = useState(() => {
+    const saved = localStorage.getItem('foodlink_donor_addresses');
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    return [
+      { id: 1, name: 'Warehouse B Loading Dock', address: '142 Logistics Blvd, Dock 4, Metro Area' },
+      { id: 2, name: 'Bakery Facility B Loading Area', address: '89 Grain St, Side Entrance, Metro Area' }
+    ];
+  });
+
+  useEffect(() => {
+    localStorage.setItem('foodlink_donor_addresses', JSON.stringify(addresses));
+  }, [addresses]);
+
   const [newAddressName, setNewAddressName] = useState('');
   const [newAddressVal, setNewAddressVal] = useState('');
 
@@ -404,27 +387,55 @@ function DonorApp({ onLogout }) {
 
   // Dynamic calculations based on listings state
   const stats = useMemo(() => {
-    const baseMeals = currentUserProfile?.total_meals_donated ?? 14208;
-    const baseCO2 = Number(currentUserProfile?.co2_saved ?? 4.2);
-
-    const addedCompletedWeight = listings
-      .filter(l => l.status === 'Completed')
-      .reduce((sum, l) => sum + Number(l.weight || 0), 0);
-    const totalMeals = baseMeals + Math.round(addedCompletedWeight * 1.2);
+    const completedListings = listings.filter(l => l.status === 'Completed');
+    const completedWeight = completedListings.reduce((sum, l) => sum + Number(l.weight || 0), 0);
+    
+    // Calculate total meals: 1 kg of food rescued is roughly 2 meals
+    const totalMeals = completedWeight > 0 ? Math.round(completedWeight * 2) : 0;
 
     const activeLogisticsCount = listings.filter(l => 
       l.status === 'Active' || l.status === 'Pending Pickup'
     ).length;
 
-    const addedAllWeight = listings.reduce((sum, l) => sum + Number(l.weight || 0), 0);
-    const co2Saved = (baseCO2 + (addedAllWeight * 0.005)).toFixed(1);
+    // Calculate CO2 saved: 1 kg of food rescued avoids 2.5 kg of CO2, which is 0.0025 tons
+    const co2Saved = completedWeight > 0 ? (completedWeight * 0.0025).toFixed(2) : "0.00";
 
-    const completedCount = listings.filter(l => l.status === 'Completed').length;
+    const completedCount = completedListings.length;
     const totalCount = listings.length;
-    const impactScore = totalCount > 0 ? Math.round((completedCount / totalCount) * 40 + 60) : (currentUserProfile?.impact_score ?? 98);
+    // Perfect score of 100 if no listings, otherwise based on ratio of completed to total listings
+    const impactScore = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 100;
 
-    return { totalMeals, activeLogisticsCount, co2Saved, impactScore };
-  }, [listings, currentUserProfile]);
+    return { totalMeals, activeLogisticsCount, co2Saved, impactScore, completedCount, totalCount };
+  }, [listings]);
+
+  // Dynamic calculations for growth/trend metrics
+  const mealsTrend = useMemo(() => {
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const sixtyDaysAgo = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
+
+    const thisMonthWeight = listings
+      .filter(l => l.status === 'Completed' && l.created_at && new Date(l.created_at) >= thirtyDaysAgo)
+      .reduce((sum, l) => sum + Number(l.weight || 0), 0);
+
+    const lastMonthWeight = listings
+      .filter(l => l.status === 'Completed' && l.created_at && new Date(l.created_at) >= sixtyDaysAgo && new Date(l.created_at) < thirtyDaysAgo)
+      .reduce((sum, l) => sum + Number(l.weight || 0), 0);
+
+    if (thisMonthWeight === 0 && lastMonthWeight === 0) {
+      return { text: "No donations yet", trendUp: false, value: "" };
+    }
+    if (lastMonthWeight === 0) {
+      return { text: "New donations this month", trendUp: true, value: "+100%" };
+    }
+    const diff = ((thisMonthWeight - lastMonthWeight) / lastMonthWeight) * 100;
+    const pct = diff.toFixed(0);
+    return {
+      text: "vs last month",
+      trendUp: diff >= 0,
+      value: diff >= 0 ? `+${pct}%` : `${pct}%`
+    };
+  }, [listings]);
 
   // Dynamic Pending Pickup Badge count
   const pendingCount = useMemo(() => {
@@ -458,6 +469,19 @@ function DonorApp({ onLogout }) {
       // Revert on failure
       setListings(prev => prev.map(l => l.id === id ? { ...l, status: item.status } : l));
       triggerAlert('Gagal mengubah status. Coba lagi.');
+    } else {
+      try {
+        await supabase.from('activities').insert([{
+          type: nextStatus === 'Completed' ? 'check' : 'delivery',
+          icon: nextStatus === 'Completed' ? 'verified' : 'directions_run',
+          title: orgName || 'A Donor',
+          text: `marked listing #${cleanId} as ${nextStatus}.`,
+          location: item.location || 'Storefront',
+          time: 'Just now'
+        }]);
+      } catch (err) {
+        console.error('Activity logging error:', err);
+      }
     }
   };
 
@@ -465,6 +489,7 @@ function DonorApp({ onLogout }) {
   const handleImageChange = (e) => {
     const file = e.target.files[0];
     if (file) {
+      setSelectedListingFile(file);
       setUploadedImageName(file.name);
       const reader = new FileReader();
       reader.onloadend = () => {
@@ -480,11 +505,52 @@ function DonorApp({ onLogout }) {
     const file = e.target.files[0];
     if (file) {
       const reader = new FileReader();
-      reader.onloadend = () => {
+      // Show preview immediately
+      reader.onloadend = async () => {
         setOrgLogo(reader.result);
-        triggerAlert(`Organization Logo updated to "${file.name}"`);
       };
       reader.readAsDataURL(file);
+
+      // Perform upload asynchronously
+      if (currentUserId) {
+        (async () => {
+          try {
+            const fileExt = file.name.split('.').pop();
+            const filePath = `${currentUserId}/avatar_${Date.now()}.${fileExt}`;
+            
+            // Buckets are pre-created via Supabase Dashboard — no need to call createBucket here
+
+            const { data, error: uploadError } = await supabase.storage
+              .from('avatars')
+              .upload(filePath, file, { upsert: true });
+
+            if (uploadError) {
+              triggerAlert(`Storage upload failed: ${uploadError.message}`);
+              return;
+            }
+
+            // Get Public URL
+            const { data: { publicUrl } } = supabase.storage
+              .from('avatars')
+              .getPublicUrl(filePath);
+
+            // Update profiles table
+            const { error: dbError } = await supabase.from('profiles').update({
+              avatar: publicUrl
+            }).eq('id', currentUserId);
+
+            if (dbError) {
+              triggerAlert(`Failed to save avatar URL to profile: ${dbError.message}`);
+            } else {
+              setOrgLogo(publicUrl);
+              triggerAlert(`Profile picture successfully uploaded to Supabase Storage.`);
+            }
+          } catch (err) {
+            console.error("Avatar upload err:", err);
+            triggerAlert("Failed uploading avatar to Supabase.");
+          }
+        })();
+      }
     }
   };
 
@@ -496,6 +562,7 @@ function DonorApp({ onLogout }) {
     e.preventDefault();
     const file = e.dataTransfer.files[0];
     if (file) {
+      setSelectedListingFile(file);
       setUploadedImageName(file.name);
       const reader = new FileReader();
       reader.onloadend = () => {
@@ -535,6 +602,36 @@ function DonorApp({ onLogout }) {
     // In state editModeId has hash prefix, e.g. '#FL-1234'. Database stores it without hash.
     const cleanId = editModeId ? editModeId.replace('#', '') : null;
 
+    let finalImageUrl = uploadedImage;
+
+    if (selectedListingFile) {
+      try {
+        const fileExt = selectedListingFile.name.split('.').pop();
+        const filePath = `${currentUserId}/${Date.now()}_listing.${fileExt}`;
+        
+        // Buckets are pre-created via Supabase Dashboard — no need to call createBucket here
+
+        const { data, error: uploadError } = await supabase.storage
+          .from('listings')
+          .upload(filePath, selectedListingFile, { upsert: true });
+
+        if (uploadError) {
+          triggerAlert(`Storage upload failed: ${uploadError.message}`);
+          return;
+        }
+
+        const { data: { publicUrl } } = supabase.storage
+          .from('listings')
+          .getPublicUrl(filePath);
+
+        finalImageUrl = publicUrl;
+      } catch (err) {
+        console.error("Listing image upload err:", err);
+        triggerAlert("Failed uploading listing image to Supabase.");
+        return;
+      }
+    }
+
     if (editModeId) {
       // Update existing in Supabase
       const { error } = await supabase.from('donor_listings').update({
@@ -544,12 +641,25 @@ function DonorApp({ onLogout }) {
         category,
         expiration,
         location,
-        image: uploadedImage,
+        image: finalImageUrl,
       }).eq('id', cleanId);
       if (error) { triggerAlert(`Gagal update: ${error.message}`); return; }
+      try {
+        await supabase.from('activities').insert([{
+          type: 'check',
+          icon: 'edit',
+          title: orgName || 'A Donor',
+          text: `updated listing #${cleanId}: ${foodName} (${quantityStr}).`,
+          location: location || 'Storefront',
+          time: 'Just now'
+        }]);
+      } catch (err) {
+        console.error('Activity logging error:', err);
+      }
       triggerAlert(`Listing ${editModeId} updated successfully!`);
       setEditModeId(null);
     } else {
+      if (!currentUserId) { triggerAlert('Sesi tidak valid. Silakan login ulang.'); return; }
       // Insert new into Supabase
       const newId = `FL-${Math.floor(1000 + Math.random() * 9000)}`;
       const { error } = await supabase.from('donor_listings').insert([{
@@ -564,9 +674,21 @@ function DonorApp({ onLogout }) {
         expiration,
         expiry_text: expiryText,
         location,
-        image: uploadedImage,
+        image: finalImageUrl,
       }]);
       if (error) { triggerAlert(`Gagal membuat listing: ${error.message}`); return; }
+      try {
+        await supabase.from('activities').insert([{
+          type: 'collection',
+          icon: 'local_mall',
+          title: orgName || 'A Donor',
+          text: `listed ${quantityStr} of ${foodName}.`,
+          location: location || 'Storefront',
+          time: 'Just now'
+        }]);
+      } catch (err) {
+        console.error('Activity logging error:', err);
+      }
       triggerAlert(`Listing #${newId} published successfully!`);
     }
 
@@ -577,6 +699,7 @@ function DonorApp({ onLogout }) {
     setExpiration('');
     setUploadedImage(null);
     setUploadedImageName('');
+    setSelectedListingFile(null);
     setActiveTab('Listings');
   };
 
@@ -592,6 +715,20 @@ function DonorApp({ onLogout }) {
       const { error } = await supabase.from('donor_listings')
         .update({ status: 'Expired', expiry_text: 'Cancelled by owner' }).eq('id', cleanId);
       if (error) console.error('Cancel listing error:', error);
+      else {
+        try {
+          await supabase.from('activities').insert([{
+            type: 'alert',
+            icon: 'cancel',
+            title: orgName || 'A Donor',
+            text: `cancelled listing #${cleanId}.`,
+            location: 'Cancelled',
+            time: 'Just now'
+          }]);
+        } catch (err) {
+          console.error('Activity logging error:', err);
+        }
+      }
       triggerAlert(`Listing ${id} cancelled and marked as Expired.`);
     }
   };
@@ -662,6 +799,19 @@ function DonorApp({ onLogout }) {
         triggerAlert('Error: Failed to approve request.');
         return;
       }
+      try {
+        const req = requests.find(r => r.id === approvingOrderId);
+        await supabase.from('activities').insert([{
+          type: 'check',
+          icon: 'verified',
+          title: orgName || 'A Donor',
+          text: `approved request from ${req ? req.organization : 'recipient'} (Code: ${code}).`,
+          location: pickupLocationInput || 'Storefront',
+          time: 'Just now'
+        }]);
+      } catch (err) {
+        console.error('Activity logging error:', err);
+      }
       triggerAlert(`Request approved! Pickup code ${code} issued. Ready for self-pickup.`);
       setApprovingOrderId(null);
     } catch (err) {
@@ -682,6 +832,18 @@ function DonorApp({ onLogout }) {
         console.error('Error rejecting request in DB:', error.message);
         triggerAlert('Error: Failed to reject request.');
         return;
+      }
+      try {
+        await supabase.from('activities').insert([{
+          type: 'alert',
+          icon: 'cancel',
+          title: orgName || 'A Donor',
+          text: `rejected request from ${org}.`,
+          location: 'Rejected',
+          time: 'Just now'
+        }]);
+      } catch (err) {
+        console.error('Activity logging error:', err);
       }
       triggerAlert(`Rejected request from ${org}.`);
     } catch (err) {
@@ -704,6 +866,18 @@ function DonorApp({ onLogout }) {
         triggerAlert('Error: Failed to update order.');
         return;
       }
+      try {
+        await supabase.from('activities').insert([{
+          type: 'check',
+          icon: 'done_all',
+          title: orgName || 'A Donor',
+          text: `marked request from ${org} as Completed / Picked Up.`,
+          location: 'Completed',
+          time: 'Just now'
+        }]);
+      } catch (err) {
+        console.error('Activity logging error:', err);
+      }
       triggerAlert(`Order from ${org} marked as picked up. Great job!`);
     } catch (err) {
       console.error(err);
@@ -718,25 +892,29 @@ function DonorApp({ onLogout }) {
     
     const completedListings = listings.filter(l => l.status === 'Completed');
     const totalRescuedKg = completedListings.reduce((sum, l) => sum + Number(l.weight || 0), 0);
-    const rescuedLbs = totalRescuedKg * 2.20462;
     
-    const profileMeals = currentUserProfile?.total_meals_donated ?? 14208;
-    const baseRescuedLbs = profileMeals * 1.33; 
-    const rescuedVal = (((baseRescuedLbs + rescuedLbs) * scaleFactor) / 1000000).toFixed(2);
-    
-    const baseCO2SavedTons = Number(currentUserProfile?.co2_saved ?? 4.2);
-    const baseCO2Kg = baseCO2SavedTons * 1000;
-    const co2SavedKg = totalRescuedKg * 0.5;
-    const co2Val = Math.round(((baseCO2Kg + co2SavedKg) * scaleFactor) / 1000);
-    
-    const mealsVal = (((profileMeals + (totalRescuedKg * 2.0)) * scaleFactor) / 1000000).toFixed(2);
+    const formatMetricValue = (value) => {
+      if (value === 0) return `0`;
+      if (value >= 1000000) {
+        return `${(value / 1000000).toFixed(2)}M`;
+      }
+      if (value >= 1000) {
+        return `${(value / 1000).toFixed(1)}k`;
+      }
+      return `${value}`;
+    };
 
-    const growthRate = listings.length > 0 ? (completedListings.length / listings.length * 15).toFixed(1) : '12.5';
+    const rescuedLbs = Math.round(totalRescuedKg * 2.20462 * scaleFactor);
+    const co2Kg = Math.round(totalRescuedKg * 2.5 * scaleFactor); // 1 kg food rescued avoids 2.5 kg CO2 eq
+    const mealsCount = Math.round(totalRescuedKg * 2.0 * scaleFactor);
+
+    const totalCount = listings.length;
+    const growthRate = totalCount > 0 ? ((completedListings.length / totalCount) * 15).toFixed(1) : '0.0';
     
     return {
-      rescued: rescuedVal,
-      co2: co2Val,
-      meals: mealsVal,
+      rescued: formatMetricValue(rescuedLbs),
+      co2: formatMetricValue(co2Kg),
+      meals: formatMetricValue(mealsCount),
       co2Percentage: `${growthRate}%`,
       mealsPercentage: `${(Number(growthRate) * 0.75).toFixed(1)}%`
     };
@@ -859,6 +1037,43 @@ function DonorApp({ onLogout }) {
       }
     }
     triggerAlert("Primary contact updated.");
+  };
+
+  const handleSavePassword = async () => {
+    if (!newPassword) {
+      triggerAlert("Error: Password cannot be empty.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      triggerAlert("Error: Passwords do not match.");
+      return;
+    }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      triggerAlert(`Gagal memperbarui password: ${error.message}`);
+    } else {
+      triggerAlert("Success: Password updated successfully.");
+      setIsEditingPassword(false);
+      setNewPassword('');
+      setConfirmPassword('');
+    }
+  };
+
+  const handleToggle2FA = async () => {
+    const nextVal = !twoFactorEnabled;
+    setTwoFactorEnabled(nextVal);
+    if (currentUserId) {
+      const updatedNotifs = { ...notifs, twoFactorEnabled: nextVal };
+      setNotifs(updatedNotifs);
+      const { error } = await supabase.from('profiles').update({
+        notification_settings: updatedNotifs
+      }).eq('id', currentUserId);
+      if (error) {
+        triggerAlert(`Gagal memperbarui 2FA: ${error.message}`);
+        return;
+      }
+    }
+    triggerAlert(nextVal ? "Two-Factor Authentication enabled via app." : "Two-Factor Authentication disabled.");
   };
 
   const handleToggleNotif = async (optionId) => {
@@ -1169,8 +1384,12 @@ function DonorApp({ onLogout }) {
                     </div>
                     <div className="font-display-lg text-display-lg mb-1">{stats.totalMeals.toLocaleString()}</div>
                     <div className="font-body-md text-body-md opacity-80 flex items-center gap-1">
-                      <span className="material-symbols-outlined text-sm">trending_up</span>
-                      +12% vs last month
+                      {mealsTrend.value && (
+                        <span className="material-symbols-outlined text-sm">
+                          {mealsTrend.trendUp ? 'trending_up' : 'trending_down'}
+                        </span>
+                      )}
+                      <span>{mealsTrend.value} {mealsTrend.text}</span>
                     </div>
                   </div>
                 </div>
@@ -1178,11 +1397,13 @@ function DonorApp({ onLogout }) {
                 {/* Card 2: Active Donations */}
                 <div className="bento-card bg-surface border border-outline-variant rounded-xl p-6 shadow-level-2 transition-transform duration-300">
                   <div className="flex items-center gap-2 mb-4 text-on-surface-variant">
-                    <span className="material-symbols-outlined text-lg text-secondary-container" style={{ fontVariationSettings: "'FILL' 1" }}>local_shipping</span>
-                    <span className="font-label-md text-label-md uppercase tracking-wider">Active Logistics</span>
+                    <span className="material-symbols-outlined text-lg text-secondary-container" style={{ fontVariationSettings: "'FILL' 1" }}>storefront</span>
+                    <span className="font-label-md text-label-md uppercase tracking-wider">Active Listings</span>
                   </div>
                   <div className="font-display-lg text-display-lg text-on-surface mb-1">{stats.activeLogisticsCount}</div>
-                  <div className="font-body-md text-body-md text-on-surface-variant">Shipments en route today</div>
+                  <div className="font-body-md text-body-md text-on-surface-variant">
+                    {stats.activeLogisticsCount === 0 ? "No active listings today" : stats.activeLogisticsCount === 1 ? "1 active listing today" : `${stats.activeLogisticsCount} active listings today`}
+                  </div>
                 </div>
 
                 {/* Card 3: Environmental Impact */}
@@ -1194,7 +1415,9 @@ function DonorApp({ onLogout }) {
                   <div className="font-display-lg text-display-lg text-on-surface mb-1 flex items-baseline gap-1">
                     {stats.co2Saved} <span className="text-xl font-medium text-on-surface-variant">Tons</span>
                   </div>
-                  <div className="font-body-md text-body-md text-on-surface-variant">Equivalent to {Math.round(parseFloat(stats.co2Saved) * 42.8)} trees planted</div>
+                  <div className="font-body-md text-body-md text-on-surface-variant">
+                    {parseFloat(stats.co2Saved) === 0 ? "No carbon offset recorded yet" : `Equivalent to ${Math.round(parseFloat(stats.co2Saved) * 42.8)} trees planted`}
+                  </div>
                 </div>
 
                 {/* Card 4: Social Score */}
@@ -1291,7 +1514,7 @@ function DonorApp({ onLogout }) {
 
                     {/* Chart visual structure */}
                     <div className="flex items-end gap-2 mt-4 h-48">
-                      {INITIAL_WEEKLY_DATA.map((item, idx) => (
+                      {weeklyData.map((item, idx) => (
                         <div key={idx} className="w-full flex flex-col items-center">
                           <div 
                             className={`w-full rounded-t-md relative group cursor-pointer transition-all duration-300 ${
@@ -1299,7 +1522,7 @@ function DonorApp({ onLogout }) {
                                 ? 'bg-primary-container shadow-[0_-4px_12px_rgba(0,110,47,0.2)] hover:bg-surface-tint' 
                                 : 'bg-surface-container-high hover:bg-surface-container-highest'
                             }`}
-                            style={{ height: `${(item.volume / 300) * 100}%` }}
+                            style={{ height: `${(item.volume / maxVolume) * 100}%` }}
                           >
                             <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-inverse-surface text-surface text-[10px] font-bold py-1 px-1.5 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-30">
                               {item.volume} lbs
@@ -1309,7 +1532,7 @@ function DonorApp({ onLogout }) {
                       ))}
                     </div>
                     <div className="flex justify-between mt-3 text-xs text-on-surface-variant font-medium px-1">
-                      {INITIAL_WEEKLY_DATA.map((item, idx) => (
+                      {weeklyData.map((item, idx) => (
                         <span 
                           key={idx} 
                           className={item.active ? 'text-primary font-bold' : ''}
@@ -1321,7 +1544,7 @@ function DonorApp({ onLogout }) {
                   </div>
 
                   <div className="mt-4 pt-4 border-t border-outline-variant flex items-center justify-between text-xs text-on-surface-variant">
-                    <span>Average volume / day: <strong>162 lbs</strong></span>
+                    <span>Average volume / day: <strong>{averageVolume} lbs</strong></span>
                     <button 
                       onClick={() => triggerAlert("Recalculating charts using current listings database...")}
                       className="text-primary hover:underline font-bold"
@@ -1437,7 +1660,7 @@ function DonorApp({ onLogout }) {
                                 : 'bg-surface-variant text-on-surface-variant border-outline-variant'
                             }`}>
                               <span className="material-symbols-outlined text-[14px]">
-                                {item.status === 'Active' ? 'check_circle' : item.status === 'Pending Pickup' ? 'local_shipping' : 'done_all'}
+                                {item.status === 'Active' ? 'check_circle' : item.status === 'Pending Pickup' ? 'storefront' : 'done_all'}
                               </span>
                               {item.status}
                             </span>
@@ -1622,8 +1845,8 @@ function DonorApp({ onLogout }) {
                   {/* Logistics Settings */}
                   <div className="bg-surface rounded-xl p-6 md:p-8 shadow-sm border border-outline-variant hover:-translate-y-1 transition-transform duration-300">
                     <h3 className="font-headline-lg text-headline-lg text-on-surface mb-6 flex items-center gap-2 font-semibold">
-                      <span className="material-symbols-outlined text-secondary" style={{ fontVariationSettings: "'FILL' 1" }}>local_shipping</span>
-                      Logistics &amp; Timing
+                      <span className="material-symbols-outlined text-secondary" style={{ fontVariationSettings: "'FILL' 1" }}>storefront</span>
+                      Pickup &amp; Timing
                     </h3>
 
                     <div className="space-y-6">
@@ -1654,17 +1877,37 @@ function DonorApp({ onLogout }) {
                         <label className="block font-label-md text-label-md text-on-surface mb-1.5" htmlFor="location">
                           Pickup Location <span className="text-error">*</span>
                         </label>
+                        
+                        {addresses && addresses.length > 0 && (
+                          <div className="mb-3 flex flex-wrap gap-2">
+                            {addresses.map((addr) => (
+                              <button
+                                key={addr.id}
+                                type="button"
+                                onClick={() => setLocation(addr.address)}
+                                className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
+                                  location === addr.address
+                                    ? 'bg-primary/10 text-primary border-primary'
+                                    : 'bg-surface border-outline hover:bg-surface-container-low text-on-surface-variant'
+                                }`}
+                              >
+                                {addr.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
                         <div className="relative mb-4">
                           <input 
                             className="w-full bg-surface-bright border border-outline-variant rounded-lg px-4 py-3 pl-10 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-shadow text-sm" 
                             id="location" 
                             value={location}
                             onChange={(e) => setLocation(e.target.value)}
-                            placeholder="Search address or facility name..." 
+                            placeholder="Select a saved location above or type custom address..." 
                             type="text"
                             required
                           />
-                          <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant">search</span>
+                          <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant">location_on</span>
                         </div>
 
                         {/* Interactive map widget */}
@@ -2163,7 +2406,7 @@ function DonorApp({ onLogout }) {
                   </div>
                   <h3 className="font-label-md text-label-md text-on-surface-variant mb-1 uppercase tracking-wider text-xs">Total Food Rescued</h3>
                   <p className="font-headline-xl text-headline-xl text-on-surface">
-                    {impactKPIs.rescued}M <span className="font-body-md text-body-md text-on-surface-variant font-normal">lbs</span>
+                    {impactKPIs.rescued} <span className="font-body-md text-body-md text-on-surface-variant font-normal">lbs</span>
                   </p>
                 </div>
 
@@ -2180,7 +2423,7 @@ function DonorApp({ onLogout }) {
                   </div>
                   <h3 className="font-label-md text-label-md text-on-surface-variant mb-1 uppercase tracking-wider text-xs">CO₂ Emissions Prevented</h3>
                   <p className="font-headline-xl text-headline-xl text-on-surface">
-                    {impactKPIs.co2}k <span className="font-body-md text-body-md text-on-surface-variant font-normal">kg</span>
+                    {impactKPIs.co2} <span className="font-body-md text-body-md text-on-surface-variant font-normal">kg</span>
                   </p>
                 </div>
 
@@ -2197,7 +2440,7 @@ function DonorApp({ onLogout }) {
                   </div>
                   <h3 className="font-label-md text-label-md text-on-surface-variant mb-1 uppercase tracking-wider text-xs">Community Meals Provided</h3>
                   <p className="font-headline-xl text-headline-xl text-on-surface">
-                    {impactKPIs.meals}M <span className="font-body-md text-body-md text-on-surface-variant font-normal">meals</span>
+                    {impactKPIs.meals} <span className="font-body-md text-body-md text-on-surface-variant font-normal">meals</span>
                   </p>
                 </div>
               </section>
@@ -2410,8 +2653,7 @@ function DonorApp({ onLogout }) {
                         { id: 'account', label: 'Account Info', icon: 'person' },
                         { id: 'verification', label: 'Verification', icon: 'verified_user' },
                         { id: 'addresses', label: 'Pickup Addresses', icon: 'location_on' },
-                        { id: 'notifications', label: 'Notifications', icon: 'notifications' },
-                        { id: 'team', label: 'Team Access', icon: 'group' }
+                        { id: 'notifications', label: 'Notifications', icon: 'notifications' }
                       ].map((sub) => (
                         <button
                           key={sub.id}
@@ -2441,21 +2683,8 @@ function DonorApp({ onLogout }) {
                         <div className="flex items-center justify-between mb-6 border-b border-outline-variant pb-4">
                           <div>
                             <h2 className="font-headline-lg text-headline-lg text-on-surface font-semibold">Organization Profile</h2>
-                            <p className="font-label-sm text-label-sm text-on-surface-variant mt-1 text-xs">Publicly visible information on the FoodLink network.</p>
+                            <p className="font-label-sm text-label-sm text-on-surface-variant mt-1 text-xs">Publicly visible information on the FoodLink network. Changes are saved automatically.</p>
                           </div>
-                          
-                          <button 
-                            onClick={() => {
-                              if (isEditingOrgProfile) {
-                                handleSaveOrgProfile();
-                              } else {
-                                setIsEditingOrgProfile(true);
-                              }
-                            }}
-                            className="font-label-md text-label-md bg-secondary-container text-on-secondary-container rounded-full px-5 py-2 hover:bg-secondary hover:text-on-secondary transition-colors ring-1 ring-inset ring-black/10 active:scale-95 font-bold text-xs"
-                          >
-                            {isEditingOrgProfile ? 'Save' : 'Edit'}
-                          </button>
                         </div>
 
                         <div className="flex flex-col md:flex-row gap-8 mb-4 items-start">
@@ -2480,41 +2709,43 @@ function DonorApp({ onLogout }) {
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full">
                             <div>
                               <label className="block font-label-sm text-label-sm text-on-surface-variant mb-1 font-semibold text-xs uppercase tracking-wider">Organization Name</label>
-                              {isEditingOrgProfile ? (
-                                <input 
-                                  className="w-full p-3 bg-surface border border-outline rounded-lg text-on-surface text-sm"
-                                  value={orgName}
-                                  onChange={(e) => setOrgName(e.target.value)}
-                                />
-                              ) : (
-                                <div className="font-body-md text-body-md text-on-surface p-3 bg-surface-bright border border-outline-variant rounded-lg font-medium">{orgName}</div>
-                              )}
+                              <input 
+                                className="w-full p-3 bg-surface border border-outline rounded-lg text-on-surface text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                value={orgName}
+                                onChange={(e) => setOrgName(e.target.value)}
+                                onBlur={() => handleSaveOrgProfile()}
+                              />
                             </div>
 
                             <div>
                               <label className="block font-label-sm text-label-sm text-on-surface-variant mb-1 font-semibold text-xs uppercase tracking-wider">Tax ID / EIN</label>
-                              {isEditingOrgProfile ? (
-                                <input 
-                                  className="w-full p-3 bg-surface border border-outline rounded-lg text-on-surface text-sm"
-                                  value={taxId}
-                                  onChange={(e) => setTaxId(e.target.value)}
-                                />
-                              ) : (
-                                <div className="font-body-md text-body-md text-on-surface p-3 bg-surface-bright border border-outline-variant rounded-lg font-medium">{taxId}</div>
+                              <input 
+                                className="w-full p-3 bg-surface border border-outline rounded-lg text-on-surface text-sm focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all disabled:opacity-60 disabled:cursor-not-allowed disabled:bg-surface-container-low"
+                                value={taxId}
+                                onChange={(e) => setTaxId(e.target.value)}
+                                onBlur={() => {
+                                  if (taxId && taxId !== 'XX-XXX4829') {
+                                    setHasInitialTaxId(true);
+                                  }
+                                  handleSaveOrgProfile();
+                                }}
+                                disabled={hasInitialTaxId}
+                              />
+                              {hasInitialTaxId && (
+                                <p className="text-[11px] text-on-surface-variant/70 mt-1 font-medium italic">
+                                  * Tax ID / EIN cannot be modified once set. Please contact support to update.
+                                </p>
                               )}
                             </div>
 
                             <div className="md:col-span-2">
                               <label className="block font-label-sm text-label-sm text-on-surface-variant mb-1 font-semibold text-xs uppercase tracking-wider">Mission Statement</label>
-                              {isEditingOrgProfile ? (
-                                <textarea 
-                                  className="w-full p-3 bg-surface border border-outline rounded-lg text-on-surface text-sm h-24 resize-none"
-                                  value={mission}
-                                  onChange={(e) => setMission(e.target.value)}
-                                />
-                              ) : (
-                                <div className="font-body-md text-body-md text-on-surface p-3 bg-surface-bright border border-outline-variant rounded-lg min-h-[80px] leading-relaxed">{mission}</div>
-                              )}
+                              <textarea 
+                                className="w-full p-3 bg-surface border border-outline rounded-lg text-on-surface text-sm h-24 resize-none focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                value={mission}
+                                onChange={(e) => setMission(e.target.value)}
+                                onBlur={() => handleSaveOrgProfile()}
+                              />
                             </div>
                           </div>
                         </div>
@@ -2523,59 +2754,40 @@ function DonorApp({ onLogout }) {
                       {/* Primary Contact details */}
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                         <section className="bg-surface rounded-xl border border-outline-variant p-6 shadow-sm transition-transform hover:-translate-y-1 duration-300">
-                          <div className="flex items-center justify-between mb-4">
+                          <div className="flex items-center justify-between mb-4 pb-2 border-b border-outline-variant">
                             <h2 className="font-headline-lg text-headline-lg text-on-surface font-semibold text-lg">Primary Contact</h2>
-                            
-                            <button 
-                              onClick={() => {
-                                if (isEditingContact) {
-                                  handleSaveContact();
-                                } else {
-                                  setIsEditingContact(true);
-                                }
-                              }}
-                              className="text-secondary hover:bg-surface-container-low p-2 rounded-full transition-colors active:scale-95"
-                            >
-                              <span className="material-symbols-outlined">{isEditingContact ? 'check' : 'edit'}</span>
-                            </button>
                           </div>
 
                           <div className="space-y-4">
                             <div className="flex items-center gap-3 text-on-surface-variant">
                               <span className="material-symbols-outlined text-lg">person</span>
-                              {isEditingContact ? (
-                                <input 
-                                  className="p-1.5 border border-outline-variant rounded text-sm text-on-surface bg-surface w-full"
-                                  value={contactName}
-                                  onChange={(e) => setContactName(e.target.value)}
-                                />
-                              ) : (
-                                <span className="font-body-md text-body-md">{contactName}</span>
-                              )}
+                              <input 
+                                className="p-1.5 border border-outline-variant rounded text-sm text-on-surface bg-surface w-full focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                value={contactName}
+                                onChange={(e) => setContactName(e.target.value)}
+                                onBlur={handleSaveContact}
+                                placeholder="Contact Name"
+                              />
                             </div>
                             <div className="flex items-center gap-3 text-on-surface-variant">
                               <span className="material-symbols-outlined text-lg">mail</span>
-                              {isEditingContact ? (
-                                <input 
-                                  className="p-1.5 border border-outline-variant rounded text-sm text-on-surface bg-surface w-full"
-                                  value={contactEmail}
-                                  onChange={(e) => setContactEmail(e.target.value)}
-                                />
-                              ) : (
-                                <span className="font-body-md text-body-md">{contactEmail}</span>
-                              )}
+                              <input 
+                                className="p-1.5 border border-outline-variant rounded text-sm text-on-surface bg-surface w-full focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                value={contactEmail}
+                                onChange={(e) => setContactEmail(e.target.value)}
+                                onBlur={handleSaveContact}
+                                placeholder="Contact Email"
+                              />
                             </div>
                             <div className="flex items-center gap-3 text-on-surface-variant">
                               <span className="material-symbols-outlined text-lg">phone</span>
-                              {isEditingContact ? (
-                                <input 
-                                  className="p-1.5 border border-outline-variant rounded text-sm text-on-surface bg-surface w-full"
-                                  value={contactPhone}
-                                  onChange={(e) => setContactPhone(e.target.value)}
-                                />
-                              ) : (
-                                <span className="font-body-md text-body-md">{contactPhone}</span>
-                              )}
+                              <input 
+                                className="p-1.5 border border-outline-variant rounded text-sm text-on-surface bg-surface w-full focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                value={contactPhone}
+                                onChange={(e) => setContactPhone(e.target.value)}
+                                onBlur={handleSaveContact}
+                                placeholder="Contact Phone"
+                              />
                             </div>
                           </div>
                         </section>
@@ -2588,31 +2800,66 @@ function DonorApp({ onLogout }) {
                           </div>
                           
                           <div className="space-y-4">
-                            <div className="flex items-center justify-between">
-                              <div>
-                                <p className="font-label-md text-label-md text-on-surface font-semibold">Password</p>
-                                <p className="font-label-sm text-label-sm text-on-surface-variant text-xs">Last changed 4 months ago</p>
+                            <div>
+                              <div className="flex items-center justify-between">
+                                <div>
+                                  <p className="font-label-md text-label-md text-on-surface font-semibold">Password</p>
+                                  <p className="font-label-sm text-label-sm text-on-surface-variant text-xs">Update your account credential</p>
+                                </div>
+                                <button 
+                                  onClick={() => setIsEditingPassword(!isEditingPassword)}
+                                  className="font-label-sm text-label-sm border border-outline-variant rounded-full px-3 py-1.5 hover:bg-surface-container-low text-xs font-semibold active:scale-95 text-secondary"
+                                >
+                                  {isEditingPassword ? 'Cancel' : 'Update'}
+                                </button>
                               </div>
-                              <button 
-                                onClick={() => triggerAlert("Password reset authentication link dispatched.")}
-                                className="font-label-sm text-label-sm border border-outline-variant rounded-full px-3 py-1.5 hover:bg-surface-container-low text-xs font-semibold active:scale-95"
-                              >
-                                Update
-                              </button>
+                              {isEditingPassword && (
+                                <div className="mt-3 p-3 bg-surface-container-low rounded-lg border border-outline-variant space-y-3">
+                                  <div>
+                                    <label className="block text-xs font-semibold text-on-surface-variant mb-1 uppercase tracking-wider">New Password</label>
+                                    <input 
+                                      type="password"
+                                      value={newPassword}
+                                      onChange={(e) => setNewPassword(e.target.value)}
+                                      placeholder="••••••••"
+                                      className="w-full p-2 bg-surface border border-outline rounded text-sm text-on-surface"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-xs font-semibold text-on-surface-variant mb-1 uppercase tracking-wider">Confirm Password</label>
+                                    <input 
+                                      type="password"
+                                      value={confirmPassword}
+                                      onChange={(e) => confirmPassword !== undefined && setConfirmPassword(e.target.value)}
+                                      placeholder="••••••••"
+                                      className="w-full p-2 bg-surface border border-outline rounded text-sm text-on-surface"
+                                    />
+                                  </div>
+                                  <button 
+                                    onClick={handleSavePassword}
+                                    className="bg-primary text-on-primary text-xs font-semibold px-4 py-2 rounded-full hover:bg-primary-container"
+                                  >
+                                    Save Password
+                                  </button>
+                                </div>
+                              )}
                             </div>
                             
                             <div className="flex items-center justify-between">
                               <div>
                                 <p className="font-label-md text-label-md text-on-surface font-semibold">Two-Factor Authentication</p>
-                                <p className="font-label-sm text-label-sm text-on-surface-variant text-primary flex items-center gap-1 mt-1 text-xs font-semibold">
-                                  <span className="material-symbols-outlined text-[14px]">shield</span> Enabled via App
+                                <p className="font-label-sm text-label-sm text-on-surface-variant text-xs flex items-center gap-1 mt-1 font-semibold">
+                                  <span className={`material-symbols-outlined text-[14px] ${twoFactorEnabled ? 'text-primary' : 'text-error'}`}>
+                                    {twoFactorEnabled ? 'shield' : 'shield_with_house'}
+                                  </span> 
+                                  {twoFactorEnabled ? 'Enabled via App' : 'Disabled'}
                                 </p>
                               </div>
                               <button 
-                                onClick={() => triggerAlert("Loading multi-factor authenticator setup configurations.")}
-                                className="font-label-sm text-label-sm border border-outline-variant rounded-full px-3 py-1.5 hover:bg-surface-container-low text-xs font-semibold active:scale-95"
+                                onClick={handleToggle2FA}
+                                className={`font-label-sm text-label-sm border border-outline-variant rounded-full px-3 py-1.5 hover:bg-surface-container-low text-xs font-semibold active:scale-95 ${twoFactorEnabled ? 'text-error' : 'text-primary'}`}
                               >
-                                Manage
+                                {twoFactorEnabled ? 'Disable' : 'Enable'}
                               </button>
                             </div>
                           </div>
@@ -2728,13 +2975,13 @@ function DonorApp({ onLogout }) {
                   {settingsSubTab === 'notifications' && (
                     <section className="bg-surface rounded-xl border border-outline-variant p-6 md:p-8 shadow-sm">
                       <h2 className="font-headline-lg text-headline-lg text-on-surface font-semibold mb-2">Notification Preferences</h2>
-                      <p className="font-body-md text-body-md text-on-surface-variant mb-6">Select channels to receive driver matches and environmental reports.</p>
+                      <p className="font-body-md text-body-md text-on-surface-variant mb-6">Select channels to receive reservation updates and environmental reports.</p>
 
                       <div className="space-y-4">
                         {[
                           { id: 'email', title: 'Email Notifications', desc: 'Summary of carbon offset reporting and pickup logs.' },
-                          { id: 'sms', title: 'SMS Match Alerts', desc: 'Immediate messages when a courier accepts your food listing.' },
-                          { id: 'transitUpdates', title: 'Live Route Updates', desc: 'Real-time temperature alerts and eta logs during pickup transit.' }
+                          { id: 'sms', title: 'SMS Match Alerts', desc: 'Immediate messages when a recipient reserves your food listing.' },
+                          { id: 'transitUpdates', title: 'Pickup Time Updates', desc: 'Real-time notifications and alerts for scheduled pickup times.' }
                         ].map((notifOption) => (
                           <div key={notifOption.id} className="flex items-center justify-between p-4 border border-outline-variant rounded-xl bg-surface-bright">
                             <div>
@@ -2754,52 +3001,6 @@ function DonorApp({ onLogout }) {
                           </div>
                         ))}
                       </div>
-                    </section>
-                  )}
-
-                  {/* Tab Content: Team Access */}
-                  {settingsSubTab === 'team' && (
-                    <section className="bg-surface rounded-xl border border-outline-variant p-6 md:p-8 shadow-sm">
-                      <h2 className="font-headline-lg text-headline-lg text-on-surface font-semibold mb-2">Team Access</h2>
-                      <p className="font-body-md text-body-md text-on-surface-variant mb-6">Grant dashboard permissions to local operations staff.</p>
-
-                      <div className="space-y-4 mb-6">
-                        {team.map((member, i) => (
-                          <div key={i} className="flex justify-between items-center p-4 border border-outline-variant rounded-xl bg-surface-bright">
-                            <div>
-                              <p className="font-label-md text-label-md text-on-surface font-bold">{member.name}</p>
-                              <p className="font-label-sm text-label-sm text-on-surface-variant text-xs">{member.email} • {member.role}</p>
-                            </div>
-                            <span className="text-xs font-semibold text-primary px-2.5 py-0.5 bg-primary-container/20 border border-primary/25 rounded-full">
-                              Active
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-
-                      <form onSubmit={handleAddTeamMember} className="border-t border-outline-variant pt-6 space-y-4">
-                        <h3 className="font-label-md text-label-md font-bold text-on-surface uppercase tracking-wider text-xs">Invite Team Member</h3>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <input 
-                            placeholder="Full Name"
-                            className="p-2 border border-outline rounded-lg bg-surface text-on-surface text-sm"
-                            value={newMemberName}
-                            onChange={(e) => setNewMemberName(e.target.value)}
-                            required
-                          />
-                          <input 
-                            type="email"
-                            placeholder="work-email@domain.com"
-                            className="p-2 border border-outline rounded-lg bg-surface text-on-surface text-sm"
-                            value={newMemberEmail}
-                            onChange={(e) => setNewMemberEmail(e.target.value)}
-                            required
-                          />
-                        </div>
-                        <button type="submit" className="bg-primary text-on-primary rounded-full px-5 py-2 text-xs font-semibold hover:bg-primary-container">
-                          Send Invite
-                        </button>
-                      </form>
                     </section>
                   )}
 

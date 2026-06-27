@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
 import { MarketplaceSidebar, MarketplaceMobileNav } from "./components/MarketplaceNav";
+import { supabase } from "../../supabaseClient";
 
 import { BentoCards } from "./components/BentoCards";
 import { SurplusCard } from "./components/SurplusCard";
@@ -8,7 +9,6 @@ import { DonationCard } from "./components/DonationCard";
 import { RequestPickupModal } from "./components/RequestPickupModal";
 import { NewRequestModal } from "./components/NewRequestModal";
 import { Toast } from "./components/Toast";
-import { mockDonations } from "./data/mockDonations.js";
 
 
 
@@ -17,46 +17,16 @@ function MarketplaceApp({ onLogout }) {
   const [darkMode, setDarkMode] = useState(false);
   const [activeTab, setActiveTab] = useState("Overview");
   
-  // Dashboard & Metrics State
-  const [activeRequestsCount, setActiveRequestsCount] = useState(3);
-  const [customRequests, setCustomRequests] = useState([
-    {
-      id: "FL-8905",
-      itemName: "Bulk Dry Goods",
-      category: "Produce",
-      urgency: "Medium",
-      quantity: 150,
-      quantityUnit: "lbs",
-      status: "Pending",
-      instructions: "Pending partner network dispatch.",
-      date: "Oct 14, 2023",
-      paymentMethod: "GoPay",
-    },
-    {
-      id: "FL-8810",
-      itemName: "Dairy & Bakery Assortment",
-      category: "Dairy",
-      urgency: "Low",
-      quantity: 20,
-      quantityUnit: "lbs",
-      status: "Delivered",
-      instructions: "Dairy & Bakery Assortment delivered safely.",
-      date: "Oct 12, 2023",
-      paymentMethod: "ShopeePay",
-    },
-    {
-      id: "FL-8755",
-      itemName: "Prepared Meals",
-      category: "Prepared Meals",
-      urgency: "High",
-      quantity: 50,
-      quantityUnit: "units",
-      status: "Rejected",
-      instructions: "Order rejected due to transport window mismatch.",
-      date: "Oct 10, 2023",
-      paymentMethod: "OVO",
-    }
-  ]);
+  // Auth & Profile State
+  const [currentUser, setCurrentUser] = useState(null);
+  const [currentProfile, setCurrentProfile] = useState(null);
+
+  // Dashboard & Metrics State (computed from real data)
+  const [customRequests, setCustomRequests] = useState([]);
+  const [isLoadingData, setIsLoadingData] = useState(true);
+
+  // Marketplace listings from Supabase
+  const [liveDonations, setLiveDonations] = useState([]);
 
   // Marketplace & Filtering States
   const [searchQuery, setSearchQuery] = useState("");
@@ -74,6 +44,51 @@ function MarketplaceApp({ onLogout }) {
   const [ratingStars, setRatingStars] = useState(0);
   const [hoverStars, setHoverStars] = useState(0);
 
+  // Complaint reporting states
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [reportingOrder, setReportingOrder] = useState(null);
+  const [reportType, setReportType] = useState("Spoiled/Bad Food");
+  const [reportPriority, setReportPriority] = useState("CRITICAL");
+  const [reportDescription, setReportDescription] = useState("");
+
+  // Computed metrics from real data
+  const activeRequestsCount = useMemo(() => 
+    customRequests.filter(r => r.status === "Pending" || r.status === "Pending Approval" || r.status === "Approved").length,
+    [customRequests]
+  );
+
+  const completedRequestsCount = useMemo(() => 
+    customRequests.filter(r => r.status === "Delivered" || r.status === "Completed").length,
+    [customRequests]
+  );
+
+  // Approximate total lbs from completed requests
+  const totalFoodReceivedLbs = useMemo(() => 
+    customRequests
+      .filter(r => r.status === "Delivered" || r.status === "Completed")
+      .reduce((sum, r) => sum + (Number(r.quantity) || 0), 0),
+    [customRequests]
+  );
+
+  // Meals = lbs * 4 (approx)
+  const totalMealsProvided = useMemo(() => Math.round(totalFoodReceivedLbs * 4), [totalFoodReceivedLbs]);
+  
+  // CO2e mitigated: ~2.5 kg per meal
+  const totalCo2Mitigated = useMemo(() => Math.round(totalMealsProvided * 2.5), [totalMealsProvided]);
+
+  // Top contributor (donor with most completed listings to us)
+  const topContributor = useMemo(() => {
+    const donorCounts = {};
+    customRequests
+      .filter(r => r.status === "Delivered" || r.status === "Completed")
+      .forEach(r => {
+        const donor = r.donorName || "Unknown Donor";
+        donorCounts[donor] = (donorCounts[donor] || 0) + (Number(r.quantity) || 0);
+      });
+    const sorted = Object.entries(donorCounts).sort((a, b) => b[1] - a[1]);
+    return sorted.length > 0 ? { name: sorted[0][0], quantity: sorted[0][1] } : null;
+  }, [customRequests]);
+
   // Sync Dark Mode class
   useEffect(() => {
     if (darkMode) {
@@ -83,10 +98,135 @@ function MarketplaceApp({ onLogout }) {
     }
   }, [darkMode]);
 
-  // Filter Marketplace Donations
+  // Load real-time data from Supabase
+  useEffect(() => {
+    async function loadData() {
+      setIsLoadingData(true);
+      try {
+        // 1. Get current user
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) { setIsLoadingData(false); return; }
+        setCurrentUser(user);
+
+        // 2. Fetch profile
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', user.id)
+          .maybeSingle();
+        if (profile) setCurrentProfile(profile);
+
+        // 3. Fetch this recipient's requests
+        const { data: dbRequests } = await supabase
+          .from('requests')
+          .select('*, donor:donor_id(name)')
+          .eq('recipient_id', user.id)
+          .order('created_at', { ascending: false });
+
+        if (dbRequests) {
+          setCustomRequests(dbRequests.map(r => ({
+            id: r.id,
+            itemName: r.item_name || r.request_text || 'Food Donation',
+            category: r.category || 'General',
+            urgency: r.urgency || 'Medium',
+            quantity: r.quantity || 0,
+            quantityUnit: r.quantity_unit || 'lbs',
+            status: r.status || 'Pending',
+            instructions: r.notes || r.instructions || '',
+            date: r.created_at ? new Date(r.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '',
+            paymentMethod: r.payment_method || null,
+            donorName: r.donor?.name || r.donor_name || 'Unknown Donor',
+            listingId: r.listing_id,
+          })));
+        }
+
+        // 4. Fetch active donor_listings for Marketplace
+        const { data: dbListings } = await supabase
+          .from('donor_listings')
+          .select('*, donor:donor_id(name)')
+          .eq('status', 'Active')
+          .order('created_at', { ascending: false });
+
+        if (dbListings && dbListings.length > 0) {
+          setLiveDonations(dbListings.map((l, idx) => ({
+            id: l.id,
+            title: l.contents || l.title || 'Food Donation',
+            category: l.category || 'General',
+            description: l.notes || l.description || `Surplus food available from ${l.donor?.name || 'a local donor'}.`,
+            distance: l.distance_km || (Math.random() * 5 + 0.3).toFixed(1) * 1,
+            quantity: l.quantity_kg || l.quantity || 0,
+            quantityUnit: l.quantity_unit || 'kg',
+            expiresInMinutes: l.expiration
+              ? Math.max(0, Math.round((new Date(l.expiration) - new Date()) / 60000))
+              : 1440,
+            expiresLabel: l.expiration
+              ? (() => {
+                  const mins = Math.round((new Date(l.expiration) - new Date()) / 60000);
+                  if (mins <= 0) return 'Expired';
+                  if (mins < 60) return `Expires in ${mins}m`;
+                  if (mins < 1440) return `Expires in ${Math.round(mins/60)}h`;
+                  return `Expires in ${Math.round(mins/1440)}d`;
+                })()
+              : 'Expires in 24h',
+            image: l.image || null,
+            locationName: l.location || l.donor?.name || 'Local Donor',
+            lat: l.lat || 40 + idx * 2,
+            lng: l.lng || 70 + idx * 2,
+          })));
+        } else {
+          setLiveDonations([]);
+        }
+
+      } catch (err) {
+        console.error('Failed to load marketplace data:', err);
+      } finally {
+        setIsLoadingData(false);
+      }
+    }
+    loadData();
+  }, []);
+
+  // Real-time subscription for new requests
+  useEffect(() => {
+    if (!currentUser) return;
+    const channel = supabase
+      .channel('marketplace-requests')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'requests',
+        filter: `recipient_id=eq.${currentUser.id}`
+      }, () => {
+        // Re-fetch on any change
+        supabase
+          .from('requests')
+          .select('*, donor:donor_id(name)')
+          .eq('recipient_id', currentUser.id)
+          .order('created_at', { ascending: false })
+          .then(({ data }) => {
+            if (data) setCustomRequests(data.map(r => ({
+              id: r.id,
+              itemName: r.item_name || r.request_text || 'Food Donation',
+              category: r.category || 'General',
+              urgency: r.urgency || 'Medium',
+              quantity: r.quantity || 0,
+              quantityUnit: r.quantity_unit || 'lbs',
+              status: r.status || 'Pending',
+              instructions: r.notes || r.instructions || '',
+              date: r.created_at ? new Date(r.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '',
+              paymentMethod: r.payment_method || null,
+              donorName: r.donor?.name || r.donor_name || 'Unknown Donor',
+              listingId: r.listing_id,
+            })));
+          });
+      })
+      .subscribe();
+    return () => supabase.removeChannel(channel);
+  }, [currentUser]);
+
+  // Filter Marketplace Donations (using live data from DB)
   const filteredDonations = useMemo(() => {
-    return mockDonations.filter((donation) => {
-      // 1. Search Query
+    return liveDonations.filter((donation) => {
       const query = searchQuery.toLowerCase().trim();
       const matchesSearch =
         query === "" ||
@@ -94,14 +234,11 @@ function MarketplaceApp({ onLogout }) {
         donation.description.toLowerCase().includes(query) ||
         donation.locationName.toLowerCase().includes(query);
 
-      // 2. Category
       const matchesCategory =
         category === "All Categories" || donation.category === category;
 
-      // 3. Distance
       const matchesDistance = donation.distance <= distance;
 
-      // 4. Quantity
       let matchesQuantity = true;
       if (quantityRange === "< 10") {
         matchesQuantity = donation.quantity < 10;
@@ -113,7 +250,7 @@ function MarketplaceApp({ onLogout }) {
 
       return matchesSearch && matchesCategory && matchesDistance && matchesQuantity;
     });
-  }, [searchQuery, category, distance, quantityRange]);
+  }, [liveDonations, searchQuery, category, distance, quantityRange]);
 
   // Sort Marketplace Donations
   const sortedDonations = useMemo(() => {
@@ -128,12 +265,13 @@ function MarketplaceApp({ onLogout }) {
     return list;
   }, [filteredDonations, sortMethod]);
 
-  // Get Top 3 Urgent Surplus for Overview
+  // Get Top 3 Urgent Surplus for Overview (from live DB data)
   const urgentSurplus = useMemo(() => {
-    return mockDonations
+    return liveDonations
       .filter((d) => !requestedPickups.includes(d.id))
+      .sort((a, b) => a.expiresInMinutes - b.expiresInMinutes)
       .slice(0, 3);
-  }, [requestedPickups]);
+  }, [liveDonations, requestedPickups]);
 
   // Pickup Confirmation Event Handler
   const handleConfirmPickup = (details) => {
@@ -210,6 +348,81 @@ function MarketplaceApp({ onLogout }) {
     });
   };
 
+  // Submit Incident Report/Complaint to Supabase
+  const handleSubmitReport = async (e) => {
+    e.preventDefault();
+    if (!reportingOrder) return;
+    
+    const complaintId = `#CMP-${Math.floor(1000 + Math.random() * 9000)}`;
+    const userInit = "SS"; // Sarah's Shelter
+    const reporter = "Sarah's Shelter (Recipient)";
+    
+    let icon = "warning";
+    if (reportType === "Spoiled/Bad Food") icon = "restaurant";
+    else if (reportType === "Storefront/Location Inaccessible") icon = "storefront";
+    
+    let priorityStyle = "bg-surface-container-highest text-on-surface-variant";
+    if (reportPriority === "CRITICAL") {
+      priorityStyle = "bg-error-container text-on-error-container";
+    } else if (reportPriority === "MEDIUM") {
+      priorityStyle = "bg-tertiary-fixed-dim text-on-tertiary-fixed-variant";
+    }
+    
+    const orderRefId = reportingOrder.id.startsWith("req-") 
+      ? "FL-" + reportingOrder.id.slice(4, 8) 
+      : reportingOrder.id;
+
+    const complaintRow = {
+      id: complaintId,
+      userInit,
+      reporter,
+      type: `${reportType} (Order #${orderRefId})`,
+      description: reportDescription,
+      icon,
+      priority: reportPriority,
+      priorityStyle,
+      status: "Open",
+      statusColor: "bg-outline-variant",
+      created_at: new Date().toISOString()
+    };
+
+    try {
+      const { error } = await supabase.from('complaints').insert([complaintRow]);
+      if (error) {
+        setToast({
+          message: `Failed to submit report: ${error.message}`,
+          type: "error"
+        });
+        return;
+      }
+      
+      // Post record to system activity feed
+      await supabase.from('activities').insert([{
+        type: 'alert',
+        icon: 'notification_important',
+        title: "Sarah's Shelter",
+        text: `reported storefront issue: ${reportType} on Order #${orderRefId}.`,
+        location: 'Storefront Alert',
+        time: 'Just now'
+      }]);
+      
+      setToast({
+        message: "Report successfully submitted to the Admin Center. We will review it immediately.",
+        type: "success"
+      });
+      setIsReportModalOpen(false);
+      setReportDescription("");
+      setReportType("Spoiled/Bad Food");
+      setReportPriority("CRITICAL");
+    } catch (err) {
+      console.error(err);
+      setToast({
+        message: "Failed to connect to server.",
+        type: "error"
+      });
+    }
+  };
+
   // Trigger report download alert
   const handleDownloadReport = () => {
     setToast({
@@ -270,7 +483,7 @@ function MarketplaceApp({ onLogout }) {
               <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
                 <div>
                   <h2 className="font-display-lg-mobile md:font-display-lg text-display-lg-mobile md:text-display-lg font-bold text-primary dark:text-primary-fixed-dim mb-2">
-                    Welcome Back, Sarah
+                    Welcome Back, {currentProfile?.name || currentUser?.email?.split('@')[0] || 'Guest'}
                   </h2>
                   <p className="font-body-lg text-body-lg text-on-surface-variant dark:text-outline-variant">
                     Here's an overview of your community impact and current requests.
@@ -286,7 +499,11 @@ function MarketplaceApp({ onLogout }) {
               </div>
 
               {/* Bento Grid Analytics */}
-              <BentoCards activeRequestsCount={activeRequestsCount} />
+              <BentoCards
+                activeRequestsCount={activeRequestsCount}
+                totalMeals={totalMealsProvided}
+                completedCount={completedRequestsCount}
+              />
 
               {/* Urgent Surplus Section */}
               <div className="mt-4">
@@ -626,7 +843,18 @@ function MarketplaceApp({ onLogout }) {
                               </div>
                             </div>
                             
-                            <div className="flex justify-end gap-3 border-t border-outline-variant/30 pt-3">
+                             <div className="flex justify-end gap-3 border-t border-outline-variant/30 pt-3">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReportingOrder(activeClaim);
+                                  setIsReportModalOpen(true);
+                                }}
+                                className="font-label-md text-label-md px-5 py-2.5 rounded-full font-semibold border border-error text-error hover:bg-error/5 transition-all shadow-sm active:scale-95 flex items-center gap-1.5 mr-auto"
+                              >
+                                <span className="material-symbols-outlined text-[18px]">report</span>
+                                Report Bad Food / Issue
+                              </button>
                               <button
                                 type="button"
                                 disabled={ratingStars === 0}
@@ -701,23 +929,38 @@ function MarketplaceApp({ onLogout }) {
                         {req.itemName} ({req.quantity} {req.quantityUnit})
                       </p>
                       
-                      {req.status === "Rejected" ? (
-                        <button 
-                          onClick={() => setToast({ message: `Reason for rejection: ${req.instructions}. Payment: ${req.paymentMethod || "N/A"}`, type: "error" })}
-                          className="font-label-sm text-label-sm text-primary dark:text-primary-fixed-dim hover:underline flex items-center gap-1 font-semibold"
-                        >
-                          View Reason 
-                          <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>arrow_forward</span>
-                        </button>
-                      ) : (
-                        <button 
-                          onClick={() => setToast({ message: `Order details: ${req.itemName}. Status: ${req.status}. Payment: ${req.paymentMethod || "N/A"}. Notes: ${req.instructions}`, type: "info" })}
-                          className="font-label-sm text-label-sm text-primary dark:text-primary-fixed-dim hover:underline flex items-center gap-1 font-semibold"
-                        >
-                          View Details 
-                          <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>arrow_forward</span>
-                        </button>
-                      )}
+                      <div className="flex justify-between items-center mt-2 pt-2 border-t border-outline-variant/10">
+                        {req.status === "Rejected" ? (
+                          <button 
+                            onClick={() => setToast({ message: `Reason for rejection: ${req.instructions}. Payment: ${req.paymentMethod || "N/A"}`, type: "error" })}
+                            className="font-label-sm text-label-sm text-primary dark:text-primary-fixed-dim hover:underline flex items-center gap-1 font-semibold"
+                          >
+                            View Reason 
+                            <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>arrow_forward</span>
+                          </button>
+                        ) : (
+                          <button 
+                            onClick={() => setToast({ message: `Order details: ${req.itemName}. Status: ${req.status}. Payment: ${req.paymentMethod || "N/A"}. Notes: ${req.instructions}`, type: "info" })}
+                            className="font-label-sm text-label-sm text-primary dark:text-primary-fixed-dim hover:underline flex items-center gap-1 font-semibold"
+                          >
+                            View Details 
+                            <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>arrow_forward</span>
+                          </button>
+                        )}
+                        
+                        {req.status === "Delivered" && (
+                          <button 
+                            onClick={() => {
+                              setReportingOrder(req);
+                              setIsReportModalOpen(true);
+                            }}
+                            className="font-label-sm text-label-sm text-error hover:underline flex items-center gap-1 font-semibold"
+                          >
+                            <span className="material-symbols-outlined text-[16px]">report</span>
+                            Report Issue
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -746,28 +989,30 @@ function MarketplaceApp({ onLogout }) {
                       <span className="material-symbols-outlined text-base">monitoring</span>
                       Lifetime Impact
                     </div>
-                    <h3 className="font-headline-xl text-headline-xl text-on-surface dark:text-inverse-on-surface mb-1 font-bold">12,450 lbs</h3>
-                    <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline-variant">Total food rescued to date</p>
+                    <h3 className="font-headline-xl text-headline-xl text-on-surface dark:text-inverse-on-surface mb-1 font-bold">
+                    {totalFoodReceivedLbs > 0 ? `${totalFoodReceivedLbs.toLocaleString()} lbs` : '0 lbs'}
+                  </h3>
+                  <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline-variant">Total food rescued to date</p>
                   </div>
                   <div className="mt-8 flex items-end gap-4">
                     <div className="h-2 w-full bg-surface-container-high dark:bg-inverse-surface/30 rounded-full overflow-hidden">
-                      <div className="h-full bg-primary dark:bg-primary-fixed-dim rounded-full w-[85%]"></div>
+                      <div className="h-full bg-primary dark:bg-primary-fixed-dim rounded-full" style={{ width: `${Math.min(100, (totalFoodReceivedLbs / 10000) * 100)}%` }}></div>
                     </div>
-                    <span className="font-label-md text-label-md text-primary dark:text-primary-fixed-dim shrink-0">85% to goal</span>
+                    <span className="font-label-md text-label-md text-primary dark:text-primary-fixed-dim shrink-0">{Math.min(100, Math.round((totalFoodReceivedLbs / 10000) * 100))}% to goal</span>
                   </div>
                 </div>
 
                 {/* Secondary Stat Card 1 */}
                 <div className="bg-surface dark:bg-inverse-surface/10 shadow-level-2 border border-outline-variant dark:border-outline/30 rounded-xl p-8 hover:-translate-y-1 transition-transform duration-300 flex flex-col justify-center items-center text-center">
                   <span className="material-symbols-outlined text-4xl text-secondary-container dark:text-secondary-fixed-dim mb-4" style={{ fontVariationSettings: "'FILL' 1" }}>restaurant</span>
-                  <h4 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface mb-1 font-bold">10,375</h4>
+                  <h4 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface mb-1 font-bold">{totalMealsProvided.toLocaleString()}</h4>
                   <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline-variant">Meals Provided</p>
                 </div>
 
                 {/* Secondary Stat Card 2 */}
                 <div className="bg-surface dark:bg-inverse-surface/10 shadow-level-2 border border-outline-variant dark:border-outline/30 rounded-xl p-8 hover:-translate-y-1 transition-transform duration-300 flex flex-col justify-center items-center text-center">
                   <span className="material-symbols-outlined text-4xl text-primary-container dark:text-primary-fixed-dim mb-4" style={{ fontVariationSettings: "'FILL' 1" }}>co2</span>
-                  <h4 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface mb-1 font-bold">4,200 kg</h4>
+                  <h4 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface mb-1 font-bold">{totalCo2Mitigated.toLocaleString()} kg</h4>
                   <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline-variant">CO2e Mitigated</p>
                 </div>
 
@@ -775,10 +1020,14 @@ function MarketplaceApp({ onLogout }) {
                 <div className="md:col-span-2 bg-surface dark:bg-inverse-surface/10 shadow-level-2 border border-outline-variant dark:border-outline/30 rounded-xl p-8 hover:-translate-y-1 transition-transform duration-300 flex items-center justify-between">
                   <div>
                     <h4 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface mb-2 font-semibold">Top Contributor</h4>
-                    <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline-variant">Whole Foods Market - Downtown</p>
+                    <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline-variant">
+                      {topContributor ? topContributor.name : (customRequests.length > 0 ? 'Data loading...' : 'No completed orders yet')}
+                    </p>
                   </div>
                   <div className="text-right font-bold">
-                    <p className="font-headline-xl text-headline-xl text-primary dark:text-primary-fixed-dim mb-1">3,200 lbs</p>
+                    <p className="font-headline-xl text-headline-xl text-primary dark:text-primary-fixed-dim mb-1">
+                      {topContributor ? `${topContributor.quantity} lbs` : '—'}
+                    </p>
                     <p className="font-label-sm text-label-sm text-on-surface-variant dark:text-outline-variant uppercase tracking-wider">Total Donated</p>
                   </div>
                 </div>
@@ -806,78 +1055,41 @@ function MarketplaceApp({ onLogout }) {
                         </tr>
                       </thead>
                       <tbody className="font-body-md text-body-md text-on-surface dark:text-inverse-on-surface">
-                        {/* Row 1 */}
-                        <tr className="border-b border-outline-variant/50 dark:border-outline/10 hover:bg-surface-container-lowest dark:hover:bg-inverse-surface/30 transition-colors">
-                          <td className="py-4 px-6">Oct 24, 2023</td>
-                          <td className="py-4 px-6 font-medium">Trader Joe's - Westside</td>
-                          <td className="py-4 px-6">
-                            <span className="inline-flex items-center gap-1 bg-surface-container dark:bg-inverse-surface/40 text-on-surface dark:text-inverse-on-surface px-2.5 py-1 rounded-md text-sm font-medium">
-                              <span className="material-symbols-outlined text-[16px]">egg</span>
-                              Dairy &amp; Eggs
-                            </span>
-                          </td>
-                          <td className="py-4 px-6 font-semibold">120 lbs</td>
-                          <td className="py-4 px-6 text-right">
-                            <span className="inline-flex items-center gap-1 text-primary dark:text-primary-fixed-dim font-bold">
-                              <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                              Received
-                            </span>
-                          </td>
-                        </tr>
-                        {/* Row 2 */}
-                        <tr className="border-b border-outline-variant/50 dark:border-outline/10 hover:bg-surface-container-lowest dark:hover:bg-inverse-surface/30 transition-colors">
-                          <td className="py-4 px-6">Oct 22, 2023</td>
-                          <td className="py-4 px-6 font-medium">Local Farmers Market</td>
-                          <td className="py-4 px-6">
-                            <span className="inline-flex items-center gap-1 bg-surface-container dark:bg-inverse-surface/40 text-on-surface dark:text-inverse-on-surface px-2.5 py-1 rounded-md text-sm font-medium">
-                              <span className="material-symbols-outlined text-[16px]">nutrition</span>
-                              Produce
-                            </span>
-                          </td>
-                          <td className="py-4 px-6 font-semibold">350 lbs</td>
-                          <td className="py-4 px-6 text-right">
-                            <span className="inline-flex items-center gap-1 text-primary dark:text-primary-fixed-dim font-bold">
-                              <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                              Received
-                            </span>
-                          </td>
-                        </tr>
-                        {/* Row 3 */}
-                        <tr className="border-b border-outline-variant/50 dark:border-outline/10 hover:bg-surface-container-lowest dark:hover:bg-inverse-surface/30 transition-colors">
-                          <td className="py-4 px-6">Oct 18, 2023</td>
-                          <td className="py-4 px-6 font-medium">Target - Central</td>
-                          <td className="py-4 px-6">
-                            <span className="inline-flex items-center gap-1 bg-surface-container dark:bg-inverse-surface/40 text-on-surface dark:text-inverse-on-surface px-2.5 py-1 rounded-md text-sm font-medium">
-                              <span className="material-symbols-outlined text-[16px]">bakery_dining</span>
-                              Bakery
-                            </span>
-                          </td>
-                          <td className="py-4 px-6 font-semibold">85 lbs</td>
-                          <td className="py-4 px-6 text-right">
-                            <span className="inline-flex items-center gap-1 text-primary dark:text-primary-fixed-dim font-bold">
-                              <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                              Received
-                            </span>
-                          </td>
-                        </tr>
-                        {/* Row 4 */}
-                        <tr className="hover:bg-surface-container-lowest dark:hover:bg-inverse-surface/30 transition-colors">
-                          <td className="py-4 px-6">Oct 15, 2023</td>
-                          <td className="py-4 px-6 font-medium">Whole Foods Market</td>
-                          <td className="py-4 px-6">
-                            <span className="inline-flex items-center gap-1 bg-surface-container dark:bg-inverse-surface/40 text-on-surface dark:text-inverse-on-surface px-2.5 py-1 rounded-md text-sm font-medium">
-                              <span className="material-symbols-outlined text-[16px]">kitchen</span>
-                              Prepared Foods
-                            </span>
-                          </td>
-                          <td className="py-4 px-6 font-semibold">210 lbs</td>
-                          <td className="py-4 px-6 text-right">
-                            <span className="inline-flex items-center gap-1 text-primary dark:text-primary-fixed-dim font-bold">
-                              <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                              Received
-                            </span>
-                          </td>
-                        </tr>
+                        {customRequests.length === 0 ? (
+                          <tr>
+                            <td colSpan="5" className="py-12 text-center text-on-surface-variant dark:text-outline-variant font-body-md">
+                              No request history yet. Browse the Marketplace to claim your first donation!
+                            </td>
+                          </tr>
+                        ) : (
+                          customRequests.slice(0, 10).map((req, idx) => (
+                            <tr key={req.id} className={`${idx < customRequests.length - 1 ? 'border-b border-outline-variant/50 dark:border-outline/10' : ''} hover:bg-surface-container-lowest dark:hover:bg-inverse-surface/30 transition-colors`}>
+                              <td className="py-4 px-6">{req.date}</td>
+                              <td className="py-4 px-6 font-medium">{req.donorName || '—'}</td>
+                              <td className="py-4 px-6">
+                                <span className="inline-flex items-center gap-1 bg-surface-container dark:bg-inverse-surface/40 text-on-surface dark:text-inverse-on-surface px-2.5 py-1 rounded-md text-sm font-medium">
+                                  <span className="material-symbols-outlined text-[16px]">category</span>
+                                  {req.category}
+                                </span>
+                              </td>
+                              <td className="py-4 px-6 font-semibold">{req.quantity} {req.quantityUnit}</td>
+                              <td className="py-4 px-6 text-right">
+                                <span className={`inline-flex items-center gap-1 font-bold ${
+                                  req.status === 'Delivered' || req.status === 'Completed'
+                                    ? 'text-primary dark:text-primary-fixed-dim'
+                                    : req.status === 'Rejected'
+                                    ? 'text-error'
+                                    : 'text-on-surface-variant dark:text-outline-variant'
+                                }`}>
+                                  <span className="material-symbols-outlined text-[18px]">
+                                    {req.status === 'Delivered' || req.status === 'Completed' ? 'check_circle' : req.status === 'Rejected' ? 'cancel' : 'pending'}
+                                  </span>
+                                  {req.status}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -913,6 +1125,99 @@ function MarketplaceApp({ onLogout }) {
           type={toast.type}
           onClose={() => setToast(null)}
         />
+      )}
+
+      {/* Report Issue Modal */}
+      {isReportModalOpen && reportingOrder && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 transition-all duration-300">
+          <div className="bg-surface dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-2xl max-w-md w-full p-6 md:p-8 shadow-level-5 animate-fade-in relative text-on-surface dark:text-inverse-on-surface">
+            <button 
+              onClick={() => setIsReportModalOpen(false)}
+              className="absolute top-4 right-4 text-on-surface-variant dark:text-zinc-400 hover:bg-surface-container dark:hover:bg-zinc-800 p-1.5 rounded-full transition-colors"
+            >
+              <span className="material-symbols-outlined text-[20px]">close</span>
+            </button>
+
+            <div className="flex items-center gap-3 mb-6">
+              <div className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-950/40 text-red-650 dark:text-red-400 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[28px]">report_problem</span>
+              </div>
+              <div>
+                <h3 className="font-headline-lg text-headline-lg font-bold text-on-surface dark:text-white">Report Storefront/Food Issue</h3>
+                <p className="text-xs text-on-surface-variant dark:text-zinc-400 mt-0.5">Order #{reportingOrder.id.startsWith("req-") ? "FL-" + reportingOrder.id.slice(4, 8) : reportingOrder.id} • {reportingOrder.itemName}</p>
+              </div>
+            </div>
+
+            <form onSubmit={handleSubmitReport} className="space-y-5">
+              <div>
+                <label className="block text-xs font-bold text-on-surface dark:text-zinc-300 uppercase tracking-wider mb-2">Issue Type</label>
+                <select
+                  value={reportType}
+                  onChange={(e) => setReportType(e.target.value)}
+                  className="w-full rounded-lg border-outline-variant dark:border-zinc-700 bg-surface-container-lowest dark:bg-zinc-800 text-on-surface dark:text-white text-sm focus:ring-primary focus:border-primary p-3 transition-colors cursor-pointer"
+                >
+                  <option value="Spoiled/Bad Food">Spoiled/Bad Food (Makanan Tidak Layak)</option>
+                  <option value="Incorrect Quantity">Incorrect Quantity (Jumlah Salah)</option>
+                  <option value="Expired Items">Expired Items (Barang Kedaluwarsa)</option>
+                  <option value="Damaged Packaging">Damaged Packaging (Kemasan Rusak)</option>
+                  <option value="Storefront/Location Inaccessible">Storefront/Location Inaccessible (Lokasi Tidak Dapat Diakses)</option>
+                  <option value="Other">Other (Lainnya)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-on-surface dark:text-zinc-300 uppercase tracking-wider mb-2">Severity Level</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { value: "LOW", label: "Low", color: "border-zinc-350 dark:border-zinc-700 text-zinc-500", activeColor: "bg-zinc-100 border-zinc-500 dark:bg-zinc-800 text-zinc-300" },
+                    { value: "MEDIUM", label: "Medium", color: "border-orange-350 text-orange-650 dark:text-orange-400", activeColor: "bg-orange-50 border-orange-500 dark:bg-orange-950/20 text-orange-400" },
+                    { value: "CRITICAL", label: "Critical", color: "border-red-350 text-red-650 dark:text-red-400", activeColor: "bg-red-50 border-red-500 dark:bg-red-950/20 text-red-400" }
+                  ].map(lvl => (
+                    <button
+                      key={lvl.value}
+                      type="button"
+                      onClick={() => setReportPriority(lvl.value)}
+                      className={`py-2 px-3 text-xs font-semibold rounded-lg border text-center transition-all ${
+                        reportPriority === lvl.value ? lvl.activeColor : `${lvl.color} hover:bg-slate-50 dark:hover:bg-zinc-800`
+                      }`}
+                    >
+                      {lvl.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-on-surface dark:text-zinc-300 uppercase tracking-wider mb-2">Detailed Description</label>
+                <textarea
+                  value={reportDescription}
+                  onChange={(e) => setReportDescription(e.target.value)}
+                  required
+                  rows={4}
+                  placeholder="Explain the issue in detail (e.g. food was spoiled/expired, location closed...)"
+                  className="w-full rounded-lg border-outline-variant dark:border-zinc-700 bg-surface-container-lowest dark:bg-zinc-800 text-on-surface dark:text-white text-sm focus:ring-primary focus:border-primary p-3 transition-colors resize-none"
+                />
+              </div>
+
+              <div className="flex gap-3 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setIsReportModalOpen(false)}
+                  className="flex-1 py-3 border border-outline-variant dark:border-zinc-700 rounded-full text-sm font-semibold hover:bg-surface-container dark:hover:bg-zinc-800 text-on-surface-variant dark:text-zinc-400 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white rounded-full text-sm font-semibold transition-all shadow-md active:scale-95 flex items-center justify-center gap-1.5"
+                >
+                  <span className="material-symbols-outlined text-[18px]">send</span>
+                  Submit Report
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

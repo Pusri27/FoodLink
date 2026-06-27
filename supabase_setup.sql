@@ -165,17 +165,17 @@ DROP POLICY IF EXISTS "Contact messages are viewable by everyone." ON public.con
 CREATE POLICY "Contact messages are viewable by everyone." ON public.contact_messages FOR SELECT USING (true);
 
 
--- 6. Create complaints table
 CREATE TABLE IF NOT EXISTS public.complaints (
   id TEXT PRIMARY KEY,
-  userInit TEXT,
+  "userInit" TEXT,
   reporter TEXT,
   type TEXT,
+  description TEXT,
   icon TEXT,
   priority TEXT,
-  priorityStyle TEXT,
+  "priorityStyle" TEXT,
   status TEXT,
-  statusColor TEXT,
+  "statusColor" TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
@@ -230,14 +230,11 @@ CREATE TABLE IF NOT EXISTS public.matches (
   score INT NOT NULL,
   level TEXT NOT NULL,
   donor TEXT NOT NULL,
-  donorSub TEXT NOT NULL,
-  donorsub TEXT,
+  "donorSub" TEXT NOT NULL,
   recipient TEXT NOT NULL,
-  recipientSub TEXT NOT NULL,
-  recipientsub TEXT,
+  "recipientSub" TEXT NOT NULL,
   status TEXT NOT NULL,
-  statusStyle TEXT NOT NULL,
-  statusstyle TEXT,
+  "statusStyle" TEXT NOT NULL,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
@@ -489,4 +486,64 @@ BEGIN
     ALTER PUBLICATION supabase_realtime ADD TABLE public.applications;
   END IF;
 END $$;
+
+-- 18. Create storage buckets for avatars and listings
+INSERT INTO storage.buckets (id, name, public) 
+VALUES ('avatars', 'avatars', true) 
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO storage.buckets (id, name, public) 
+VALUES ('listings', 'listings', true) 
+ON CONFLICT (id) DO NOTHING;
+
+-- Policies for public access to avatars bucket
+DROP POLICY IF EXISTS "Public Access Avatars" ON storage.objects;
+CREATE POLICY "Public Access Avatars" ON storage.objects FOR SELECT USING (bucket_id = 'avatars');
+
+DROP POLICY IF EXISTS "Upload Access Avatars" ON storage.objects;
+CREATE POLICY "Upload Access Avatars" ON storage.objects FOR INSERT WITH CHECK (bucket_id = 'avatars');
+
+DROP POLICY IF EXISTS "Update Access Avatars" ON storage.objects;
+CREATE POLICY "Update Access Avatars" ON storage.objects FOR UPDATE USING (bucket_id = 'avatars');
+
+-- Policies for public access to listings bucket
+DROP POLICY IF EXISTS "Public Access Listings" ON storage.objects;
+CREATE POLICY "Public Access Listings" ON storage.objects FOR SELECT USING (bucket_id = 'listings');
+
+DROP POLICY IF EXISTS "Upload Access Listings" ON storage.objects;
+CREATE POLICY "Upload Access Listings" ON storage.objects FOR INSERT WITH CHECK (bucket_id = 'listings');
+
+DROP POLICY IF EXISTS "Update Access Listings" ON storage.objects;
+CREATE POLICY "Update Access Listings" ON storage.objects FOR UPDATE USING (bucket_id = 'listings');
+
+
+-- 19. Migration/Fix for camelCase columns
+DO $$
+BEGIN
+  -- Fix complaints table columns
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='complaints' AND column_name='userinit') THEN
+    ALTER TABLE public.complaints RENAME COLUMN userinit TO "userInit";
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='complaints' AND column_name='description') THEN
+    ALTER TABLE public.complaints ADD COLUMN description TEXT;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='complaints' AND column_name='prioritystyle') THEN
+    ALTER TABLE public.complaints RENAME COLUMN prioritystyle TO "priorityStyle";
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='complaints' AND column_name='statuscolor') THEN
+    ALTER TABLE public.complaints RENAME COLUMN statuscolor TO "statusColor";
+  END IF;
+
+  -- Fix matches table columns
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='matches' AND column_name='donorsub') THEN
+    ALTER TABLE public.matches RENAME COLUMN donorsub TO "donorSub";
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='matches' AND column_name='recipientsub') THEN
+    ALTER TABLE public.matches RENAME COLUMN recipientsub TO "recipientSub";
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='matches' AND column_name='statusstyle') THEN
+    ALTER TABLE public.matches RENAME COLUMN statusstyle TO "statusStyle";
+  END IF;
+END $$;
+
 
