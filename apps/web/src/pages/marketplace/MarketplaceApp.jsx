@@ -1156,12 +1156,12 @@ function MarketplaceApp({ onLogout }) {
                   onChange={(e) => setReportType(e.target.value)}
                   className="w-full rounded-lg border-outline-variant dark:border-zinc-700 bg-surface-container-lowest dark:bg-zinc-800 text-on-surface dark:text-white text-sm focus:ring-primary focus:border-primary p-3 transition-colors cursor-pointer"
                 >
-                  <option value="Spoiled/Bad Food">Spoiled/Bad Food (Makanan Tidak Layak)</option>
-                  <option value="Incorrect Quantity">Incorrect Quantity (Jumlah Salah)</option>
-                  <option value="Expired Items">Expired Items (Barang Kedaluwarsa)</option>
-                  <option value="Damaged Packaging">Damaged Packaging (Kemasan Rusak)</option>
-                  <option value="Storefront/Location Inaccessible">Storefront/Location Inaccessible (Lokasi Tidak Dapat Diakses)</option>
-                  <option value="Other">Other (Lainnya)</option>
+                  <option value="Spoiled/Bad Food">Spoiled/Bad Food</option>
+                  <option value="Incorrect Quantity">Incorrect Quantity</option>
+                  <option value="Expired Items">Expired Items</option>
+                  <option value="Damaged Packaging">Damaged Packaging</option>
+                  <option value="Storefront/Location Inaccessible">Storefront/Location Inaccessible</option>
+                  <option value="Other">Other</option>
                 </select>
               </div>
 

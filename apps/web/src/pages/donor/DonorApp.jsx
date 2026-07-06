@@ -468,7 +468,7 @@ function DonorApp({ onLogout }) {
       console.error('Failed to update status:', error);
       // Revert on failure
       setListings(prev => prev.map(l => l.id === id ? { ...l, status: item.status } : l));
-      triggerAlert('Gagal mengubah status. Coba lagi.');
+      triggerAlert('Failed to update status. Please try again.');
     } else {
       try {
         await supabase.from('activities').insert([{
@@ -643,7 +643,7 @@ function DonorApp({ onLogout }) {
         location,
         image: finalImageUrl,
       }).eq('id', cleanId);
-      if (error) { triggerAlert(`Gagal update: ${error.message}`); return; }
+      if (error) { triggerAlert(`Failed to update: ${error.message}`); return; }
       try {
         await supabase.from('activities').insert([{
           type: 'check',
@@ -659,7 +659,7 @@ function DonorApp({ onLogout }) {
       triggerAlert(`Listing ${editModeId} updated successfully!`);
       setEditModeId(null);
     } else {
-      if (!currentUserId) { triggerAlert('Sesi tidak valid. Silakan login ulang.'); return; }
+      if (!currentUserId) { triggerAlert('Session invalid. Please log in again.'); return; }
       // Insert new into Supabase
       const newId = `FL-${Math.floor(1000 + Math.random() * 9000)}`;
       const { error } = await supabase.from('donor_listings').insert([{
@@ -676,7 +676,7 @@ function DonorApp({ onLogout }) {
         location,
         image: finalImageUrl,
       }]);
-      if (error) { triggerAlert(`Gagal membuat listing: ${error.message}`); return; }
+      if (error) { triggerAlert(`Failed to create listing: ${error.message}`); return; }
       try {
         await supabase.from('activities').insert([{
           type: 'collection',
@@ -1016,7 +1016,7 @@ function DonorApp({ onLogout }) {
         mission_statement: mission,
       }).eq('id', currentUserId);
       if (error) {
-        triggerAlert(`Gagal update profil: ${error.message}`);
+        triggerAlert(`Failed to update profile: ${error.message}`);
         return;
       }
     }
@@ -1032,7 +1032,7 @@ function DonorApp({ onLogout }) {
         contact_email: contactEmail
       }).eq('id', currentUserId);
       if (error) {
-        triggerAlert(`Gagal update kontak: ${error.message}`);
+        triggerAlert(`Failed to update contact details: ${error.message}`);
         return;
       }
     }
@@ -1050,7 +1050,7 @@ function DonorApp({ onLogout }) {
     }
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     if (error) {
-      triggerAlert(`Gagal memperbarui password: ${error.message}`);
+      triggerAlert(`Failed to update password: ${error.message}`);
     } else {
       triggerAlert("Success: Password updated successfully.");
       setIsEditingPassword(false);
@@ -1069,7 +1069,7 @@ function DonorApp({ onLogout }) {
         notification_settings: updatedNotifs
       }).eq('id', currentUserId);
       if (error) {
-        triggerAlert(`Gagal memperbarui 2FA: ${error.message}`);
+        triggerAlert(`Failed to update 2-Factor Authentication: ${error.message}`);
         return;
       }
     }
@@ -1084,7 +1084,7 @@ function DonorApp({ onLogout }) {
         notification_settings: updated
       }).eq('id', currentUserId);
       if (error) {
-        triggerAlert(`Gagal memperbarui notifikasi: ${error.message}`);
+        triggerAlert(`Failed to update notification settings: ${error.message}`);
         return;
       }
     }
@@ -1103,7 +1103,7 @@ function DonorApp({ onLogout }) {
         pickup_addresses: updated
       }).eq('id', currentUserId);
       if (error) {
-        triggerAlert(`Gagal menyimpan alamat: ${error.message}`);
+        triggerAlert(`Failed to save warehouse address: ${error.message}`);
         return;
       }
     }
@@ -1118,7 +1118,7 @@ function DonorApp({ onLogout }) {
         pickup_addresses: updated
       }).eq('id', currentUserId);
       if (error) {
-        triggerAlert(`Gagal menghapus alamat: ${error.message}`);
+        triggerAlert(`Failed to delete address: ${error.message}`);
         return;
       }
     }
@@ -1137,7 +1137,7 @@ function DonorApp({ onLogout }) {
         team_members: updated
       }).eq('id', currentUserId);
       if (error) {
-        triggerAlert(`Gagal mengundang anggota tim: ${error.message}`);
+        triggerAlert(`Failed to invite team member: ${error.message}`);
         return;
       }
     }

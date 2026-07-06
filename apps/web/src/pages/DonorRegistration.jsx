@@ -6,15 +6,32 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputRef = useRef(null);
+  const avatarInputRef = useRef(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [avatarPreview, setAvatarPreview] = useState(null);
+  
+  // Custom Toast state
+  const [toast, setToast] = useState({ show: false, message: "", type: "error" });
+  
+  const showToast = (message, type = "error") => {
+    setToast({ show: true, message, type });
+    setTimeout(() => {
+      setToast((prev) => (prev.message === message ? { ...prev, show: false } : prev));
+    }, 4000);
+  };
+
   const [formData, setFormData] = useState({
     email: "",
     password: "",
+    confirmPassword: "",
     businessName: "",
     businessCategory: "",
     businessAddress: "",
     taxId: "",
     permits: null,
+    avatarFile: null,
     surplusTypes: [],
     pickupStart: "",
     pickupEnd: "",
@@ -24,13 +41,48 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
     const file = e.target.files[0];
     if (file) {
       if (file.size > 5 * 1024 * 1024) {
-        alert("File size exceeds 5MB limit.");
+        showToast("File size exceeds 5MB limit.", "error");
         return;
       }
       setFormData((prev) => ({
         ...prev,
         permits: file,
       }));
+    }
+  };
+
+  const handleAvatarChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      if (file.size > 2 * 1024 * 1024) {
+        showToast("Profile picture size exceeds 2MB limit.", "error");
+        return;
+      }
+      if (!file.type.startsWith("image/")) {
+        showToast("Please upload a valid image file.", "error");
+        return;
+      }
+      setFormData((prev) => ({
+        ...prev,
+        avatarFile: file,
+      }));
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setAvatarPreview(reader.result);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const removeAvatar = (e) => {
+    e.stopPropagation();
+    setFormData((prev) => ({
+      ...prev,
+      avatarFile: null,
+    }));
+    setAvatarPreview(null);
+    if (avatarInputRef.current) {
+      avatarInputRef.current.value = "";
     }
   };
 
@@ -49,7 +101,7 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
     const file = e.dataTransfer.files[0];
     if (file) {
       if (file.size > 5 * 1024 * 1024) {
-        alert("File size exceeds 5MB limit.");
+        showToast("File size exceeds 5MB limit.", "error");
         return;
       }
       setFormData((prev) => ({
@@ -62,6 +114,12 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
   const triggerFileInput = () => {
     if (fileInputRef.current) {
       fileInputRef.current.click();
+    }
+  };
+
+  const triggerAvatarInput = () => {
+    if (avatarInputRef.current) {
+      avatarInputRef.current.click();
     }
   };
 
@@ -97,8 +155,29 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
   const handleNext = async () => {
     if (currentStep < 3) {
       if (currentStep === 1) {
-        if (!formData.email || !formData.password || !formData.businessName) {
-          alert("Please fill in email, password, and legal business name.");
+        if (!formData.email || !formData.password || !formData.confirmPassword || !formData.businessName || !formData.businessCategory || !formData.businessAddress) {
+          showToast("Please fill in all Business Information fields.", "error");
+          return;
+        }
+        if (!formData.avatarFile) {
+          showToast("Please upload your Business/Company Profile Picture.", "error");
+          return;
+        }
+        if (formData.password !== formData.confirmPassword) {
+          showToast("Passwords do not match.", "error");
+          return;
+        }
+        if (formData.password.length < 6) {
+          showToast("Password must be at least 6 characters.", "error");
+          return;
+        }
+      } else if (currentStep === 2) {
+        if (!formData.taxId) {
+          showToast("Corporate Tax ID / EIN is required.", "error");
+          return;
+        }
+        if (!formData.permits) {
+          showToast("Health & Safety Permits are required.", "error");
           return;
         }
       }
@@ -119,6 +198,38 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
           throw new Error("Registration failed. Please try again.");
         }
 
+        let avatarUrl = "";
+        if (formData.avatarFile) {
+          const fileExt = formData.avatarFile.name.split('.').pop();
+          const filePath = `${authData.user.id}/avatar_${Date.now()}.${fileExt}`;
+          const { error: uploadError } = await supabase.storage
+            .from('avatars')
+            .upload(filePath, formData.avatarFile, { upsert: true });
+          
+          if (!uploadError) {
+            const { data } = supabase.storage.from('avatars').getPublicUrl(filePath);
+            avatarUrl = data.publicUrl;
+          } else {
+            console.warn("Avatar upload failed, continuing with empty avatar:", uploadError);
+          }
+        }
+
+        let permitUrl = "";
+        if (formData.permits) {
+          const fileExt = formData.permits.name.split('.').pop();
+          const filePath = `${authData.user.id}/permit_${Date.now()}.${fileExt}`;
+          const { error: uploadError } = await supabase.storage
+            .from('avatars')
+            .upload(filePath, formData.permits, { upsert: true });
+          
+          if (!uploadError) {
+            const { data } = supabase.storage.from('avatars').getPublicUrl(filePath);
+            permitUrl = data.publicUrl;
+          } else {
+            console.warn("Permits upload failed:", uploadError);
+          }
+        }
+
         const { error: profileError } = await supabase
           .from("profiles")
           .upsert({
@@ -129,6 +240,8 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
             business_category: formData.businessCategory,
             business_address: formData.businessAddress,
             tax_id: formData.taxId,
+            avatar: avatarUrl,
+            permit_url: permitUrl,
             surplus_types: formData.surplusTypes,
             pickup_start: formData.pickupStart,
             pickup_end: formData.pickupEnd,
@@ -149,10 +262,12 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
           location: formData.businessAddress ? formData.businessAddress.split(",")[0] : "Online"
         });
 
-        alert("Registration successful! You can now log in.");
-        setCurrentPage("login");
+        showToast("Registration successful! Redirecting to Home page...", "success");
+        setTimeout(() => {
+          setCurrentPage("home");
+        }, 1500);
       } catch (err) {
-        alert("Registration Error: " + err.message);
+        showToast("Registration Error: " + err.message, "error");
       } finally {
         setIsSubmitting(false);
       }
@@ -410,7 +525,7 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
                 <span
                   className={`font-label-sm text-label-sm ${currentStep === 3 ? "text-on-surface font-bold" : "text-on-surface-variant"}`}
                 >
-                  Logistics
+                  Waiting Approval
                 </span>
               </div>
             </div>
@@ -426,9 +541,9 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
                   <div className="space-y-6">
                     {/* Account Credentials */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <div className="space-y-2">
+                      <div className="space-y-2 md:col-span-2">
                         <label className="font-label-md text-label-md text-on-surface-variant">
-                          Account Email
+                          Account Email *
                         </label>
                         <input
                           type="email"
@@ -442,25 +557,61 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
                       </div>
                       <div className="space-y-2">
                         <label className="font-label-md text-label-md text-on-surface-variant">
-                          Password
+                          Password *
                         </label>
-                        <input
-                          type="password"
-                          name="password"
-                          value={formData.password}
-                          onChange={handleInputChange}
-                          placeholder="••••••••"
-                          required
-                          className="w-full h-12 px-4 rounded-lg border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
-                        />
+                        <div className="relative">
+                          <input
+                            type={showPassword ? "text" : "password"}
+                            name="password"
+                            value={formData.password}
+                            onChange={handleInputChange}
+                            placeholder="••••••••"
+                            required
+                            className="w-full h-12 pl-4 pr-12 rounded-lg border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword(!showPassword)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center"
+                          >
+                            <span className="material-symbols-outlined text-xl">
+                              {showPassword ? "visibility_off" : "visibility"}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <label className="font-label-md text-label-md text-on-surface-variant">
+                          Verify Password *
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showConfirmPassword ? "text" : "password"}
+                            name="confirmPassword"
+                            value={formData.confirmPassword}
+                            onChange={handleInputChange}
+                            placeholder="••••••••"
+                            required
+                            className="w-full h-12 pl-4 pr-12 rounded-lg border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center"
+                          >
+                            <span className="material-symbols-outlined text-xl">
+                              {showConfirmPassword ? "visibility_off" : "visibility"}
+                            </span>
+                          </button>
+                        </div>
                       </div>
                     </div>
-
+ 
                     {/* Business Name and Category */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="space-y-2">
                         <label className="font-label-md text-label-md text-on-surface-variant">
-                          Legal Business Name
+                          Legal Business Name *
                         </label>
                         <input
                           type="text"
@@ -468,17 +619,19 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
                           value={formData.businessName}
                           onChange={handleInputChange}
                           placeholder="e.g. Green Leaf Bistro"
+                          required
                           className="w-full h-12 px-4 rounded-lg border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
                         />
                       </div>
                       <div className="space-y-2">
                         <label className="font-label-md text-label-md text-on-surface-variant">
-                          Business Category
+                          Business Category *
                         </label>
                         <select
                           name="businessCategory"
                           value={formData.businessCategory}
                           onChange={handleInputChange}
+                          required
                           className="w-full h-12 px-4 rounded-lg border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
                         >
                           <option value="">Select a category</option>
@@ -490,11 +643,11 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
                         </select>
                       </div>
                     </div>
-
+ 
                     {/* Business Address */}
                     <div className="space-y-2">
                       <label className="font-label-md text-label-md text-on-surface-variant">
-                        Full Business Address
+                        Full Business Address *
                       </label>
                       <textarea
                         name="businessAddress"
@@ -502,8 +655,55 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
                         onChange={handleInputChange}
                         placeholder="Enter street name, building number, and zip code"
                         rows="3"
+                        required
                         className="w-full px-4 py-3 rounded-lg border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all resize-none"
                       ></textarea>
+                    </div>
+
+                    {/* Business / Company Profile Picture */}
+                    <div className="space-y-2">
+                      <label className="font-label-md text-label-md text-on-surface-variant block">
+                        Business / Company Profile Picture *
+                      </label>
+                      <input
+                        type="file"
+                        ref={avatarInputRef}
+                        onChange={handleAvatarChange}
+                        accept="image/*"
+                        className="hidden"
+                      />
+                      <div className="flex items-center gap-6 p-4 border border-outline-variant rounded-lg bg-surface-container-lowest">
+                        <div className="relative w-16 h-16 rounded-full border border-outline-variant bg-surface-container-low flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
+                          {avatarPreview ? (
+                            <img src={avatarPreview} alt="Business logo preview" className="w-full h-full object-cover" />
+                          ) : (
+                            <span className="material-symbols-outlined text-3xl text-on-surface-variant">store</span>
+                          )}
+                        </div>
+                        <div className="flex flex-col gap-1.5">
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={triggerAvatarInput}
+                              className="px-4 py-1.5 text-xs bg-primary text-white rounded-full font-bold hover:scale-95 active:scale-100 transition-all shadow-sm"
+                            >
+                              {avatarPreview ? "Change Photo" : "Upload Photo"}
+                            </button>
+                            {avatarPreview && (
+                              <button
+                                type="button"
+                                onClick={removeAvatar}
+                                className="px-4 py-1.5 text-xs text-error border border-error/20 hover:bg-error/10 rounded-full font-bold transition-all"
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-on-surface-variant">
+                            JPG, PNG or WEBP (Max 2MB). This photo will represent your brand.
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -519,7 +719,7 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
                     {/* Tax ID */}
                     <div className="space-y-2">
                       <label className="font-label-md text-label-md text-on-surface-variant">
-                        Corporate Tax ID / EIN
+                        Corporate Tax ID / EIN *
                       </label>
                       <input
                         type="text"
@@ -527,20 +727,22 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
                         value={formData.taxId}
                         onChange={handleInputChange}
                         placeholder="XX-XXXXXXX"
+                        required
                         className="w-full h-12 px-4 rounded-lg border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
                       />
                     </div>
-
+ 
                     {/* File Upload */}
                     <div className="space-y-4">
                       <label className="font-label-md text-label-md text-on-surface-variant">
-                        Health & Safety Permits
+                        Health & Safety Permits *
                       </label>
                       <input
                         type="file"
                         ref={fileInputRef}
                         onChange={handleFileChange}
                         accept=".pdf,.jpg,.jpeg,.png"
+                        required
                         className="hidden"
                       />
                       <div
@@ -603,67 +805,31 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
                 </div>
               )}
 
-              {/* Step 3: Logistics */}
+              {/* Step 3: Waiting Approval */}
               {currentStep === 3 && (
-                <div className="transition-all duration-300">
+                <div className="transition-all duration-300 space-y-6">
                   <h2 className="font-headline-xl text-headline-xl text-on-surface mb-6">
-                    Logistics & Operations
+                    Waiting Approval
                   </h2>
-                  <div className="space-y-6">
-                    {/* Surplus Types */}
-                    <div className="space-y-2">
-                      <label className="font-label-md text-label-md text-on-surface-variant">
-                        Typical Surplus Types
-                      </label>
-                      <div className="grid grid-cols-2 gap-3">
-                        {surplusTypes.map((type) => (
-                          <label
-                            key={type.id}
-                            className="flex items-center gap-3 p-3 border border-outline-variant rounded-lg cursor-pointer hover:bg-surface-container-low transition-colors"
-                          >
-                            <input
-                              type="checkbox"
-                              value={type.id}
-                              checked={formData.surplusTypes.includes(type.id)}
-                              onChange={handleCheckboxChange}
-                              className="rounded accent-primary-container cursor-pointer"
-                            />
-                            <span className="font-label-md text-label-md">
-                              {type.label}
-                            </span>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Pickup Windows */}
-                    <div className="space-y-2">
-                      <label className="font-label-md text-label-md text-on-surface-variant">
-                        Preferred Pickup Window
-                      </label>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <input
-                          type="time"
-                          value={formData.pickupStart}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              pickupStart: e.target.value,
-                            })
-                          }
-                          className="w-full h-12 px-4 rounded-lg border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
-                        />
-                        <input
-                          type="time"
-                          value={formData.pickupEnd}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              pickupEnd: e.target.value,
-                            })
-                          }
-                          className="w-full h-12 px-4 rounded-lg border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
-                        />
+                  
+                  <div className="flex flex-col items-center justify-center p-8 bg-surface-container-low border border-outline-variant rounded-2xl text-center space-y-5 shadow-sm">
+                    <span className="material-symbols-outlined text-6xl text-primary animate-pulse select-none">
+                      hourglass_empty
+                    </span>
+                    <div className="space-y-3">
+                      <h3 className="font-title-lg text-title-lg text-on-surface font-bold">
+                        Registration Pending Approval
+                      </h3>
+                      <p className="font-body-md text-on-surface-variant max-w-md leading-relaxed mx-auto">
+                        Your business account has been successfully configured and is ready for submission. After completing registration, the FoodLink administration team will review your profile details and verification documents.
+                      </p>
+                      <div className="p-4 bg-primary/5 rounded-xl max-w-md mx-auto border border-primary/10">
+                        <p className="font-label-md text-primary font-bold">
+                          Email Notification
+                        </p>
+                        <p className="font-body-sm text-on-surface-variant mt-1">
+                          You will automatically receive a notification email as soon as your registration is approved by the administrator.
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -754,6 +920,48 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
           </div>
         </div>
       </footer>
+
+      {/* Custom Toast Notification Component */}
+      {toast.show && (
+        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[9999] w-full max-w-md px-4 animate-fade-in-down">
+          <div className={`flex items-center gap-3 p-4 rounded-xl shadow-lg border backdrop-blur-md transition-all duration-300 ${
+            toast.type === "success" 
+              ? "bg-emerald-50 border border-emerald-200 text-emerald-800" 
+              : toast.type === "error" 
+                ? "bg-red-50 border border-red-200 text-red-800" 
+                : "bg-amber-50 border border-amber-200 text-amber-800"
+          }`}>
+            <span className="material-symbols-outlined text-2xl shrink-0">
+              {toast.type === "success" ? "check_circle" : toast.type === "error" ? "error" : "warning"}
+            </span>
+            <p className="font-body-md text-sm font-semibold flex-grow">{toast.message}</p>
+            <button 
+              type="button"
+              onClick={() => setToast({ ...toast, show: false })}
+              className="material-symbols-outlined text-lg shrink-0 opacity-60 hover:opacity-100 transition-opacity"
+            >
+              close
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Toast CSS Animations */}
+      <style>{`
+        @keyframes fadeInDown {
+          from {
+            opacity: 0;
+            transform: translate(-50%, -20px);
+          }
+          to {
+            opacity: 1;
+            transform: translate(-50%, 0);
+          }
+        }
+        .animate-fade-in-down {
+          animation: fadeInDown 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+      `}</style>
     </div>
   );
 };

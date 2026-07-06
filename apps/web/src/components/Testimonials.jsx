@@ -153,7 +153,7 @@ export default function Testimonials({ setCurrentPage }) {
       setTimeout(() => setShowToast(false), 3000);
     } catch (err) {
       console.error("Error saving review to Supabase:", err);
-      alert("Gagal mengirim ulasan ke database. Silakan coba lagi.");
+      alert("Failed to send review to database. Please try again.");
     }
   };
 
@@ -195,7 +195,7 @@ export default function Testimonials({ setCurrentPage }) {
               className="font-label-md text-label-md bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white px-5 py-2.5 rounded-full hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 ease-out flex items-center justify-center gap-2 shadow-sm hover:shadow-md cursor-pointer"
             >
               <span className="material-symbols-outlined text-[18px]">rate_review</span>
-              Tulis Ulasan
+              Write a Review
             </button>
           </div>
 
@@ -287,7 +287,7 @@ export default function Testimonials({ setCurrentPage }) {
             <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
               <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
                 <span className="material-symbols-outlined text-emerald-600">rate_review</span>
-                Tulis Ulasan Platform
+                Write Platform Review
               </h3>
               <button 
                 onClick={() => setIsModalOpen(false)}
@@ -302,45 +302,45 @@ export default function Testimonials({ setCurrentPage }) {
               {/* Name & Organization */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Nama Lengkap</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Full Name</label>
                   <input 
                     type="text" 
                     required
                     value={newReview.name}
                     onChange={(e) => setNewReview({...newReview, name: e.target.value})}
                     className="w-full px-3.5 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm transition-all"
-                    placeholder="Contoh: Jane Doe"
+                    placeholder="e.g. Jane Doe"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Organisasi / Jabatan</label>
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Organization / Role</label>
                   <input 
                     type="text" 
                     required
                     value={newReview.role}
                     onChange={(e) => setNewReview({...newReview, role: e.target.value})}
                     className="w-full px-3.5 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm transition-all"
-                    placeholder="Contoh: CEO, FoodBank"
+                    placeholder="e.g. CEO, FoodBank"
                   />
                 </div>
               </div>
 
               {/* Role Type Dropdown */}
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Peran Anda</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Your Role</label>
                 <select 
                   value={newReview.type}
                   onChange={(e) => setNewReview({...newReview, type: e.target.value})}
                   className="w-full px-3.5 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm transition-all bg-white"
                 >
-                  <option value="donor">Donor (Penyedia Makanan)</option>
-                  <option value="recipient">Recipient (Penerima Manfaat)</option>
+                  <option value="donor">Donor (Food Provider)</option>
+                  <option value="recipient">Recipient (Beneficiary)</option>
                 </select>
               </div>
 
               {/* Star Rating Selector */}
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Rating Anda</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Your Rating</label>
                 <div className="flex gap-1.5">
                   {[1, 2, 3, 4, 5].map((star) => (
                     <button
@@ -367,14 +367,14 @@ export default function Testimonials({ setCurrentPage }) {
 
               {/* Message */}
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Ulasan Anda</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Your Review</label>
                 <textarea
                   required
                   rows="3"
                   value={newReview.text}
                   onChange={(e) => setNewReview({...newReview, text: e.target.value})}
                   className="w-full px-3.5 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm transition-all resize-none"
-                  placeholder="Bagikan pengalaman Anda menggunakan platform FoodLink..."
+                  placeholder="Share your experience using the FoodLink platform..."
                 ></textarea>
               </div>
 
@@ -385,13 +385,13 @@ export default function Testimonials({ setCurrentPage }) {
                   onClick={() => setIsModalOpen(false)}
                   className="px-4 py-2 border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 text-sm font-semibold transition-all cursor-pointer"
                 >
-                  Batal
+                  Cancel
                 </button>
                 <button 
                   type="submit"
                   className="px-5 py-2 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white rounded-lg text-sm font-semibold transition-all hover:shadow-md active:scale-95 flex items-center gap-1.5 cursor-pointer"
                 >
-                  <span>Kirim Ulasan</span>
+                  <span>Submit Review</span>
                 </button>
               </div>
             </form>
@@ -403,7 +403,7 @@ export default function Testimonials({ setCurrentPage }) {
       {showToast && (
         <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-5 py-3.5 rounded-xl shadow-2xl border border-slate-800 flex items-center gap-3 animate-slide-in">
           <span className="material-symbols-outlined text-emerald-400">check_circle</span>
-          <p className="text-sm font-semibold">Ulasan berhasil dikirim! Terima kasih.</p>
+          <p className="text-sm font-semibold">Review submitted successfully! Thank you.</p>
         </div>
       )}
     </section>

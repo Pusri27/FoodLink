@@ -119,3 +119,9 @@
     transform: translateY(0) scale(1);
   }
 }
+
+/* Hide default browser password reveal/clear buttons to avoid duplicate icons (e.g. in Microsoft Edge) */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none !important;
+}

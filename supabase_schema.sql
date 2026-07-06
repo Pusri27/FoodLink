@@ -15,6 +15,8 @@ create table public.profiles (
   surplus_types text[], -- array of surplus food types
   pickup_start text,
   pickup_end text,
+  avatar text,
+  permit_url text,
   
   -- Recipient Specific Fields
   registration_number text,
@@ -75,6 +77,9 @@ create table public.articles (
   col_span text,
   is_special boolean default false,
   text_only boolean default false,
+  views integer default 0,
+  total_read_duration integer default 0,
+  read_duration_count integer default 0,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
@@ -87,6 +92,9 @@ create policy "Articles are viewable by everyone." on public.articles
 
 create policy "Anyone can insert an article." on public.articles
   for insert with check (true);
+
+create policy "Anyone can update an article." on public.articles
+  for update using (true) with check (true);
 
 -- Create a table for newsletter subscribers
 create table public.newsletter_subscribers (

@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 -- Safely add all columns to profiles if they don't exist
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'Pending Verification';
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS avatar TEXT;
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS permit_url TEXT;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS name TEXT;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS business_category TEXT;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS business_address TEXT;
@@ -125,14 +126,24 @@ CREATE TABLE IF NOT EXISTS public.articles (
   col_span text,
   is_special boolean DEFAULT false,
   text_only boolean DEFAULT false,
+  views integer DEFAULT 0,
+  total_read_duration integer DEFAULT 0,
+  read_duration_count integer DEFAULT 0,
   created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL
 );
+
+-- Safely add views and duration columns to articles if they don't exist (migration)
+ALTER TABLE public.articles ADD COLUMN IF NOT EXISTS views integer DEFAULT 0;
+ALTER TABLE public.articles ADD COLUMN IF NOT EXISTS total_read_duration integer DEFAULT 0;
+ALTER TABLE public.articles ADD COLUMN IF NOT EXISTS read_duration_count integer DEFAULT 0;
 
 ALTER TABLE public.articles ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Articles are viewable by everyone." ON public.articles;
 CREATE POLICY "Articles are viewable by everyone." ON public.articles FOR SELECT USING (true);
 DROP POLICY IF EXISTS "Anyone can insert an article." ON public.articles;
 CREATE POLICY "Anyone can insert an article." ON public.articles FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS "Anyone can update an article." ON public.articles;
+CREATE POLICY "Anyone can update an article." ON public.articles FOR UPDATE USING (true) WITH CHECK (true);
 
 
 -- 4. Create newsletter_subscribers table

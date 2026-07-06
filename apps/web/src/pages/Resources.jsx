@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { supabase } from "../supabaseClient";
 import blogFeaturedIllustration from "../blog_featured_illustration.png";
 
@@ -16,6 +16,8 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false, // Changed to false to ensure a beautiful cover image displays!
+    views: 0,
+    created_at: "2026-06-01T08:00:00Z",
   },
   {
     category: "Sustainability",
@@ -29,6 +31,8 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
+    views: 0,
+    created_at: "2026-06-05T09:00:00Z",
   },
   {
     category: "Sustainability",
@@ -42,6 +46,8 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
+    views: 0,
+    created_at: "2026-06-10T10:00:00Z",
   },
   {
     category: "Sustainability",
@@ -55,6 +61,8 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
+    views: 0,
+    created_at: "2026-06-12T11:00:00Z",
   },
 
   // ── STORAGE TIPS ARTICLES ──
@@ -70,6 +78,8 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
+    views: 0,
+    created_at: "2026-06-15T12:00:00Z",
   },
   {
     category: "Storage",
@@ -77,12 +87,14 @@ const DEFAULT_ARTICLES = [
     tagClass: "text-secondary bg-surface-container-high/90 border border-outline-variant",
     title: "Art of Fermentation: Preserve Everything",
     description: "Turn excess cabbage, onions, and cucumbers into delicious probiotic pickles that can last in your pantry for months.",
-    content: "Before refrigerators existed, fermentation was a vital survival skill. Today, it is celebrated as an art form that transforms ordinary vegetables into complex, sour, and nutrient-rich delicacies. Fermentation uses lactic acid bacteria to preserve food naturally, preventing the growth of harmful pathogens.\n\nTo start fermenting at home, all you need is fresh vegetables, non-iodized salt, and clean glass jars. Chop cabbage finely to make sauerkraut, or slice cucumbers and carrots for quick pickles. Submerge the vegetables completely in a 2% to 3% saltwater brine to keep oxygen out, which encourages beneficial bacteria to thrive. Within days, you will notice carbon dioxide bubbles forming—a sign of active fermentation. Store your fermented jars in a cool, dark pantry to enjoy gut-friendly food all year long.",
+    content: "Before refrigerators existed, fermentation was a vital survival skill. Today, it is celebrated as an art form that transforms ordinary vegetables into complex, sour, and nutrient-rich delicacies. Fermentation uses lactic acid bacteria to preserve food naturally, preventing the growth of harmful pathogens.\n\nTo start fermenting at home, all you need is fresh vegetables, non-iodized salt, and clean glass jars. Chop cabbage finely to make sauerkraut, or slice cucumbers and carrots for quick probiotics. Submerge the vegetables completely in a 2% to 3% saltwater brine to keep oxygen out, which encourages beneficial bacteria to thrive. Within days, you will notice carbon dioxide bubbles forming—a sign of active fermentation. Store your fermented jars in a cool, dark pantry to enjoy gut-friendly food all year long.",
     readTime: "7 min read",
     image: "https://images.unsplash.com/photo-1601004890684-d8cbf643f5f2?auto=format&fit=crop&q=80&w=800",
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
+    views: 0,
+    created_at: "2026-06-18T13:00:00Z",
   },
   {
     category: "Storage",
@@ -96,6 +108,8 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
+    views: 0,
+    created_at: "2026-06-20T14:00:00Z",
   },
   {
     category: "Storage",
@@ -109,6 +123,8 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
+    views: 0,
+    created_at: "2026-06-22T15:00:00Z",
   },
 
   // ── COMMUNITY STORIES ARTICLES ──
@@ -124,6 +140,8 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-8",
     isSpecial: false,
     textOnly: false,
+    views: 0,
+    created_at: "2026-06-25T16:00:00Z",
   },
   {
     category: "Community",
@@ -138,6 +156,8 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-8",
     isSpecial: true,
     textOnly: false,
+    views: 0,
+    created_at: "2026-06-28T17:00:00Z",
   },
   {
     category: "Community",
@@ -151,6 +171,8 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
+    views: 0,
+    created_at: "2026-07-01T18:00:00Z",
   },
   {
     category: "Community",
@@ -164,6 +186,8 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
+    views: 0,
+    created_at: "2026-07-04T19:00:00Z",
   }
 ];
 
@@ -174,6 +198,86 @@ export default function ResourcesPage() {
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [visibleCount, setVisibleCount] = useState(4);
   const [selectedArticle, setSelectedArticle] = useState(null);
+  const [sortBy, setSortBy] = useState("newest");
+
+  const articleOpenTimeRef = useRef(null);
+
+  // Save reading duration if user leaves the page entirely
+  useEffect(() => {
+    return () => {
+      saveReadDuration();
+    };
+  }, []);
+
+  const saveReadDuration = () => {
+    const session = articleOpenTimeRef.current;
+    if (session && session.startTime) {
+      const durationSeconds = Math.round((Date.now() - session.startTime) / 1000);
+      
+      // Save duration if stayed between 3 seconds and 30 minutes
+      if (durationSeconds >= 3 && durationSeconds <= 1800) {
+        if (session.articleId) {
+          supabase
+            .from("articles")
+            .select("total_read_duration, read_duration_count")
+            .eq("id", session.articleId)
+            .single()
+            .then(({ data: dbItem }) => {
+              const currentTotal = dbItem ? (dbItem.total_read_duration || 0) : (session.total_read_duration || 0);
+              const currentCount = dbItem ? (dbItem.read_duration_count || 0) : (session.read_duration_count || 0);
+
+              const newTotal = currentTotal + durationSeconds;
+              const newCount = currentCount + 1;
+
+              // Update local state
+              setArticles(prev =>
+                prev.map(a => (a.id === session.articleId ? { ...a, total_read_duration: newTotal, read_duration_count: newCount } : a))
+              );
+
+              supabase
+                .from("articles")
+                .update({
+                  total_read_duration: newTotal,
+                  read_duration_count: newCount
+                })
+                .eq("id", session.articleId)
+                .then(({ error }) => {
+                  if (error) {
+                    console.warn("Could not save duration to database:", error);
+                  }
+                });
+            });
+        } else {
+          // Local fallback
+          const newTotal = (session.total_read_duration || 0) + durationSeconds;
+          const newCount = (session.read_duration_count || 0) + 1;
+          setArticles(prev =>
+            prev.map(a => (a.title === session.articleTitle ? { ...a, total_read_duration: newTotal, read_duration_count: newCount } : a))
+          );
+        }
+      }
+      articleOpenTimeRef.current = null;
+    }
+  };
+
+  const getDisplayReadTime = (article) => {
+    if (article.read_duration_count && article.read_duration_count > 0) {
+      const avgSeconds = Math.round(article.total_read_duration / article.read_duration_count);
+      if (avgSeconds < 60) {
+        return `${avgSeconds} sec read`;
+      } else {
+        const avgMinutes = Math.round(avgSeconds / 60);
+        return `${avgMinutes} min read`;
+      }
+    }
+    // Fallback based on content length
+    if (article.content) {
+      const words = article.content.trim().split(/\s+/).length;
+      const calculatedMinutes = Math.ceil(words / 200); // 200 WPM average reading speed
+      return `${calculatedMinutes} min read`;
+    }
+    return article.readTime || "3 min read";
+  };
 
   // Fetch articles from Supabase with automatic seed & update fallback
   useEffect(() => {
@@ -212,7 +316,11 @@ export default function ResourcesPage() {
               image: hasValidImage ? dbItem.image : defaultArt.image,
               colSpan: dbItem.col_span || defaultArt.colSpan || "lg:col-span-4",
               isSpecial: dbItem.is_special !== undefined ? dbItem.is_special : defaultArt.isSpecial,
-              textOnly: dbItem.text_only !== undefined ? dbItem.text_only : defaultArt.textOnly
+              textOnly: dbItem.text_only !== undefined ? dbItem.text_only : defaultArt.textOnly,
+              views: dbItem.views !== undefined && dbItem.views !== null ? dbItem.views : (defaultArt.views || 0),
+              total_read_duration: dbItem.total_read_duration !== undefined && dbItem.total_read_duration !== null ? dbItem.total_read_duration : 0,
+              read_duration_count: dbItem.read_duration_count !== undefined && dbItem.read_duration_count !== null ? dbItem.read_duration_count : 0,
+              created_at: dbItem.created_at || defaultArt.created_at
             };
           });
           setArticles(merged);
@@ -369,12 +477,75 @@ export default function ResourcesPage() {
     }
   };
 
+  const handleArticleClick = async (article) => {
+    setSelectedArticle(article);
+    articleOpenTimeRef.current = {
+      articleId: article.id,
+      articleTitle: article.title,
+      startTime: Date.now(),
+      total_read_duration: article.total_read_duration || 0,
+      read_duration_count: article.read_duration_count || 0
+    };
+    window.scrollTo({ top: 0, behavior: "instant" });
+
+    if (article.id) {
+      try {
+        // Fetch latest views count first from the database
+        const { data: latestArt } = await supabase
+          .from("articles")
+          .select("views")
+          .eq("id", article.id)
+          .single();
+
+        const currentViews = latestArt ? (latestArt.views || 0) : (article.views || 0);
+        const nextViews = currentViews + 1;
+
+        // Increment locally so the UI is instantaneous
+        setArticles(prev =>
+          prev.map(a => (a.id === article.id ? { ...a, views: nextViews } : a))
+        );
+        setSelectedArticle(prev => (prev ? { ...prev, views: nextViews } : prev));
+
+        // Increment in Supabase
+        const { error } = await supabase
+          .from("articles")
+          .update({ views: nextViews })
+          .eq("id", article.id);
+
+        if (error) {
+          console.warn("Could not increment views in database:", error);
+        }
+      } catch (err) {
+        console.warn("Error incrementing views:", err);
+      }
+    } else {
+      // Local fallback increment
+      setArticles(prev =>
+        prev.map(a => (a.title === article.title ? { ...a, views: (a.views || 0) + 1 } : a))
+      );
+      setSelectedArticle(prev => (prev ? { ...prev, views: (prev.views || 0) + 1 } : prev));
+    }
+  };
+
   const filteredArticles =
     activeFilter === "All"
       ? articles
       : articles.filter((a) => a.category.toLowerCase().includes(activeFilter.toLowerCase()) || activeFilter.toLowerCase().includes(a.category.toLowerCase()));
 
-  const displayedArticles = filteredArticles.slice(0, visibleCount);
+  const sortedArticles = [...filteredArticles].sort((a, b) => {
+    if (sortBy === "newest") {
+      const dateA = a.created_at ? new Date(a.created_at) : new Date(0);
+      const dateB = b.created_at ? new Date(b.created_at) : new Date(0);
+      return dateB - dateA;
+    } else {
+      const viewsA = a.views || 0;
+      const viewsB = b.views || 0;
+      return viewsB - viewsA;
+    }
+  });
+
+  // If filter is "All Topics", show the full list ("buatkan agar penuh"). Otherwise slice by pagination count.
+  const displayedArticles = activeFilter === "All" ? sortedArticles : sortedArticles.slice(0, visibleCount);
 
   // Detail View of a single selected article
   if (selectedArticle) {
@@ -384,6 +555,7 @@ export default function ResourcesPage() {
           {/* Back button with smooth transition back to the article grid section */}
           <button
             onClick={() => {
+              saveReadDuration();
               setSelectedArticle(null);
               // Wait slightly for DOM to render the grid, then scroll directly to `#articles-grid`
               setTimeout(() => {
@@ -421,8 +593,11 @@ export default function ResourcesPage() {
             )}
 
             <div className="p-8 md:p-12">
-              <div className="flex items-center gap-4 text-xs text-on-surface-variant mb-4">
-                <span>{selectedArticle.readTime}</span>
+              <div className="flex items-center gap-4 text-xs text-on-surface-variant mb-4 font-semibold">
+                <span className="flex items-center gap-1">
+                  <span className="material-symbols-outlined text-[14px]">visibility</span>
+                  {selectedArticle.views || 0} views
+                </span>
                 <span>•</span>
                 <span>Published recently</span>
               </div>
@@ -494,36 +669,58 @@ export default function ResourcesPage() {
 
       {/* ══ 3. BLOG: Filter + Articles Grid ══ */}
       <section id="articles-grid" className="px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto py-16 scroll-mt-24">
-        <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-6 pb-8 border-b border-outline-variant mb-12">
-          <h2 className="font-headline-xl text-headline-xl text-on-surface">
-            Insights &amp; Articles
-          </h2>
-          <div className="flex flex-wrap gap-3 items-center">
-            <span className="font-label-sm text-label-sm text-on-surface-variant mr-2">
-              Filter by:
+        <div className="flex flex-col xl:flex-row xl:justify-between xl:items-center gap-6 pb-8 border-b border-outline-variant mb-12">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+            <h2 className="font-headline-xl text-headline-xl text-on-surface">
+              Insights &amp; Articles
+            </h2>
+            <div className="flex flex-wrap gap-2 items-center sm:ml-4">
+              <span className="font-label-sm text-label-sm text-on-surface-variant mr-2">
+                Filter:
+              </span>
+              {[
+                { key: "All", label: "All Topics", icon: null },
+                { key: "Sustainability", label: "Sustainability", icon: "eco" },
+                { key: "Storage", label: "Storage Tips", icon: "kitchen" },
+                { key: "Community", label: "Community Stories", icon: "groups" },
+              ].map((f) => (
+                <button
+                  key={f.key}
+                  className={`px-4 py-1.5 rounded-full font-label-sm text-label-sm border border-outline-variant hover:bg-surface-variant transition-colors flex items-center gap-1.5 cursor-pointer ${activeFilter === f.key ? "bg-surface-container-high text-primary font-semibold border-primary/20" : "bg-surface text-on-surface-variant"}`}
+                  onClick={() => {
+                    setActiveFilter(f.key);
+                    setVisibleCount(4);
+                  }}
+                >
+                  {f.icon && (
+                    <span className="material-symbols-outlined text-[14px]">
+                      {f.icon}
+                    </span>
+                  )}
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          
+          <div className="flex items-center gap-3 self-start xl:self-auto">
+            <span className="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1">
+              <span className="material-symbols-outlined text-[16px]">sort</span>
+              Sort by:
             </span>
-            {[
-              { key: "All", label: "All Topics", icon: null },
-              { key: "Sustainability", label: "Sustainability", icon: "eco" },
-              { key: "Storage", label: "Storage Tips", icon: "kitchen" },
-              { key: "Community", label: "Community Stories", icon: "groups" },
-            ].map((f) => (
-              <button
-                key={f.key}
-                className={`px-4 py-2 rounded-full font-label-md text-label-md border border-outline-variant hover:bg-surface-variant transition-colors flex items-center gap-2 cursor-pointer ${activeFilter === f.key ? "bg-surface-container-high text-primary font-semibold" : "bg-surface text-on-surface-variant"}`}
-                onClick={() => {
-                  setActiveFilter(f.key);
-                  setVisibleCount(4); // Reset visible count on filter change
-                }}
+            <div className="relative">
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="appearance-none pr-10 pl-4 py-2 rounded-full font-label-sm text-label-sm border border-outline-variant bg-white text-on-surface-variant focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent cursor-pointer shadow-sm min-w-[160px]"
               >
-                {f.icon && (
-                  <span className="material-symbols-outlined text-[16px]">
-                    {f.icon}
-                  </span>
-                )}
-                {f.label}
-              </button>
-            ))}
+                <option value="newest">Latest Uploaded</option>
+                <option value="most-read">Most Read</option>
+              </select>
+              <span className="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-on-surface-variant text-[18px]">
+                unfold_more
+              </span>
+            </div>
           </div>
         </div>
 
@@ -533,10 +730,7 @@ export default function ResourcesPage() {
               return (
                 <article
                   key={article.id || article.title}
-                  onClick={() => {
-                    setSelectedArticle(article);
-                    window.scrollTo({ top: 0, behavior: "instant" });
-                  }}
+                  onClick={() => handleArticleClick(article)}
                   className={`${article.colSpan} bg-white rounded-2xl border border-outline-variant shadow-level-2 overflow-hidden hover:-translate-y-1 transition-transform group cursor-pointer flex flex-col h-full`}
                 >
                   <div className="p-6 md:p-8 flex flex-col h-full justify-between">
@@ -557,9 +751,12 @@ export default function ResourcesPage() {
                       </p>
                     </div>
                     <div className="flex items-center justify-between mt-auto pt-4 border-t border-outline-variant">
-                      <span className="font-label-sm text-label-sm text-on-surface-variant">
-                        {article.readTime}
-                      </span>
+                      <div className="flex items-center gap-3 font-label-sm text-label-sm text-on-surface-variant">
+                        <span className="flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[14px]">visibility</span>
+                          {article.views || 0} views
+                        </span>
+                      </div>
                       <span className="material-symbols-outlined text-primary group-hover:translate-x-1 transition-transform">
                         arrow_forward
                       </span>
@@ -572,10 +769,7 @@ export default function ResourcesPage() {
               return (
                 <article
                   key={article.id || article.title}
-                  onClick={() => {
-                    setSelectedArticle(article);
-                    window.scrollTo({ top: 0, behavior: "instant" });
-                  }}
+                  onClick={() => handleArticleClick(article)}
                   className={`${article.colSpan} bg-surface-container-low rounded-2xl border border-outline-variant shadow-level-2 overflow-hidden hover:-translate-y-1 transition-transform group cursor-pointer flex flex-col sm:flex-row h-full`}
                 >
                   <div className="sm:w-2/5 h-48 sm:h-auto overflow-hidden bg-primary/10 relative flex items-center justify-center">
@@ -598,10 +792,13 @@ export default function ResourcesPage() {
                     <p className="font-body-md text-body-md text-on-surface-variant mb-6 flex-grow">
                       {article.description}
                     </p>
-                    <div className="flex items-center justify-between mt-auto">
-                      <span className="font-label-sm text-label-sm text-on-surface-variant">
-                        {article.readTime}
-                      </span>
+                    <div className="flex items-center justify-between mt-auto pt-4 border-t border-outline-variant">
+                      <div className="flex items-center gap-3 font-label-sm text-label-sm text-on-surface-variant">
+                        <span className="flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[14px]">visibility</span>
+                          {article.views || 0} views
+                        </span>
+                      </div>
                       <span className="material-symbols-outlined text-primary group-hover:translate-x-1 transition-transform">
                         arrow_forward
                       </span>
@@ -613,10 +810,7 @@ export default function ResourcesPage() {
             return (
               <article
                 key={article.id || article.title}
-                onClick={() => {
-                  setSelectedArticle(article);
-                  window.scrollTo({ top: 0, behavior: "instant" });
-                }}
+                onClick={() => handleArticleClick(article)}
                 className={`${article.colSpan} bg-white rounded-2xl border border-outline-variant shadow-level-2 overflow-hidden hover:-translate-y-1 transition-transform group cursor-pointer flex flex-col sm:flex-row h-full`}
               >
                 <div className="sm:w-1/2 h-48 sm:h-auto overflow-hidden bg-surface-container-low relative">
@@ -641,10 +835,13 @@ export default function ResourcesPage() {
                   <p className="font-body-md text-body-md text-on-surface-variant mb-6 flex-grow">
                     {article.description}
                   </p>
-                  <div className="flex items-center justify-between mt-auto">
-                    <span className="font-label-sm text-label-sm text-on-surface-variant">
-                      {article.readTime}
-                    </span>
+                  <div className="flex items-center justify-between mt-auto pt-4 border-t border-outline-variant">
+                    <div className="flex items-center gap-3 font-label-sm text-label-sm text-on-surface-variant">
+                      <span className="flex items-center gap-1">
+                        <span className="material-symbols-outlined text-[14px]">visibility</span>
+                        {article.views || 0} views
+                      </span>
+                    </div>
                     <span className="material-symbols-outlined text-primary group-hover:translate-x-1 transition-transform">
                       arrow_forward
                     </span>
@@ -655,7 +852,7 @@ export default function ResourcesPage() {
           })}
         </div>
 
-        {visibleCount < filteredArticles.length && (
+        {activeFilter !== "All" && visibleCount < filteredArticles.length && (
           <div className="mt-12 flex justify-center">
             <button 
               onClick={() => setVisibleCount(prev => prev + 4)}

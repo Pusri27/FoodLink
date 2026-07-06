@@ -103,6 +103,7 @@ const ALL_COUNTRY_CODES = [
 const RecipientRegistrationPage = ({ setCurrentPage }) => {
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [selectedCountryCode, setSelectedCountryCode] = useState("+62");
   const [formData, setFormData] = useState({
     email: "",
@@ -117,6 +118,15 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
 
   const totalSteps = 2;
 
+  const [toast, setToast] = useState({ show: false, message: "", type: "info" });
+
+  const showToast = (message, type = "info") => {
+    setToast({ show: true, message, type });
+    setTimeout(() => {
+      setToast((prev) => ({ ...prev, show: false }));
+    }, 4000);
+  };
+
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({
@@ -128,7 +138,7 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
   const handleNext = () => {
     if (currentStep === 1) {
       if (!formData.email || !formData.password || !formData.organizationName || !formData.contactName) {
-        alert("Please fill in all details (email, password, organization/name, and contact person).");
+        showToast("Please fill in all details (email, password, organization/name, and contact person).", "error");
         return;
       }
     }
@@ -146,7 +156,7 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.email || !formData.password || !formData.organizationName || !formData.contactName) {
-      alert("Please fill in email, password, recipient/organization name, and contact name.");
+      showToast("Please fill in email, password, recipient/organization name, and contact name.", "error");
       return;
     }
 
@@ -183,7 +193,7 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
           contact_name: formData.contactName,
           contact_phone: `${selectedCountryCode} ${formData.contactPhone}`,
           contact_email: formData.email,
-          status: "Pending Verification"
+          status: "Active"
         });
 
       if (profileError) {
@@ -200,10 +210,12 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
         location: formData.coverageArea || "Online"
       });
 
-      alert("Registration successful! You can now log in.");
-      setCurrentPage("login");
+      showToast("Registration successful! Redirecting to login...", "success");
+      setTimeout(() => {
+        setCurrentPage("login");
+      }, 1500);
     } catch (err) {
-      alert("Registration Error: " + err.message);
+      showToast("Registration Error: " + err.message, "error");
     } finally {
       setIsSubmitting(false);
     }
@@ -372,15 +384,26 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
                       <label className="font-label-md text-label-md text-on-surface-variant block">
                         Password
                       </label>
-                      <input
-                        type="password"
-                        name="password"
-                        value={formData.password}
-                        onChange={handleInputChange}
-                        placeholder="••••••••"
-                        required
-                        className="w-full p-4 rounded-xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
-                      />
+                      <div className="relative">
+                        <input
+                          type={showPassword ? "text" : "password"}
+                          name="password"
+                          value={formData.password}
+                          onChange={handleInputChange}
+                          placeholder="••••••••"
+                          required
+                          className="w-full p-4 pr-12 rounded-xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center"
+                        >
+                          <span className="material-symbols-outlined text-xl">
+                            {showPassword ? "visibility_off" : "visibility"}
+                          </span>
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -610,6 +633,31 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
         </div>
       </footer>
 
+      {/* Custom Toast Notification Component */}
+      {toast.show && (
+        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[9999] w-full max-w-md px-4 animate-fade-in-down">
+          <div className={`flex items-center gap-3 p-4 rounded-xl shadow-lg border backdrop-blur-md transition-all duration-300 ${
+            toast.type === "success" 
+              ? "bg-emerald-50 border border-emerald-200 text-emerald-800" 
+              : toast.type === "error" 
+                ? "bg-red-50 border border-red-200 text-red-800" 
+                : "bg-amber-50 border border-amber-200 text-amber-800"
+          }`}>
+            <span className="material-symbols-outlined text-2xl shrink-0">
+              {toast.type === "success" ? "check_circle" : toast.type === "error" ? "error" : "warning"}
+            </span>
+            <p className="font-body-md text-sm font-semibold flex-grow">{toast.message}</p>
+            <button 
+              type="button"
+              onClick={() => setToast({ ...toast, show: false })}
+              className="material-symbols-outlined text-lg shrink-0 opacity-60 hover:opacity-100 transition-opacity"
+            >
+              close
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Fade-in Animation */}
       <style>{`
         @keyframes fadeIn {
@@ -618,6 +666,19 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
         }
         .animate-fade-in {
           animation: fadeIn 0.4s ease-out forwards;
+        }
+        @keyframes fadeInDown {
+          from {
+            opacity: 0;
+            transform: translate(-50%, -20px);
+          }
+          to {
+            opacity: 1;
+            transform: translate(-50%, 0);
+          }
+        }
+        .animate-fade-in-down {
+          animation: fadeInDown 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
       `}</style>
     </div>

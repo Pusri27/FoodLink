@@ -6,7 +6,6 @@ export default function LoginPage({ setCurrentPage, onLogin }) {
   const [formData, setFormData] = useState({
     email: "",
     password: "",
-    role: "donor",
     rememberMe: false,
   });
 
@@ -41,7 +40,7 @@ export default function LoginPage({ setCurrentPage, onLogin }) {
         throw new Error(authError.message);
       }
 
-      // Check if profile exists and get their role
+      // Check if profile exists and get their role dynamically
       const { data: profile, error: profileError } = await supabase
         .from("profiles")
         .select("*")
@@ -49,22 +48,20 @@ export default function LoginPage({ setCurrentPage, onLogin }) {
         .single();
 
       if (profileError) {
-        // Fallback to chosen role if profile wasn't found (unlikely but safe)
+        // Fallback to donor if profile wasn't found (unlikely but safe)
         const user = {
           email: data.user.email,
-          role: formData.role,
+          role: "donor",
           name: data.user.email.split("@")[0],
+          status: "Active",
         };
         if (onLogin) onLogin(user);
       } else {
-        // Check if role matches selected role (bypass for admin)
-        if (profile.role !== "admin" && profile.role !== formData.role) {
-          throw new Error(`Account found, but role does not match. Please log in as ${profile.role.toUpperCase()}.`);
-        }
         const user = {
           email: profile.email,
           role: profile.role,
           name: profile.name || profile.email.split("@")[0],
+          status: profile.status,
         };
         if (onLogin) onLogin(user);
       }
@@ -266,32 +263,6 @@ export default function LoginPage({ setCurrentPage, onLogin }) {
               </div>
             </div>
 
-            {/* Role Selector */}
-            <div>
-              <label className="block font-label-md text-label-md text-on-surface mb-2">Login As</label>
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  { id: "donor", label: "Donor", icon: "volunteer_activism", desc: "I donate food" },
-                  { id: "recipient", label: "Recipient", icon: "storefront", desc: "I need food" },
-                ].map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => setFormData((p) => ({ ...p, role: r.id }))}
-                    className={`p-3 rounded-xl border-2 flex flex-col items-start gap-1 transition-all ${
-                      formData.role === r.id
-                        ? "border-primary bg-primary-container/10 ring-2 ring-primary/20"
-                        : "border-outline-variant hover:border-outline bg-surface"
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-primary">{r.icon}</span>
-                    <span className="font-label-md font-bold text-on-surface">{r.label}</span>
-                    <span className="text-[11px] text-on-surface-variant">{r.desc}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {/* Error Message */}
             {error && (
               <div className="p-3 bg-error-container/20 border border-error/30 rounded-lg text-error text-sm flex items-center gap-2">
@@ -327,7 +298,7 @@ export default function LoginPage({ setCurrentPage, onLogin }) {
               {isLoading ? (
                 <><span className="material-symbols-outlined animate-spin text-[18px]">progress_activity</span> Signing in...</>
               ) : (
-                <>Log In as {formData.role === "donor" ? "Donor" : "Recipient"}</>
+                <>Log In</>
               )}
             </button>
           </form>
