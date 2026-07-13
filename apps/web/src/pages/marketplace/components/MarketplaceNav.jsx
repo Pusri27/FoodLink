@@ -1,11 +1,12 @@
 import React from "react";
 
-export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, isLocked, onLogout }) => {
+export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, isLocked, onLogout, profileName, profileAvatar }) => {
   const links = [
     { id: "Overview", label: "Overview", icon: "dashboard" },
     { id: "Marketplace", label: "Marketplace", icon: "storefront" },
     { id: "My Requests", label: "My Requests", icon: "list_alt" },
     { id: "History & Impact", label: "History & Impact", icon: "analytics" },
+    { id: "Profile", label: "Profile Settings", icon: "person" },
   ];
   return (
     <nav className="hidden md:flex bg-surface dark:bg-inverse-surface h-screen w-64 fixed left-0 top-0 border-r border-outline-variant dark:border-outline/30 flex-col py-8 px-4 gap-4 z-40 transition-colors duration-200">
@@ -37,6 +38,22 @@ export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, isLo
         <span className="material-symbols-outlined">add</span> New Request
       </button>
       <div className="mt-4 pt-4 border-t border-outline-variant dark:border-outline/30 flex flex-col gap-2">
+        <div className="flex items-center gap-3 px-2 py-2 rounded-lg bg-surface-container-low dark:bg-inverse-surface/40 mb-2">
+          <img 
+            src={profileAvatar || "/src/logo.png"} 
+            alt="Profile" 
+            className="w-10 h-10 rounded-full object-cover border border-outline dark:border-outline-variant bg-white shrink-0"
+          />
+          <div className="overflow-hidden">
+            <p className="font-label-md font-bold text-on-surface dark:text-inverse-on-surface truncate">{profileName || "User"}</p>
+            <button 
+              onClick={() => setActiveTab("Profile")}
+              className="text-[11px] text-primary dark:text-primary-fixed-dim font-semibold hover:underline block text-left"
+            >
+              Edit Profile
+            </button>
+          </div>
+        </div>
         <button onClick={onLogout}
           className="flex items-center gap-3 px-4 py-2 rounded-lg text-error hover:bg-error-container/30 transition-colors w-full text-left">
           <span className="material-symbols-outlined">logout</span>
@@ -47,11 +64,19 @@ export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, isLo
   );
 };
 
-export const MarketplaceMobileNav = ({ activeTab, setActiveTab, onNewRequest, isLocked }) => {
+export const MarketplaceMobileNav = ({ activeTab, setActiveTab, onNewRequest, isLocked, onLogout, profileAvatar }) => {
   return (
     <>
       <header className="md:hidden flex justify-between items-center h-16 px-4 bg-surface/80 backdrop-blur-md border-b border-outline-variant sticky top-0 z-50">
-        <span className="font-headline-lg font-bold text-primary">FoodLink</span>
+        <div className="flex items-center gap-2">
+          <img 
+            src={profileAvatar || "/src/logo.png"} 
+            alt="Profile" 
+            onClick={() => setActiveTab("Profile")}
+            className="w-8 h-8 rounded-full object-cover border border-outline bg-white cursor-pointer"
+          />
+          <span className="font-headline-lg font-bold text-primary">FoodLink</span>
+        </div>
         <button onClick={onNewRequest} className={isLocked ? "text-on-surface-variant/40 cursor-not-allowed" : "text-on-surface-variant hover:text-primary"}>
           <span className="material-symbols-outlined">add_circle</span>
         </button>

@@ -10,6 +10,7 @@ import { RequestPickupModal } from "./components/RequestPickupModal";
 import { NewRequestModal } from "./components/NewRequestModal";
 import { Toast } from "./components/Toast";
 import SkeletonDashboard from "../../components/Skeleton";
+import { ProfileTab } from "./components/ProfileTab";
 function MarketplaceApp({ onLogout }) {
   const [activeTab, setActiveTab] = useState("Overview");
   
@@ -692,6 +693,8 @@ function MarketplaceApp({ onLogout }) {
         }}
         isLocked={!!activeClaim}
         onLogout={onLogout}
+        profileName={currentProfile?.name}
+        profileAvatar={currentProfile?.avatar}
       />
 
       {/* Mobile Top App Bar & Navigation */}
@@ -710,6 +713,7 @@ function MarketplaceApp({ onLogout }) {
         }}
         isLocked={!!activeClaim}
         onLogout={onLogout}
+        profileAvatar={currentProfile?.avatar}
       />
 
       {/* Main Content Area */}
@@ -1339,6 +1343,16 @@ function MarketplaceApp({ onLogout }) {
                 </div>
               </section>
             </>
+          )}
+
+          {/* 5. PROFILE TAB SCREEN */}
+          {activeTab === "Profile" && (
+            <ProfileTab
+              currentProfile={currentProfile}
+              setCurrentProfile={setCurrentProfile}
+              currentUser={currentUser}
+              setToast={setToast}
+            />
           )}
 
         </div>
