@@ -10,12 +10,7 @@ import { RequestPickupModal } from "./components/RequestPickupModal";
 import { NewRequestModal } from "./components/NewRequestModal";
 import { Toast } from "./components/Toast";
 import SkeletonDashboard from "../../components/Skeleton";
-
-
-
-
 function MarketplaceApp({ onLogout }) {
-  const [darkMode, setDarkMode] = useState(false);
   const [activeTab, setActiveTab] = useState("Overview");
   
   // Auth & Profile State
@@ -90,14 +85,10 @@ function MarketplaceApp({ onLogout }) {
     return sorted.length > 0 ? { name: sorted[0][0], quantity: sorted[0][1] } : null;
   }, [customRequests]);
 
-  // Sync Dark Mode class
+  // Sync Dark Mode class - always remove dark mode class
   useEffect(() => {
-    if (darkMode) {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
-  }, [darkMode]);
+    document.documentElement.classList.remove("dark");
+  }, []);
 
   // Load real-time data from Supabase
   useEffect(() => {
@@ -699,8 +690,6 @@ function MarketplaceApp({ onLogout }) {
             setNewRequestOpen(true);
           }
         }}
-        darkMode={darkMode}
-        setDarkMode={setDarkMode}
         isLocked={!!activeClaim}
         onLogout={onLogout}
       />

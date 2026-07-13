@@ -1,6 +1,6 @@
 import React from "react";
 
-export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, darkMode, setDarkMode, isLocked, onLogout }) => {
+export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, isLocked, onLogout }) => {
   const links = [
     { id: "Overview", label: "Overview", icon: "dashboard" },
     { id: "Marketplace", label: "Marketplace", icon: "storefront" },
@@ -37,11 +37,6 @@ export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, dark
         <span className="material-symbols-outlined">add</span> New Request
       </button>
       <div className="mt-4 pt-4 border-t border-outline-variant dark:border-outline/30 flex flex-col gap-2">
-        <button onClick={() => setDarkMode(!darkMode)}
-          className="flex items-center gap-3 px-4 py-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low transition-colors w-full text-left">
-          <span className="material-symbols-outlined">{darkMode ? "light_mode" : "dark_mode"}</span>
-          <span className="font-label-md">{darkMode ? "Light Mode" : "Dark Mode"}</span>
-        </button>
         <button onClick={onLogout}
           className="flex items-center gap-3 px-4 py-2 rounded-lg text-error hover:bg-error-container/30 transition-colors w-full text-left">
           <span className="material-symbols-outlined">logout</span>

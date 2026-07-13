@@ -704,7 +704,7 @@ export default function AdminApp({ onLogout }) {
   // Selection states
   const [selectedApp, setSelectedApp] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const isDarkMode = false;
   const [toast, setToast] = useState(null);
   const [confirmDialog, setConfirmDialog] = useState(null);
   
@@ -1363,15 +1363,7 @@ Keep the response brief, highly objective, and do not use backticks, asterisks o
     return () => clearInterval(timer);
   }, [activeTab, dailyMealsTarget]);
 
-  // Dark mode trigger
-  const toggleDarkMode = () => {
-    setIsDarkMode(!isDarkMode);
-    if (!isDarkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  };
+
 
   // Action toast trigger
   const triggerToast = (message, type = "success") => {
@@ -1938,13 +1930,6 @@ JSON schema:
         </div>
 
         <div className="flex items-center gap-6">
-          <button 
-            onClick={toggleDarkMode}
-            className="p-2 rounded-full text-on-surface-variant dark:text-zinc-400 hover:text-primary dark:hover:text-emerald-400 hover:bg-surface-container-high dark:hover:bg-zinc-800 transition-colors"
-            title="Toggle theme appearance">
-            <span className="material-symbols-outlined">{isDarkMode ? 'light_mode' : 'dark_mode'}</span>
-          </button>
-
           <button className="relative text-on-surface-variant dark:text-zinc-400 hover:text-primary transition-colors">
             <span className="material-symbols-outlined">notifications</span>
             <span className="absolute -top-1 -right-1 w-2 h-2 bg-secondary rounded-full ring-2 ring-surface"></span>
