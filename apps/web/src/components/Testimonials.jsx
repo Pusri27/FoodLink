@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../supabaseClient';
+import Toast from './Toast';
 
 const DEFAULT_REVIEWS = [
   {
@@ -68,7 +69,7 @@ export default function Testimonials({ setCurrentPage }) {
   const sliderRef = useRef(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [hoverRating, setHoverRating] = useState(0);
-  const [showToast, setShowToast] = useState(false);
+  const [toast, setToast] = useState(null);
   const [newReview, setNewReview] = useState({
     name: "",
     role: "",
@@ -149,11 +150,10 @@ export default function Testimonials({ setCurrentPage }) {
       setIsModalOpen(false);
       
       // Show success toast
-      setShowToast(true);
-      setTimeout(() => setShowToast(false), 3000);
+      setToast({ message: "Ulasan berhasil dikirim! Terima kasih.", type: "success" });
     } catch (err) {
       console.error("Error saving review to Supabase:", err);
-      alert("Failed to send review to database. Please try again.");
+      setToast({ message: "Gagal mengirim ulasan ke database. Silakan coba lagi.", type: "error" });
     }
   };
 
@@ -399,12 +399,12 @@ export default function Testimonials({ setCurrentPage }) {
         </div>
       )}
 
-      {/* Success Toast Notification */}
-      {showToast && (
-        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-5 py-3.5 rounded-xl shadow-2xl border border-slate-800 flex items-center gap-3 animate-slide-in">
-          <span className="material-symbols-outlined text-emerald-400">check_circle</span>
-          <p className="text-sm font-semibold">Review submitted successfully! Thank you.</p>
-        </div>
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
+        />
       )}
     </section>
   );

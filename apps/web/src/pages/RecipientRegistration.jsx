@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { supabase } from "../supabaseClient";
 import recipientRegIllustration from "../recipient_reg_illustration.png";
+import Toast from "../components/Toast";
 const ALL_COUNTRY_CODES = [
   { code: "+62", flag: "🇮🇩", name: "Indonesia" },
   { code: "+1", flag: "🇺🇸", name: "United States/Canada" },
@@ -100,7 +101,7 @@ const ALL_COUNTRY_CODES = [
   { code: "+263", flag: "🇿🇼", name: "Zimbabwe" }
 ];
 
-const RecipientRegistrationPage = ({ setCurrentPage }) => {
+const RecipientRegistrationPage = ({ setCurrentPage, onLogin }) => {
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -137,10 +138,8 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
 
   const handleNext = () => {
     if (currentStep === 1) {
-      if (!formData.email || !formData.password || !formData.organizationName || !formData.contactName) {
         showToast("Please fill in all details (email, password, organization/name, and contact person).", "error");
         return;
-      }
     }
     if (currentStep < totalSteps) {
       setCurrentStep(currentStep + 1);
@@ -155,10 +154,8 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.email || !formData.password || !formData.organizationName || !formData.contactName) {
       showToast("Please fill in email, password, recipient/organization name, and contact name.", "error");
       return;
-    }
 
     setIsSubmitting(true);
     try {
@@ -203,17 +200,27 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
       // Insert registration activity into database
       await supabase.from("activities").insert({
         title: "New Registration",
-        text: `Recipient "${formData.organizationName}" submitted simplified application.`,
+        text: `Recipient "${formData.organizationName}" registered successfully and is now active.`,
         time: "Just now",
         type: "alert",
         icon: "how_to_reg",
         location: formData.coverageArea || "Online"
       });
 
-      showToast("Registration successful! Redirecting to login...", "success");
+      showToast("Registration successful! Redirecting to dashboard...", "success");
       setTimeout(() => {
-        setCurrentPage("login");
-      }, 1500);
+        const user = {
+          email: formData.email,
+          role: "recipient",
+          name: formData.organizationName || formData.email.split("@")[0],
+          status: "Active",
+        };
+        if (onLogin) {
+          onLogin(user);
+        } else {
+          setCurrentPage("marketplace-dashboard");
+        }
+      }, 2000);
     } catch (err) {
       showToast("Registration Error: " + err.message, "error");
     } finally {
@@ -253,7 +260,10 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
       {/* Fixed Header */}
       <header className="fixed top-0 w-full z-50 glass-nav bg-surface/80 border-b border-outline-variant backdrop-blur-md shadow-md">
         <div className="flex justify-between items-center h-16 px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto">
-          <div className="font-display-lg text-headline-xl font-bold text-primary">
+          <div 
+            onClick={() => setCurrentPage("home")} 
+            className="font-display-lg text-headline-xl font-bold text-primary cursor-pointer hover:opacity-85 transition-all flex items-center gap-1 select-none"
+          >
             FoodLink
           </div>
           <div className="hidden md:flex gap-8 items-center">
@@ -282,14 +292,15 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
           <aside className="lg:col-span-4 space-y-8">
             {/* Progress Card */}
             <div className="bg-white p-8 rounded-xl shadow-md border border-outline-variant">
-              <h1 className="font-headline-xl text-headline-xl text-primary mb-2">
+              <h1 
+                onClick={() => setCurrentPage("home")}
+                className="font-headline-xl text-headline-xl text-primary mb-2 cursor-pointer hover:text-emerald-700 hover:underline transition-all select-none animate-pulse"
+              >
                 Join the Network
               </h1>
               <p className="text-on-surface-variant mb-8 text-body-md">
                 Establish your presence on FoodLink to start receiving fresh food surplus and community meals.
               </p>
-
-              {/* Step Navigation */}
               <nav className="space-y-6">
                 {/* Step 1 */}
                 <div
@@ -397,9 +408,10 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
                         <button
                           type="button"
                           onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center"
+                           className="absolute right-4 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center"
+                          aria-label={showPassword ? "Hide password" : "Show password"}
                         >
-                          <span className="material-symbols-outlined text-xl">
+                          <span className="material-symbols-outlined select-none text-lg">
                             {showPassword ? "visibility_off" : "visibility"}
                           </span>
                         </button>

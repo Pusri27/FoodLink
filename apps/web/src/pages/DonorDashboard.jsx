@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
+import staticMapPreview from '../static_map_preview.png';
 
 // Initial Listings with corresponding card images from screen 3
 const INITIAL_LISTINGS = [
@@ -135,6 +136,7 @@ function App({ onLogout }) {
   
   // Feedback messages / Alerts
   const [alertMessage, setAlertMessage] = useState(null);
+  const [confirmDialog, setConfirmDialog] = useState(null);
   const [exporting, setExporting] = useState(false);
 
   // Impact period filter
@@ -148,7 +150,7 @@ function App({ onLogout }) {
   
   // Editable Org profile fields
   const [orgName, setOrgName] = useState('Fresh Harvest Market');
-  const [orgType, setOrgType] = useState('Enterprise Logistics');
+  const [orgType, setOrgType] = useState('Food Donor');
   const [taxId, setTaxId] = useState('XX-XXX4829');
   const [mission, setMission] = useState('Dedicated to providing fresh, high-quality organic produce while actively reducing food waste through community partnerships and efficient logistics.');
   const [orgLogo, setOrgLogo] = useState('https://lh3.googleusercontent.com/aida-public/AB6AXuANozuRBLCLg3JaVdKZlqBhRArD0TID0SBteotz5X3ZLZpObZpoC8OojBKdY4F-QD2sH-UsTlcVagj1c0FnwwsXP82XMmRgL3ofmEEa0ugjgZkUhnb3ufwWfNdzZCHvb8Ur4lr8Siz3GT6ZGgh0wqIHCw6YTV0o95Pc2jhuUxCBGUJgyD4hG3VN87YkpAmPQB8UXHgGDU4OloSRv6hqINHi5VgYWLfjiYQeOdwTdJ3LrD1ghzc82TkkELxbLwrlu9uSQFKuroXWjjw');
@@ -389,15 +391,20 @@ function App({ onLogout }) {
 
   // Handle Cancel Listing (status becomes expired or cancel alert)
   const handleCancelListing = (id) => {
-    if (window.confirm(`Are you sure you want to cancel listing ${id}?`)) {
-      setListings(listings.map(item => {
-        if (item.id === id) {
-          return { ...item, status: 'Expired', expiryText: 'Cancelled by owner' };
-        }
-        return item;
-      }));
-      triggerAlert(`Listing ${id} cancelled and marked as Expired.`);
-    }
+    setConfirmDialog({
+      title: "Batalkan Listing",
+      message: `Apakah Anda yakin ingin membatalkan listing ${id}? Makanan ini akan ditandai sebagai kedaluwarsa.`,
+      onConfirm: () => {
+        setListings(listings.map(item => {
+          if (item.id === id) {
+            return { ...item, status: 'Expired', expiryText: 'Cancelled by owner' };
+          }
+          return item;
+        }));
+        triggerAlert(`Listing ${id} cancelled and marked as Expired.`);
+        setConfirmDialog(null);
+      }
+    });
   };
 
   // Adjust Pin simulation
@@ -548,6 +555,48 @@ function App({ onLogout }) {
         </div>
       )}
 
+      {/* Custom Confirmation Modal */}
+      {confirmDialog && (
+        <div 
+          onClick={() => setConfirmDialog(null)}
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4 animate-fade-in"
+        >
+          <div 
+            onClick={e => e.stopPropagation()}
+            className="bg-surface border border-outline-variant rounded-2xl max-w-sm w-full p-6 shadow-level-4 relative animate-scale-in"
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-error/10 text-error">
+                <span className="material-symbols-outlined">warning</span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-headline-sm text-headline-sm font-bold text-on-surface mb-2">
+                  {confirmDialog.title}
+                </h3>
+                <p className="font-body-md text-sm text-on-surface-variant leading-relaxed">
+                  {confirmDialog.message}
+                </p>
+              </div>
+            </div>
+            
+            <div className="flex justify-end gap-3 mt-6">
+              <button 
+                onClick={() => setConfirmDialog(null)}
+                className="px-4 py-2 rounded-full border border-outline text-on-surface font-semibold text-sm hover:bg-surface-container transition-colors"
+              >
+                Kembali
+              </button>
+              <button 
+                onClick={confirmDialog.onConfirm}
+                className="px-4 py-2 rounded-full bg-error text-on-error font-semibold text-sm hover:shadow-sm transition-colors"
+              >
+                Konfirmasi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Mobile Top Header (fixed to top) */}
       <header className="md:hidden fixed top-0 left-0 w-full z-50 flex justify-between items-center px-margin-mobile h-16 bg-surface border-b border-outline-variant shadow-sm">
         <div className="font-headline-lg text-headline-lg font-bold text-primary flex items-center gap-2">
@@ -658,7 +707,7 @@ function App({ onLogout }) {
             </div>
             <div>
               <h2 className="font-label-md text-label-md font-bold text-primary truncate leading-snug">FoodLink Portal</h2>
-              <p className="font-label-sm text-label-sm text-on-surface-variant truncate">Enterprise Logistics</p>
+              <p className="font-label-sm text-label-sm text-on-surface-variant truncate">{orgType}</p>
             </div>
           </div>
 
@@ -1268,18 +1317,32 @@ function App({ onLogout }) {
                         </div>
 
                         {/* Interactive map widget */}
-                        <div className="w-full h-48 bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden relative group cursor-pointer" onClick={handleAdjustPin}>
-                          <img 
-                            alt="Map View" 
-                            className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" 
-                            src="https://lh3.googleusercontent.com/aida-public/AB6AXuAUBp6RKZQZ9aU4X28F7LRSYJQBcVB6aRI5zFhKE9uP5wtEO2jhjkQRry92u6JPoQwdDg1eTgtZyAznghEvydb9NuIVIGF1asnA29PkaShNXMAOfldqM7gx-LIgws_-CtFXSl-KfEGoRd9lKgZz4F7Bl472eQKpnD4SZ-IZFWj95qlCmIdBVXYfXM08Xrhlsy_ecYAj1ufnvEy5xBHwH9tu__Up691OCVOxWrhnKcAiy-un7qyeQ4reJcmY5Lvto78kpeapE1jis1M"
-                          />
-                          <div className="absolute inset-0 flex items-center justify-center bg-surface/20 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <span className="bg-surface text-on-surface font-label-md text-label-md px-4 py-2 rounded-full shadow-sm flex items-center gap-2 font-semibold">
-                              <span className="material-symbols-outlined text-[18px]">edit_location</span>
-                              Adjust Pin
-                            </span>
-                          </div>
+                        <div className="w-full h-48 bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden relative group">
+                          {location ? (
+                            <iframe
+                              title="Map View"
+                              width="100%"
+                              height="100%"
+                              style={{ border: 0 }}
+                              src={`https://maps.google.com/maps?q=${encodeURIComponent(location)}&t=&z=15&ie=UTF8&iwloc=&output=embed`}
+                              allowFullScreen
+                              loading="lazy"
+                            />
+                          ) : (
+                            <div className="w-full h-full relative cursor-pointer" onClick={handleAdjustPin}>
+                              <img 
+                                alt="Map View" 
+                                className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" 
+                                src={staticMapPreview}
+                              />
+                              <div className="absolute inset-0 flex items-center justify-center bg-surface/20 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <span className="bg-surface text-on-surface font-label-md text-label-md px-4 py-2 rounded-full shadow-sm flex items-center gap-2 font-semibold">
+                                  <span className="material-symbols-outlined text-[18px]">edit_location</span>
+                                  Adjust Pin
+                                </span>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>

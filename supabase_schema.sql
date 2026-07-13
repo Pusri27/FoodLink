@@ -133,3 +133,20 @@ create policy "Contact messages are viewable by everyone." on public.contact_mes
   for select using (true);
 
 
+-- Trigger to automatically delete the authentication user when their profile row is deleted
+CREATE OR REPLACE FUNCTION public.handle_profile_deleted()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM auth.users WHERE id = OLD.id) THEN
+    DELETE FROM auth.users WHERE id = OLD.id;
+  END IF;
+  RETURN OLD;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+DROP TRIGGER IF EXISTS on_profile_deleted ON public.profiles;
+CREATE TRIGGER on_profile_deleted
+  AFTER DELETE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.handle_profile_deleted();
+
+

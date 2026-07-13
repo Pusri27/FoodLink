@@ -9,6 +9,7 @@ import { DonationCard } from "./components/DonationCard";
 import { RequestPickupModal } from "./components/RequestPickupModal";
 import { NewRequestModal } from "./components/NewRequestModal";
 import { Toast } from "./components/Toast";
+import SkeletonDashboard from "../../components/Skeleton";
 
 
 
@@ -140,39 +141,124 @@ function MarketplaceApp({ onLogout }) {
           })));
         }
 
-        // 4. Fetch active donor_listings for Marketplace
+        // 3.5 Fetch all claimed/reserved listing IDs (requests that are not rejected)
+        const { data: dbAllRequests } = await supabase
+          .from('requests')
+          .select('listing_id')
+          .not('status', 'eq', 'Rejected');
+
+        const claimedListingIds = new Set(
+          (dbAllRequests || [])
+            .map(r => r.listing_id)
+            .filter(id => id !== null && id !== undefined)
+        );
+
+        // 4. Fetch active/pending donor_listings for Marketplace
         const { data: dbListings } = await supabase
           .from('donor_listings')
           .select('*, donor:donor_id(name)')
-          .eq('status', 'Active')
+          .in('status', ['Active', 'Pending Pickup'])
           .order('created_at', { ascending: false });
 
         if (dbListings && dbListings.length > 0) {
-          setLiveDonations(dbListings.map((l, idx) => ({
-            id: l.id,
-            title: l.contents || l.title || 'Food Donation',
-            category: l.category || 'General',
-            description: l.notes || l.description || `Surplus food available from ${l.donor?.name || 'a local donor'}.`,
-            distance: l.distance_km || (Math.random() * 5 + 0.3).toFixed(1) * 1,
-            quantity: l.quantity_kg || l.quantity || 0,
-            quantityUnit: l.quantity_unit || 'kg',
-            expiresInMinutes: l.expiration
-              ? Math.max(0, Math.round((new Date(l.expiration) - new Date()) / 60000))
-              : 1440,
-            expiresLabel: l.expiration
-              ? (() => {
-                  const mins = Math.round((new Date(l.expiration) - new Date()) / 60000);
-                  if (mins <= 0) return 'Expired';
-                  if (mins < 60) return `Expires in ${mins}m`;
-                  if (mins < 1440) return `Expires in ${Math.round(mins/60)}h`;
-                  return `Expires in ${Math.round(mins/1440)}d`;
-                })()
-              : 'Expires in 24h',
-            image: l.image || null,
-            locationName: l.location || l.donor?.name || 'Local Donor',
-            lat: l.lat || 40 + idx * 2,
-            lng: l.lng || 70 + idx * 2,
-          })));
+          setLiveDonations(dbListings.map((l, idx) => {
+            let pickupTime = l.created_at; // Fallback
+            let displayExpiryText = l.expiry_text || '';
+            
+            if (l.expiry_text && l.expiry_text.trim().startsWith('{')) {
+              try {
+                const parsed = JSON.parse(l.expiry_text);
+                pickupTime = parsed.pickupTime || pickupTime;
+                displayExpiryText = parsed.expiryText || '';
+              } catch (e) {
+                // Ignore parsing errors
+              }
+            }
+
+            // Calculate real-time status
+            let computedStatus = l.status;
+            if (l.status !== 'Completed' && l.status !== 'Expired') {
+              const now = new Date();
+              const pickupDate = new Date(pickupTime);
+              const expirationDate = new Date(l.expiration);
+              
+              if (now < pickupDate) {
+                computedStatus = 'Active';
+              } else if (now >= pickupDate && now <= expirationDate) {
+                computedStatus = 'Pending Pickup';
+              } else {
+                computedStatus = 'Expired';
+              }
+            }
+
+            // Background update database if status changed
+            if (computedStatus !== l.status) {
+              supabase.from('donor_listings')
+                .update({ status: computedStatus })
+                .eq('id', l.id)
+                .then();
+            }
+            // Expiry countdown logic based on computed status:
+            let expiresInMinutes = 1440;
+            let expiresLabel = 'Expires in 24h';
+            
+            if (l.expiration) {
+              const now = new Date();
+              const expirationDate = new Date(l.expiration);
+              const pickupDate = new Date(pickupTime);
+              
+              expiresInMinutes = Math.max(0, Math.round((expirationDate - now) / 60000));
+              
+              if (computedStatus === 'Pending Pickup') {
+                const windowMins = Math.max(0, Math.round((expirationDate - now) / 60000));
+                if (windowMins < 60) {
+                  expiresLabel = `Expires in ${windowMins}m`;
+                } else if (windowMins < 1440) {
+                  const hrs = Math.floor(windowMins / 60);
+                  const remainingMins = windowMins % 60;
+                  expiresLabel = remainingMins > 0 ? `Expires in ${hrs}h ${remainingMins}m` : `Expires in ${hrs}h`;
+                } else {
+                  expiresLabel = `Expires in ${Math.round(windowMins / 1440)}d`;
+                }
+              } else if (computedStatus === 'Active') {
+                const windowMins = Math.max(0, Math.round((expirationDate - pickupDate) / 60000));
+                const readyTimeStr = pickupDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                let durationText = '';
+                if (windowMins < 60) {
+                  durationText = `Available for ${windowMins}m`;
+                } else if (windowMins < 1440) {
+                  const hrs = Math.floor(windowMins / 60);
+                  const remainingMins = windowMins % 60;
+                  durationText = remainingMins > 0 ? `Available for ${hrs}h ${remainingMins}m` : `Available for ${hrs}h`;
+                } else {
+                  durationText = `Available for ${Math.round(windowMins / 1440)}d`;
+                }
+                expiresLabel = `${durationText} (Ready at ${readyTimeStr})`;
+              } else {
+                expiresLabel = 'Expired';
+              }
+            }
+
+            return {
+              id: l.id,
+              donorId: l.donor_id,
+              title: l.contents || l.title || 'Food Donation',
+              category: l.category || 'General',
+              description: l.notes || l.description || `Surplus food available from ${l.donor?.name || 'a local donor'}.`,
+              distance: l.distance_km || (Math.random() * 5 + 0.3).toFixed(1) * 1,
+              quantity: l.quantity_kg || l.quantity || 0,
+              quantityUnit: l.quantity_unit || 'kg',
+              status: computedStatus,
+              pickupTime: pickupTime,
+              expiration: l.expiration,
+              expiresInMinutes,
+              expiresLabel,
+              image: l.image || null,
+              locationName: l.location || l.donor?.name || 'Local Donor',
+              lat: l.lat || 40 + idx * 2,
+              lng: l.lng || 70 + idx * 2,
+            };
+          }).filter(item => (item.status === 'Active' || item.status === 'Pending Pickup') && !claimedListingIds.has(item.id)));
         } else {
           setLiveDonations([]);
         }
@@ -184,6 +270,82 @@ function MarketplaceApp({ onLogout }) {
       }
     }
     loadData();
+  }, []);
+
+  // Real-time countdown and status ticker for the marketplace (runs every 10 seconds)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setLiveDonations(prev => prev.map((item) => {
+        const now = new Date();
+        const pickupDate = new Date(item.pickupTime);
+        const expirationDate = new Date(item.expiration);
+        
+        let computedStatus = item.status;
+        if (item.status !== 'Completed' && item.status !== 'Expired') {
+          if (now < pickupDate) {
+            computedStatus = 'Active';
+          } else if (now >= pickupDate && now <= expirationDate) {
+            computedStatus = 'Pending Pickup';
+          } else {
+            computedStatus = 'Expired';
+          }
+        }
+
+        // Expiry calculation
+        let expiresInMinutes = 1440;
+        let expiresLabel = 'Expires in 24h';
+        
+        if (item.expiration) {
+          expiresInMinutes = Math.max(0, Math.round((expirationDate - now) / 60000));
+          if (computedStatus === 'Pending Pickup') {
+            const mins = expiresInMinutes;
+            if (mins <= 0) {
+              expiresLabel = 'Expired';
+            } else if (mins < 60) {
+              expiresLabel = `Expires in ${mins}m`;
+            } else if (mins < 1440) {
+              const hrs = Math.floor(mins / 60);
+              const remainingMins = mins % 60;
+              expiresLabel = remainingMins > 0 ? `Expires in ${hrs}h ${remainingMins}m` : `Expires in ${hrs}h`;
+            } else {
+              expiresLabel = `Expires in ${Math.round(mins / 1440)}d`;
+            }
+          } else if (computedStatus === 'Active') {
+            const windowMins = Math.max(0, Math.round((expirationDate - pickupDate) / 60000));
+            const readyTimeStr = pickupDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            let durationText = '';
+            if (windowMins < 60) {
+              durationText = `Available for ${windowMins}m`;
+            } else if (windowMins < 1440) {
+              const hrs = Math.floor(windowMins / 60);
+              const remainingMins = windowMins % 60;
+              durationText = remainingMins > 0 ? `Available for ${hrs}h ${remainingMins}m` : `Available for ${hrs}h`;
+            } else {
+              durationText = `Available for ${Math.round(windowMins / 1440)}d`;
+            }
+            expiresLabel = `${durationText} (Ready at ${readyTimeStr})`;
+          } else {
+            expiresLabel = 'Expired';
+          }
+        }
+
+        // Background update database if status changed
+        if (computedStatus !== item.status) {
+          supabase.from('donor_listings')
+            .update({ status: computedStatus })
+            .eq('id', item.id)
+            .then();
+        }
+
+        return {
+          ...item,
+          status: computedStatus,
+          expiresInMinutes,
+          expiresLabel
+        };
+      }).filter(item => item.status === 'Active' || item.status === 'Pending Pickup'));
+    }, 10000);
+    return () => clearInterval(interval);
   }, []);
 
   // Real-time subscription for new requests
@@ -274,7 +436,7 @@ function MarketplaceApp({ onLogout }) {
   }, [liveDonations, requestedPickups]);
 
   // Pickup Confirmation Event Handler
-  const handleConfirmPickup = (details) => {
+  const handleConfirmPickup = async (details) => {
     if (selectedDonation) {
       if (activeClaim) {
         setToast({
@@ -283,39 +445,91 @@ function MarketplaceApp({ onLogout }) {
         });
         return;
       }
+
+      // Claim & Pickup Deadline validation from global settings
+      const deadline = parseInt(localStorage.getItem('foodlink_claim_pickup_deadline') || '24');
+      let selectHours = 1;
+      if (details.pickupTime === "Within 2 hours") selectHours = 2;
+      else if (details.pickupTime === "Within 4 hours") selectHours = 4;
+      else if (details.pickupTime === "Tomorrow Morning") selectHours = 12;
+
+      if (selectHours > deadline) {
+        setToast({
+          message: `Error: Waktu pengambilan (${details.pickupTime}) melebihi batas klaim maksimal ${deadline} jam yang ditetapkan oleh administrator.`,
+          type: "error",
+        });
+        return;
+      }
+
       setRequestedPickups((prev) => [...prev, selectedDonation.id]);
       
-      // Increment active requests
-      setActiveRequestsCount((prev) => prev + 1);
-      
-      // Append to Sarah's requests list
-      const newReq = {
-        id: `req-${Date.now()}`,
-        itemName: selectedDonation.title,
-        category: selectedDonation.category,
-        urgency: selectedDonation.expiresInMinutes <= 180 ? "Critical" : "Medium",
-        quantity: selectedDonation.quantity,
-        quantityUnit: selectedDonation.quantityUnit,
-        status: "Approved",
-        instructions: details.instructions || "Direct pickup arranged.",
-        date: new Date().toISOString().split("T")[0],
-        paymentMethod: details.paymentMethod,
+      const newReqId = `req-${Date.now()}`;
+      const newReqRow = {
+        id: newReqId,
+        donor_id: selectedDonation.donorId || '98b50e2ddc9943efb387052637738f61', // fallback
+        recipient_id: currentUser.id,
+        organization: currentProfile?.name || currentUser.email.split('@')[0],
+        location: selectedDonation.locationName || 'Storefront',
+        time_ago: 'Just now',
+        request_text: selectedDonation.title,
+        icon: selectedDonation.category === 'produce' ? 'eco' : 'restaurant',
+        badges: JSON.stringify([{ text: `${selectedDonation.quantity} ${selectedDonation.quantityUnit}`, color: 'bg-primary/10 text-primary' }]),
+        status: 'Pending',
+        listing_id: selectedDonation.id,
       };
-      
-      setCustomRequests((prev) => [newReq, ...prev]);
-      setActiveClaim(newReq);
-      setRatingStars(0);
 
-      setToast({
-        message: `Success! Claimed ${selectedDonation.title} via ${details.paymentMethod}. ETA: ${details.pickupTime}.`,
-        type: "success",
-      });
-      setSelectedDonation(null);
+      try {
+        const { error } = await supabase.from('requests').insert([newReqRow]);
+        if (error) {
+          console.error("Failed to insert request:", error);
+          setToast({ message: "Failed to claim donation: " + error.message, type: "error" });
+          return;
+        }
+
+        // Post activity
+        await supabase.from('activities').insert([{
+          type: 'delivery',
+          icon: 'directions_run',
+          title: currentProfile?.name || currentUser.email.split('@')[0],
+          text: `claimed donation: ${selectedDonation.title}.`,
+          location: selectedDonation.locationName || 'Storefront',
+          time: 'Just now'
+        }]);
+
+        // Mark listing status as "Pending Pickup" in Supabase
+        await supabase.from('donor_listings').update({ status: 'Pending Pickup' }).eq('id', selectedDonation.id);
+
+        const newReq = {
+          id: newReqId,
+          itemName: selectedDonation.title,
+          category: selectedDonation.category,
+          urgency: selectedDonation.expiresInMinutes <= 180 ? "Critical" : "Medium",
+          quantity: selectedDonation.quantity,
+          quantityUnit: selectedDonation.quantityUnit,
+          status: "Pending",
+          instructions: details.instructions || "Direct pickup arranged.",
+          date: new Date().toISOString().split("T")[0],
+          paymentMethod: details.paymentMethod,
+        };
+        
+        setCustomRequests((prev) => [newReq, ...prev]);
+        setActiveClaim(newReq);
+        setRatingStars(0);
+
+        setToast({
+          message: `Success! Claimed ${selectedDonation.title} via ${details.paymentMethod}. ETA: ${details.pickupTime}.`,
+          type: "success",
+        });
+        setSelectedDonation(null);
+      } catch (err) {
+        console.error(err);
+        setToast({ message: "Connection failed.", type: "error" });
+      }
     }
   };
 
   // Submit New custom food request
-  const handleNewRequestSubmit = (request) => {
+  const handleNewRequestSubmit = async (request) => {
     if (activeClaim) {
       setToast({
         message: "Please complete and rate your active order first to unlock new requests!",
@@ -323,29 +537,62 @@ function MarketplaceApp({ onLogout }) {
       });
       return;
     }
-    const newReq = {
-      id: `req-${Date.now()}`,
-      itemName: request.itemName,
-      category: request.category,
-      urgency: request.urgency,
-      quantity: request.quantity,
-      quantityUnit: request.quantityUnit,
-      status: "Pending Approval",
-      instructions: request.instructions || "Deliver to center.",
-      date: new Date().toISOString().split("T")[0],
-      paymentMethod: request.paymentMethod,
+
+    const newReqId = `req-${Date.now()}`;
+    const newReqRow = {
+      id: newReqId,
+      recipient_id: currentUser.id,
+      organization: currentProfile?.name || currentUser.email.split('@')[0],
+      location: currentProfile?.location || 'General Area',
+      time_ago: 'Just now',
+      request_text: request.itemName,
+      icon: request.category === 'Produce' ? 'eco' : 'restaurant',
+      badges: JSON.stringify([{ text: `${request.quantity} ${request.quantityUnit}`, color: 'bg-primary/10 text-primary' }]),
+      status: 'Pending Approval',
     };
 
-    setCustomRequests((prev) => [newReq, ...prev]);
-    setActiveRequestsCount((prev) => prev + 1);
-    setActiveClaim(newReq);
-    setRatingStars(0);
-    setNewRequestOpen(false);
-    
-    setToast({
-      message: `Your request for ${request.itemName} via ${request.paymentMethod} has been submitted successfully!`,
-      type: "success",
-    });
+    try {
+      const { error } = await supabase.from('requests').insert([newReqRow]);
+      if (error) {
+        setToast({ message: "Failed to create request: " + error.message, type: "error" });
+        return;
+      }
+
+      await supabase.from('activities').insert([{
+        type: 'collection',
+        icon: 'local_mall',
+        title: currentProfile?.name || currentUser.email.split('@')[0],
+        text: `requested: ${request.itemName} (${request.quantity} ${request.quantityUnit}).`,
+        location: currentProfile?.location || 'General Area',
+        time: 'Just now'
+      }]);
+
+      const newReq = {
+        id: newReqId,
+        itemName: request.itemName,
+        category: request.category,
+        urgency: request.urgency,
+        quantity: request.quantity,
+        quantityUnit: request.quantityUnit,
+        status: "Pending Approval",
+        instructions: request.instructions || "Deliver to center.",
+        date: new Date().toISOString().split("T")[0],
+        paymentMethod: request.paymentMethod,
+      };
+
+      setCustomRequests((prev) => [newReq, ...prev]);
+      setActiveClaim(newReq);
+      setRatingStars(0);
+      setNewRequestOpen(false);
+      
+      setToast({
+        message: `Your request for ${request.itemName} via ${request.paymentMethod} has been submitted successfully!`,
+        type: "success",
+      });
+    } catch (err) {
+      console.error(err);
+      setToast({ message: "Connection failed.", type: "error" });
+    }
   };
 
   // Submit Incident Report/Complaint to Supabase
@@ -430,6 +677,10 @@ function MarketplaceApp({ onLogout }) {
       type: "info",
     });
   };
+
+  if (isLoadingData) {
+    return <SkeletonDashboard type="marketplace" />;
+  }
 
   return (
     <div className="flex bg-background dark:bg-on-primary-fixed text-on-background dark:text-inverse-on-surface min-h-screen w-full transition-colors duration-200">

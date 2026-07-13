@@ -36,6 +36,17 @@ export const DonationCard = ({ donation, onRequestPickup, isRequested, disabled 
           <span className="material-symbols-outlined text-[14px]">timer</span>
           {donation.expiresLabel}
         </div>
+        {donation.status === 'Active' ? (
+          <div className="absolute top-3 right-3 font-label-sm text-label-sm px-2 py-1 rounded-DEFAULT flex items-center gap-1 shadow-sm bg-tertiary text-white font-semibold">
+            <span className="material-symbols-outlined text-[14px]">schedule</span>
+            Scheduled
+          </div>
+        ) : (
+          <div className="absolute top-3 right-3 font-label-sm text-label-sm px-2 py-1 rounded-DEFAULT flex items-center gap-1 shadow-sm bg-emerald-600 text-white font-semibold animate-pulse">
+            <span className="material-symbols-outlined text-[14px]">check_circle</span>
+            Ready now
+          </div>
+        )}
       </div>
       <div className="p-6 flex flex-col flex-grow">
         <div className="flex justify-between items-start mb-2 gap-2">

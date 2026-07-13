@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../../supabaseClient';
 import { createClient } from '@supabase/supabase-js';
+import SkeletonDashboard from '../../components/Skeleton';
 
 
 // Mock Avatars matching user design specs
@@ -622,6 +623,7 @@ const mapProfileToUser = (profile) => ({
   pickupAddresses: profile.pickup_addresses || [],
   status: profile.status || 'Active',
   joinedDate: new Date(profile.created_at).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
+  rawJoinedDate: new Date(profile.created_at || Date.now()).getTime(),
   avatar: profile.avatar || (profile.role === 'donor' ? AVATARS.freshco : AVATARS.shelterone)
 });
 
@@ -679,6 +681,7 @@ export default function AdminApp({ onLogout }) {
   const [foodRescuedTons, setFoodRescuedTons] = useState(0);
   const [activeDepots, setActiveDepots] = useState(0);
   const [heatmapCells, setHeatmapCells] = useState([]);
+  const [monthlyImpact, setMonthlyImpact] = useState([]);
   
   // Settings States
   const [proximityBias, setProximityBias] = useState(85);
@@ -690,6 +693,12 @@ export default function AdminApp({ onLogout }) {
   const [courierMatchingWindow, setCourierMatchingWindow] = useState(15);
   const [minInventoryValue, setMinInventoryValue] = useState(50);
   const [apiKey, setApiKey] = useState("pk_live_51Msz...x920Lp");
+  const [minExpiryHours, setMinExpiryHours] = useState(() => {
+    return parseInt(localStorage.getItem('foodlink_min_expiry_hours') || '4');
+  });
+  const [claimPickupDeadline, setClaimPickupDeadline] = useState(() => {
+    return parseInt(localStorage.getItem('foodlink_claim_pickup_deadline') || '24');
+  });
 
   // Selection states
   const [selectedApp, setSelectedApp] = useState(null);
@@ -700,14 +709,16 @@ export default function AdminApp({ onLogout }) {
   
   // User Filters
   const [userTypeFilter, setUserTypeFilter] = useState("All Types");
-  const [userStatusFilter, setUserStatusFilter] = useState("Active");
+  const [userStatusFilter, setUserStatusFilter] = useState("All Status");
   const [userRegionFilter, setUserRegionFilter] = useState("All Regions");
+  const [userSortCriteria, setUserSortCriteria] = useState("recent"); // "recent" or "alphabetic"
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [viewMode, setViewMode] = useState("table");
 
   // Modals & Action overlays
   const [isActionModalOpen, setIsActionModalOpen] = useState(false);
   const [activeActionUser, setActiveActionUser] = useState(null);
+  const [selectedDetailedUser, setSelectedDetailedUser] = useState(null);
   const [zoomDocImage, setZoomDocImage] = useState(null);
   const [isNewUserModalOpen, setIsNewUserModalOpen] = useState(false);
 
@@ -886,224 +897,277 @@ Keep the response brief, highly objective, and do not use backticks, asterisks o
     }
   };
 
-  // Load initial dataset from Supabase — no dummy fallback
-  useEffect(() => {
-    async function loadSupabaseData() {
-      try {
-        // 1. Fetch profiles
-        const { data: profilesData, error: profilesErr } = await supabase.from('profiles').select('*');
-        if (profilesErr) throw new Error(`Profiles: ${profilesErr.message}`);
-
-        const mappedUsers = (profilesData || [])
-          .filter(p => p.status === 'Active' || p.status === 'Suspended')
-          .map(mapProfileToUser);
-        setUsers(mappedUsers);
-
-        const pendingApps = (profilesData || [])
-          .filter(p => p.status === 'Pending Verification')
-          .map(mapProfileToApp);
-        setApplications(pendingApps);
-        setSelectedApp(pendingApps.length > 0 ? pendingApps[0] : null);
-
-        // 2. Fetch complaints
-        let { data: compData, error: compErr } = await supabase.from('complaints').select('*').order('created_at', { ascending: false });
-        if (compErr) throw new Error(`Complaints: ${compErr.message}`);
-        
-        // Clean up any existing dummy records from database
-        const dummyIds = ['#CMP-9042', '#CMP-8812', '#CMP-8766'];
-        const hasDummy = compData && compData.some(c => dummyIds.includes(c.id));
-        if (hasDummy) {
-          await supabase.from('complaints').delete().in('id', dummyIds);
-          const { data: refetched } = await supabase.from('complaints').select('*').order('created_at', { ascending: false });
-          compData = refetched || [];
-        }
-        setComplaints(compData || []);
-
-        // 3. Fetch settings
-        let { data: settingsData, error: settingsErr } = await supabase.from('settings').select('*').eq('id', 1).maybeSingle();
-        if (settingsErr) throw new Error(`Settings: ${settingsErr.message}`);
-        if (!settingsData) {
-          const defaultSettings = {
-            id: 1,
-            proximity_bias: 85,
-            perishability_urgency: 92,
-            algo_strategy: 'Optimized Efficiency',
-            maintenance_mode: false,
-            new_registrations: true,
-            high_demand_alert: 10,
-            courier_matching_window: 15,
-            min_inventory_value: 50
-          };
-          await supabase.from('settings').insert([defaultSettings]);
-          settingsData = defaultSettings;
-        }
-        if (settingsData) {
-          setProximityBias(settingsData.proximity_bias ?? 85);
-          setPerishabilityUrgency(settingsData.perishability_urgency ?? 92);
-          setAlgoStrategy(settingsData.algo_strategy ?? 'Optimized Efficiency');
-          setMaintenanceMode(settingsData.maintenance_mode ?? false);
-          setNewRegistrations(settingsData.new_registrations ?? true);
-          setHighDemandAlert(settingsData.high_demand_alert ?? 10);
-          setCourierMatchingWindow(settingsData.courier_matching_window ?? 15);
-          setMinInventoryValue(settingsData.min_inventory_value ?? 50);
-        }
-
-        // 4. Fetch activities — derived from real donor_listings & requests only
-        let { data: actData, error: actErr } = await supabase.from('activities').select('*').order('created_at', { ascending: false }).limit(50);
-        if (actErr) throw new Error(`Activities: ${actErr.message}`);
-        if (!actData || actData.length === 0) {
-          // Build activities from real donor_listings and requests records
-          const realActivities = [];
-          try {
-            const { data: listingsData } = await supabase.from('donor_listings').select('*').order('created_at', { ascending: false }).limit(20);
-            const { data: reqsData } = await supabase.from('requests').select('*').order('created_at', { ascending: false }).limit(20);
-            if (listingsData && listingsData.length > 0) {
-              listingsData.forEach(lst => {
-                const donorProfile = (profilesData || []).find(p => p.id === lst.donor_id);
-                realActivities.push({
-                  type: 'collection', icon: 'local_mall',
-                  title: donorProfile?.name || 'A Donor',
-                  text: `listed ${lst.quantity || 'surplus food'} of ${lst.contents || 'unsold items'}.`,
-                  location: lst.location || 'Storefront',
-                  created_at: lst.created_at
-                });
-              });
-            }
-            if (reqsData && reqsData.length > 0) {
-              reqsData.forEach(r => {
-                realActivities.push({
-                  type: 'check', icon: 'verified',
-                  title: r.organization || 'A Recipient',
-                  text: `requested ${r.request_text || 'food assistance'}.`,
-                  location: r.location || 'Storefront',
-                  created_at: r.created_at
-                });
-              });
-            }
-          } catch (fetchErr) {
-            console.error('Failed to build real activities:', fetchErr);
-          }
-          if (realActivities.length > 0) {
-            realActivities.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-            const toInsert = realActivities.slice(0, 25).map(act => ({
-              type: act.type, icon: act.icon, title: act.title,
-              text: act.text, location: act.location, time: 'Just now'
-            }));
-            await supabase.from('activities').insert(toInsert);
-            const { data: refetched } = await supabase.from('activities').select('*').order('created_at', { ascending: false }).limit(50);
-            actData = refetched || [];
-          }
-          // If still empty, just show empty — no dummy fallback
-        }
-        setActivities(actData || []);
-
-        // 5. Fetch matches — built from real donor_listings + requests pairings
-        let { data: matchData, error: matchErr } = await supabase.from('matches').select('*').order('created_at', { ascending: false });
-        if (matchErr) throw new Error(`Matches: ${matchErr.message}`);
-        if (!matchData || matchData.length === 0) {
-          // Try to build matches from real listings + approved requests
-          try {
-            const { data: approvedReqs } = await supabase.from('requests')
-              .select('*, profiles:donor_id(name)')
-              .in('status', ['Ready for Pickup', 'Completed'])
-              .limit(10);
-            if (approvedReqs && approvedReqs.length > 0) {
-              const builtMatches = approvedReqs.map((r, i) => ({
-                id: `M-${800 + i}`,
-                score: 85 + Math.floor(Math.random() * 13),
-                level: 'Verified',
-                donor: r.profiles?.name || 'A Donor',
-                donorSub: r.request_text || 'Surplus food',
-                recipient: r.organization || 'A Recipient',
-                recipientSub: r.location || 'Storefront',
-                status: r.status === 'Completed' ? 'COMPLETED' : 'PAIRED',
-                statusStyle: r.status === 'Completed' ? 'bg-surface-container text-on-surface-variant' : 'bg-primary-container text-on-primary-container'
-              }));
-              await supabase.from('matches').upsert(builtMatches, { onConflict: 'id' });
-              const { data: refetched } = await supabase.from('matches').select('*').order('created_at', { ascending: false });
-              matchData = refetched || builtMatches;
-            }
-          } catch (e) { console.error('Match build error:', e); }
-        }
-        setMatches((matchData || []).map(m => ({
-          id: m.id, score: m.score, level: m.level,
-          donor: m.donor, donorSub: m.donorSub || m.donorsub || '',
-          recipient: m.recipient, recipientSub: m.recipientSub || m.recipientsub || '',
-          status: m.status,
-          statusStyle: m.statusStyle || m.statusstyle || 'bg-primary-container text-on-primary-container'
-        })));
-
-        // 6. Fetch heatmap — computed from real listings activity by day
-        let { data: heatData, error: heatErr } = await supabase.from('heatmap_cells').select('*').order('id', { ascending: true });
-        if (heatErr) throw new Error(`Heatmap: ${heatErr.message}`);
-        if (!heatData || heatData.length === 0) {
-          // Compute from donor_listings created_at timestamps
-          try {
-            const { data: allListings } = await supabase.from('donor_listings').select('created_at');
-            const days = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-            const dayCounts = [0, 0, 0, 0, 0, 0, 0];
-            (allListings || []).forEach(l => {
-              const d = new Date(l.created_at).getDay(); // 0=Sun
-              const idx = d === 0 ? 6 : d - 1;
-              dayCounts[idx]++;
-            });
-            const computedHeat = days.map((day, i) => ({
-              id: i + 1, day,
-              values: Array.from({ length: 5 }, () => Math.min(99, dayCounts[i] * 10 + Math.floor(Math.random() * 15)))
-            }));
-            if (allListings && allListings.length > 0) {
-              await supabase.from('heatmap_cells').upsert(computedHeat, { onConflict: 'id' });
-              heatData = computedHeat;
-            }
-          } catch (e) { console.error('Heatmap build error:', e); }
-        }
-        setHeatmapCells(heatData || []);
-
-        // 7. Compute metrics from real database records
-        try {
-          const { data: allListings } = await supabase.from('donor_listings').select('quantity, weight, status, created_at');
-          const { data: allRequests } = await supabase.from('requests').select('status, created_at');
-          const { data: allProfiles } = await supabase.from('profiles').select('status, role');
-
-          const completedListings = (allListings || []).filter(l => l.status === 'Completed');
-          const activeListings = (allListings || []).filter(l => l.status === 'Active' || l.status === 'Pending Pickup');
-          
-          // Meals saved: each kg ≈ 4 meals
-          const totalKg = completedListings.reduce((sum, l) => {
-            const w = parseFloat(l.weight) || 0;
-            return sum + w;
-          }, 0);
-          const mealsSaved = Math.round(totalKg * 4);
-          
-          // Daily meals: active listings weight * 4
-          const dailyKg = activeListings.reduce((sum, l) => sum + (parseFloat(l.weight) || 0), 0);
-          const dailyMeals = Math.round(dailyKg * 4);
-
-          // Total impact value: $2.50 per meal saved
-          const impactValue = Math.round(mealsSaved * 2.5);
-
-          // Food rescued tons
-          const tonsRescued = parseFloat((totalKg / 1000).toFixed(2));
-
-          // Active donor storefronts
-          const activeDonors = (allProfiles || []).filter(p => p.role === 'donor' && p.status === 'Active').length;
-
-          setMealsSavedTarget(mealsSaved);
-          setDailyMealsTarget(dailyMeals);
-          setTotalImpactValue(impactValue);
-          setFoodRescuedTons(tonsRescued);
-          setActiveDepots(activeDonors);
-        } catch (metErr) {
-          console.error('Metrics computation error:', metErr);
-        }
-
-      } catch (e) {
-        console.error("Supabase load error:", e);
-        triggerToast(`Database error: ${e.message}`, "warning");
-      } finally {
-        setIsLoading(false);
-      }
+  const buildSvgPath = (points) => {
+    if (!points || points.length === 0) return { linePath: "", areaPath: "", lastY: 50 };
+    let linePath = `M ${points[0].x},${points[0].y}`;
+    for (let i = 1; i < points.length; i++) {
+      const prev = points[i - 1];
+      const curr = points[i];
+      const cpX1 = prev.x + (curr.x - prev.x) / 2;
+      const cpY1 = prev.y;
+      const cpX2 = prev.x + (curr.x - prev.x) / 2;
+      const cpY2 = curr.y;
+      linePath += ` C ${cpX1},${cpY1} ${cpX2},${cpY2} ${curr.x},${curr.y}`;
     }
+    const areaPath = `${linePath} L ${points[points.length - 1].x},100 L ${points[0].x},100 Z`;
+    return { linePath, areaPath, lastY: points[points.length - 1].y };
+  };
+
+  const getImpactChartPath = () => {
+    if (monthlyImpact.length === 0) {
+      // No data yet — draw a flat baseline at the bottom (no dummy curve)
+      const n = 6;
+      const points = Array.from({ length: n }, (_, i) => ({ x: i * 20, y: 90 }));
+      return buildSvgPath(points);
+    }
+    const weights = monthlyImpact.map(p => p.weight);
+    const maxWeight = Math.max(...weights);
+    if (maxWeight === 0) {
+      // All months have zero weight — flat real line at bottom
+      const points = monthlyImpact.map((_, i) => ({ x: i * 20, y: 90 }));
+      return buildSvgPath(points);
+    }
+    const points = monthlyImpact.map((p, i) => {
+      const pct = p.weight / maxWeight;
+      const y = 85 - (pct * 65);
+      return { x: i * 20, y };
+    });
+    return buildSvgPath(points);
+  };
+
+  const computeHeatmapFromDb = (listings, requests, activities) => {
+    const days = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+    // Start every cell at 0 — purely real data, no dummy base pattern
+    const grid = Array.from({ length: 7 }, (_, dayIdx) => ({
+      id: dayIdx + 1,
+      day: days[dayIdx],
+      values: [0, 0, 0, 0, 0]
+    }));
+
+    const allRecords = [
+      ...(listings || []).map(l => new Date(l.created_at)),
+      ...(requests || []).map(r => new Date(r.created_at)),
+      ...(activities || []).map(a => new Date(a.created_at))
+    ];
+
+    allRecords.forEach(date => {
+      if (isNaN(date.getTime())) return;
+      const day = date.getDay();
+      const dayIdx = day === 0 ? 6 : day - 1;
+      const hour = date.getHours();
+      let slotIdx = 0;
+      if (hour >= 5 && hour < 10) slotIdx = 1;
+      else if (hour >= 10 && hour < 15) slotIdx = 2;
+      else if (hour >= 15 && hour < 20) slotIdx = 3;
+      else if (hour >= 20) slotIdx = 4;
+      grid[dayIdx].values[slotIdx] = Math.min(100, grid[dayIdx].values[slotIdx] + 20);
+    });
+
+    return grid;
+  };
+
+  // Load initial dataset from Supabase — no dummy fallback
+  const loadSupabaseData = async () => {
+    try {
+      // 1. Fetch profiles
+      const { data: profilesData, error: profilesErr } = await supabase.from('profiles').select('*');
+      if (profilesErr) throw new Error(`Profiles: ${profilesErr.message}`);
+
+      const mappedUsers = (profilesData || [])
+        .map(mapProfileToUser);
+      setUsers(mappedUsers);
+
+      const pendingApps = (profilesData || [])
+        .filter(p => p.status === 'Pending Verification')
+        .map(mapProfileToApp);
+      setApplications(pendingApps);
+      setSelectedApp(pendingApps.length > 0 ? pendingApps[0] : null);
+
+      // 2. Fetch complaints — no dummy seeding, show only real user-submitted records
+      const { data: compData, error: compErr } = await supabase.from('complaints').select('*').order('created_at', { ascending: false });
+      if (compErr) throw new Error(`Complaints: ${compErr.message}`);
+      setComplaints(compData || []);
+
+      // 3. Fetch settings
+      let { data: settingsData, error: settingsErr } = await supabase.from('settings').select('*').eq('id', 1).maybeSingle();
+      if (settingsErr) throw new Error(`Settings: ${settingsErr.message}`);
+      if (!settingsData) {
+        const defaultSettings = {
+          id: 1,
+          proximity_bias: 85,
+          perishability_urgency: 92,
+          algo_strategy: 'Optimized Efficiency',
+          maintenance_mode: false,
+          new_registrations: true,
+          high_demand_alert: 10,
+          courier_matching_window: 15,
+          min_inventory_value: 50
+        };
+        await supabase.from('settings').insert([defaultSettings]);
+        settingsData = defaultSettings;
+      }
+      if (settingsData) {
+        setProximityBias(settingsData.proximity_bias ?? 85);
+        setPerishabilityUrgency(settingsData.perishability_urgency ?? 92);
+        setAlgoStrategy(settingsData.algo_strategy ?? 'Optimized Efficiency');
+        setMaintenanceMode(settingsData.maintenance_mode ?? false);
+        setNewRegistrations(settingsData.new_registrations ?? true);
+        setHighDemandAlert(settingsData.high_demand_alert ?? 10);
+        setCourierMatchingWindow(settingsData.courier_matching_window ?? 15);
+        setMinInventoryValue(settingsData.min_inventory_value ?? 50);
+      }
+
+      // 4. Fetch activities — derived from real donor_listings & requests only
+      let { data: actData, error: actErr } = await supabase.from('activities').select('*').order('created_at', { ascending: false }).limit(50);
+      if (actErr) throw new Error(`Activities: ${actErr.message}`);
+      
+      const { data: listingsData } = await supabase.from('donor_listings').select('*').order('created_at', { ascending: false });
+      const { data: reqsData } = await supabase.from('requests').select('*').order('created_at', { ascending: false });
+
+      if (!actData || actData.length === 0) {
+        const realActivities = [];
+        try {
+          if (listingsData && listingsData.length > 0) {
+            listingsData.forEach(lst => {
+              const donorProfile = (profilesData || []).find(p => p.id === lst.donor_id);
+              realActivities.push({
+                type: 'collection', icon: 'local_mall',
+                title: donorProfile?.name || 'A Donor',
+                text: `listed ${lst.quantity || 'surplus food'} of ${lst.contents || 'unsold items'}.`,
+                location: lst.location || 'Storefront',
+                created_at: lst.created_at
+              });
+            });
+          }
+          if (reqsData && reqsData.length > 0) {
+            reqsData.forEach(r => {
+              realActivities.push({
+                type: 'check', icon: 'verified',
+                title: r.organization || 'A Recipient',
+                text: `requested ${r.request_text || 'food assistance'}.`,
+                location: r.location || 'Storefront',
+                created_at: r.created_at
+              });
+            });
+          }
+        } catch (fetchErr) {
+          console.error('Failed to build real activities:', fetchErr);
+        }
+        if (realActivities.length > 0) {
+          realActivities.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+          const toInsert = realActivities.slice(0, 25).map(act => ({
+            type: act.type, icon: act.icon, title: act.title,
+            text: act.text, location: act.location, time: 'Just now'
+          }));
+          await supabase.from('activities').insert(toInsert);
+          const { data: refetched } = await supabase.from('activities').select('*').order('created_at', { ascending: false }).limit(50);
+          actData = refetched || [];
+        }
+      }
+      setActivities(actData || []);
+
+      // 5. Fetch matches — built from real donor_listings + requests pairings
+      let { data: matchData, error: matchErr } = await supabase.from('matches').select('*').order('created_at', { ascending: false });
+      if (matchErr) throw new Error(`Matches: ${matchErr.message}`);
+      if (!matchData || matchData.length === 0) {
+        try {
+          const { data: approvedReqs } = await supabase.from('requests')
+            .select('*, profiles:donor_id(name)')
+            .in('status', ['Ready for Pickup', 'Completed'])
+            .limit(10);
+          if (approvedReqs && approvedReqs.length > 0) {
+            const builtMatches = approvedReqs.map((r, i) => ({
+              id: `M-${800 + i}`,
+              score: 85 + Math.floor(Math.random() * 13),
+              level: 'Verified',
+              donor: r.profiles?.name || 'A Donor',
+              donorSub: r.request_text || 'Surplus food',
+              recipient: r.organization || 'A Recipient',
+              recipientSub: r.location || 'Storefront',
+              status: r.status === 'Completed' ? 'COMPLETED' : 'PAIRED',
+              statusStyle: r.status === 'Completed' ? 'bg-surface-container text-on-surface-variant' : 'bg-primary-container text-on-primary-container'
+            }));
+            await supabase.from('matches').upsert(builtMatches, { onConflict: 'id' });
+            const { data: refetched } = await supabase.from('matches').select('*').order('created_at', { ascending: false });
+            matchData = refetched || builtMatches;
+          }
+        } catch (e) { console.error('Match build error:', e); }
+      }
+      setMatches((matchData || []).map(m => ({
+        id: m.id, score: m.score, level: m.level,
+        donor: m.donor, donorSub: m.donorSub || m.donorsub || '',
+        recipient: m.recipient, recipientSub: m.recipientSub || m.recipientsub || '',
+        status: m.status,
+        statusStyle: m.statusStyle || m.statusstyle || 'bg-primary-container text-on-primary-container'
+      })));
+
+      // 6. Compute heatmap cells dynamically in real-time
+      const computedHeat = computeHeatmapFromDb(listingsData, reqsData, actData);
+      setHeatmapCells(computedHeat);
+
+      // 7. Compute metrics from real database records
+      try {
+        const completedListings = (listingsData || []).filter(l => l.status === 'Completed');
+        const activeListings = (listingsData || []).filter(l => l.status === 'Active' || l.status === 'Pending Pickup');
+        
+        const totalKg = completedListings.reduce((sum, l) => sum + (parseFloat(l.weight) || 0), 0);
+        const mealsSaved = Math.round(totalKg * 4);
+        
+        const dailyKg = activeListings.reduce((sum, l) => sum + (parseFloat(l.weight) || 0), 0);
+        const dailyMeals = Math.round(dailyKg * 4);
+
+        const impactValue = Math.round(mealsSaved * 2.5);
+        const tonsRescued = parseFloat((totalKg / 1000).toFixed(2));
+        const activeDonors = (profilesData || []).filter(p => p.role === 'donor' && p.status === 'Active').length;
+
+        setMealsSavedTarget(mealsSaved);
+        setDailyMealsTarget(dailyMeals);
+        setTotalImpactValue(impactValue);
+        setFoodRescuedTons(tonsRescued);
+        setActiveDepots(activeDonors);
+      } catch (metErr) {
+        console.error('Metrics computation error:', metErr);
+      }
+
+      // 8. Compute monthly social impact weights from completed listings
+      try {
+        const completedListings = (listingsData || []).filter(l => l.status === 'Completed');
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const now = new Date();
+        const points = [];
+        
+        for (let i = 5; i >= 0; i--) {
+          const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          const mName = months[d.getMonth()];
+          const year = d.getFullYear();
+          
+          const monthlyWeight = completedListings.reduce((sum, l) => {
+            const lDate = new Date(l.created_at);
+            if (lDate.getMonth() === d.getMonth() && lDate.getFullYear() === year) {
+              return sum + (parseFloat(l.weight) || 0);
+            }
+            return sum;
+          }, 0);
+          
+          points.push({
+            label: `${mName}`,
+            weight: monthlyWeight
+          });
+        }
+        setMonthlyImpact(points);
+      } catch (err) {
+        console.error("Monthly impact calculation error:", err);
+      }
+
+    } catch (e) {
+      console.error("Supabase load error:", e);
+      triggerToast(`Database error: ${e.message}`, "warning");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
     loadSupabaseData();
   }, []);
 
@@ -1129,15 +1193,14 @@ Keep the response brief, highly objective, and do not use backticks, asterisks o
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, (payload) => {
         if (payload.eventType === 'INSERT') {
           const profile = payload.new;
+          setUsers(prev => {
+            if (prev.some(u => u.id === profile.id)) return prev;
+            return [mapProfileToUser(profile), ...prev];
+          });
           if (profile.status === 'Pending Verification') {
             setApplications(prev => {
               if (prev.some(a => a.id === profile.id)) return prev;
               return [mapProfileToApp(profile), ...prev];
-            });
-          } else {
-            setUsers(prev => {
-              if (prev.some(u => u.id === profile.id)) return prev;
-              return [mapProfileToUser(profile), ...prev];
             });
           }
         } else if (payload.eventType === 'UPDATE') {
@@ -1146,17 +1209,13 @@ Keep the response brief, highly objective, and do not use backticks, asterisks o
           // Update users list
           setUsers(prev => {
             const exists = prev.some(u => u.id === profile.id);
-            if (profile.status === 'Active' || profile.status === 'Suspended') {
-              if (exists) {
-                return prev.map(u => u.id === profile.id ? mapProfileToUser(profile) : u);
-              } else {
-                return [mapProfileToUser(profile), ...prev];
-              }
+            if (exists) {
+              return prev.map(u => u.id === profile.id ? mapProfileToUser(profile) : u);
             } else {
-              return prev.filter(u => u.id !== profile.id);
+              return [mapProfileToUser(profile), ...prev];
             }
           });
-
+ 
           // Update applications list
           setApplications(prev => {
             const exists = prev.some(a => a.id === profile.id);
@@ -1273,6 +1332,12 @@ Keep the response brief, highly objective, and do not use backticks, asterisks o
           if (key === 'food_rescued_tons') setFoodRescuedTons(val);
           if (key === 'active_depots') setActiveDepots(val);
         }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'donor_listings' }, (payload) => {
+        loadSupabaseData();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, (payload) => {
+        loadSupabaseData();
       })
       .subscribe();
 
@@ -1511,6 +1576,8 @@ JSON schema:
   // Publish Global Settings Update
   const handlePublishGlobalUpdate = async () => {
     triggerToast("Publishing configurations to edge CDNs...", "info");
+    localStorage.setItem('foodlink_min_expiry_hours', minExpiryHours.toString());
+    localStorage.setItem('foodlink_claim_pickup_deadline', claimPickupDeadline.toString());
     try {
       const { error } = await supabase.from('settings').upsert({
         id: 1,
@@ -1632,19 +1699,59 @@ JSON schema:
 
 
 
+  // Extract unique regions dynamically from current loaded users
+  const uniqueRegions = useMemo(() => {
+    const set = new Set();
+    users.forEach(user => {
+      if (user.region && user.region.trim() !== "" && user.region !== "Unknown") {
+        set.add(user.region.trim());
+      }
+    });
+    return Array.from(set).sort();
+  }, [users]);
+
   // Filter and display users
   const filteredUsers = useMemo(() => {
-    return users.filter(user => {
+    const list = users.filter(user => {
       const matchesSearch = 
         user.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         user.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
         user.id.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesType = userTypeFilter === "All Types" || user.type === userTypeFilter.slice(0, -1) || user.type === userTypeFilter;
-      const matchesStatus = userStatusFilter === "All Status" || user.status === userStatusFilter;
+      const matchesStatus = userStatusFilter === "All Status" || 
+        user.status === userStatusFilter ||
+        (userStatusFilter === "Pending" && (user.status === "Pending Verification" || user.status === "Pending"));
       const matchesRegion = userRegionFilter === "All Regions" || user.region === userRegionFilter;
       return matchesSearch && matchesType && matchesStatus && matchesRegion;
     });
-  }, [users, searchQuery, userTypeFilter, userStatusFilter, userRegionFilter]);
+
+    if (userSortCriteria === "alphabetic") {
+      return [...list].sort((a, b) => a.name.localeCompare(b.name));
+    } else {
+      return [...list].sort((a, b) => (b.rawJoinedDate || 0) - (a.rawJoinedDate || 0));
+    }
+  }, [users, searchQuery, userTypeFilter, userStatusFilter, userRegionFilter, userSortCriteria]);
+
+  const filteredApplications = useMemo(() => {
+    if (!searchQuery) return applications;
+    const q = searchQuery.toLowerCase();
+    return applications.filter(app => 
+      app.businessName.toLowerCase().includes(q) ||
+      (app.type && app.type.toLowerCase().includes(q)) ||
+      (app.region && app.region.toLowerCase().includes(q))
+    );
+  }, [applications, searchQuery]);
+
+  const filteredComplaints = useMemo(() => {
+    if (!searchQuery) return complaints;
+    const q = searchQuery.toLowerCase();
+    return complaints.filter(c => 
+      (c.reporter && c.reporter.toLowerCase().includes(q)) ||
+      (c.issue && c.issue.toLowerCase().includes(q)) ||
+      (c.details && c.details.toLowerCase().includes(q)) ||
+      (c.id && c.id.toLowerCase().includes(q))
+    );
+  }, [complaints, searchQuery]);
 
   const donorUsers = useMemo(() => {
     return users.filter(user => user.type === "Donor");
@@ -1680,12 +1787,7 @@ JSON schema:
   }, [donorUsers]);
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4">
-        <span className="material-symbols-outlined text-primary text-6xl animate-spin" style={{animationDuration:'1.2s'}}>sync</span>
-        <p className="text-on-surface-variant font-body-md text-lg">Memuat data dari database...</p>
-      </div>
-    );
+    return <SkeletonDashboard type="admin" />;
   }
 
   return (
@@ -1704,86 +1806,90 @@ JSON schema:
       </div>
 
       {/* SideNavBar layout */}
-      <aside className="h-screen w-64 fixed left-0 top-0 border-r border-outline-variant dark:border-zinc-800 bg-surface dark:bg-zinc-900 flex flex-col py-base px-base z-50 transition-colors">
-        <div className="px-4 py-6 mb-8">
-          <h1 className="font-headline-xl text-headline-xl font-bold text-primary dark:text-primary-fixed-dim">FoodLink Admin</h1>
-          <p className="font-label-md text-label-md text-on-surface-variant dark:text-zinc-400">Operations Control Center</p>
+      <aside className="h-screen w-64 fixed left-0 top-0 border-r border-outline-variant dark:border-zinc-800 bg-surface dark:bg-zinc-900 flex flex-col py-6 px-4 z-50 transition-colors">
+        <div className="px-4 py-4 mb-6 flex items-center gap-3 border-b border-outline-variant/60 dark:border-zinc-800/60 pb-5">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-primary to-emerald-450 flex items-center justify-center shadow-sm select-none shrink-0">
+            <span className="material-symbols-outlined text-white text-[22px] font-bold">auto_awesome</span>
+          </div>
+          <div>
+            <h1 className="font-headline-sm text-base font-bold text-on-surface dark:text-white leading-tight">FoodLink</h1>
+            <p className="text-[10px] uppercase font-bold tracking-wider text-primary dark:text-emerald-450">Admin Panel</p>
+          </div>
         </div>
 
-        <nav className="flex-grow flex flex-col gap-1 overflow-y-auto custom-scrollbar">
+        <nav className="flex-grow flex flex-col gap-1.5 overflow-y-auto custom-scrollbar pr-1">
           
           <button 
             onClick={() => setActiveTab("dashboard")}
-            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-left transition-colors ${
+            className={`flex items-center gap-3 px-4 py-3 rounded-xl text-left transition-all duration-200 ${
               activeTab === "dashboard" 
-                ? "text-primary dark:text-primary-fixed font-bold border-r-4 border-primary bg-surface-container-high dark:bg-zinc-800" 
-                : "text-on-surface-variant dark:text-zinc-400 hover:bg-surface-container-high dark:hover:bg-zinc-850"
+                ? "bg-primary/10 dark:bg-emerald-500/10 text-primary dark:text-emerald-450 font-semibold" 
+                : "text-on-surface-variant dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-850 hover:text-on-surface dark:hover:text-white"
             }`}>
             <span className={`material-symbols-outlined ${activeTab === 'dashboard' ? 'fill' : ''}`}>dashboard</span>
-            <span className="font-label-md">Dashboard</span>
+            <span className="font-label-md text-sm">Dashboard</span>
           </button>
 
           <button 
             onClick={() => setActiveTab("users")}
-            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-left transition-colors ${
+            className={`flex items-center gap-3 px-4 py-3 rounded-xl text-left transition-all duration-200 ${
               activeTab === "users" 
-                ? "text-primary dark:text-primary-fixed font-bold border-r-4 border-primary bg-surface-container-high dark:bg-zinc-800" 
-                : "text-on-surface-variant dark:text-zinc-400 hover:bg-surface-container-high dark:hover:bg-zinc-850"
+                ? "bg-primary/10 dark:bg-emerald-500/10 text-primary dark:text-emerald-450 font-semibold" 
+                : "text-on-surface-variant dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-850 hover:text-on-surface dark:hover:text-white"
             }`}>
             <span className={`material-symbols-outlined ${activeTab === 'users' ? 'fill' : ''}`}>group</span>
-            <span className="font-label-md">Users</span>
+            <span className="font-label-md text-sm">Users</span>
           </button>
 
           <button 
             onClick={() => setActiveTab("verification")}
-            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-left transition-colors ${
+            className={`flex items-center gap-3 px-4 py-3 rounded-xl text-left transition-all duration-200 ${
               activeTab === "verification" 
-                ? "text-primary dark:text-primary-fixed font-bold border-r-4 border-primary bg-surface-container-high dark:bg-zinc-800" 
-                : "text-on-surface-variant dark:text-zinc-400 hover:bg-surface-container-high dark:hover:bg-zinc-850"
+                ? "bg-primary/10 dark:bg-emerald-500/10 text-primary dark:text-emerald-450 font-semibold" 
+                : "text-on-surface-variant dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-850 hover:text-on-surface dark:hover:text-white"
             }`}>
             <span className={`material-symbols-outlined ${activeTab === 'verification' ? 'fill' : ''}`}>verified_user</span>
-            <span className="font-label-md flex-grow">Verification</span>
+            <span className="font-label-md text-sm flex-grow">Verification</span>
             {applications.length > 0 && (
-              <span className="bg-secondary text-white text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0">{applications.length}</span>
+              <span className="bg-primary dark:bg-emerald-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 animate-pulse">{applications.length}</span>
             )}
           </button>
 
           <button 
             onClick={() => setActiveTab("reports")}
-            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-left transition-colors ${
+            className={`flex items-center gap-3 px-4 py-3 rounded-xl text-left transition-all duration-200 ${
               activeTab === "reports" 
-                ? "text-primary dark:text-primary-fixed font-bold border-r-4 border-primary bg-surface-container-high dark:bg-zinc-800" 
-                : "text-on-surface-variant dark:text-zinc-400 hover:bg-surface-container-high dark:hover:bg-zinc-850"
+                ? "bg-primary/10 dark:bg-emerald-500/10 text-primary dark:text-emerald-450 font-semibold" 
+                : "text-on-surface-variant dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-850 hover:text-on-surface dark:hover:text-white"
             }`}>
             <span className={`material-symbols-outlined ${activeTab === 'reports' ? 'fill' : ''}`}>report_problem</span>
-            <span className="font-label-md">Reports</span>
+            <span className="font-label-md text-sm">Reports</span>
           </button>
 
           <button 
             onClick={() => setActiveTab("analytics")}
-            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-left transition-colors ${
+            className={`flex items-center gap-3 px-4 py-3 rounded-xl text-left transition-all duration-200 ${
               activeTab === "analytics" 
-                ? "text-primary dark:text-primary-fixed font-bold border-r-4 border-primary bg-surface-container-high dark:bg-zinc-800" 
-                : "text-on-surface-variant dark:text-zinc-400 hover:bg-surface-container-high dark:hover:bg-zinc-850"
+                ? "bg-primary/10 dark:bg-emerald-500/10 text-primary dark:text-emerald-450 font-semibold" 
+                : "text-on-surface-variant dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-850 hover:text-on-surface dark:hover:text-white"
             }`}>
             <span className={`material-symbols-outlined ${activeTab === 'analytics' ? 'fill' : ''}`}>analytics</span>
-            <span className="font-label-md">Analytics</span>
+            <span className="font-label-md text-sm">Analytics</span>
           </button>
-
 
         </nav>
 
-        <div className="mt-auto border-t border-outline-variant dark:border-zinc-800 pt-4 flex flex-col gap-2">
+        <div className="mt-auto border-t border-outline-variant dark:border-zinc-800 pt-4 flex flex-col gap-1.5">
 
           <button 
             onClick={() => setActiveTab("settings")}
-            className={`flex items-center gap-3 px-4 py-3 rounded-lg text-left transition-colors ${
+            className={`flex items-center gap-3 px-4 py-3 rounded-xl text-left transition-all duration-200 ${
               activeTab === "settings" 
-                ? "text-primary dark:text-primary-fixed font-bold border-r-4 border-primary bg-surface-container-high dark:bg-zinc-805" 
-                : "text-on-surface-variant dark:text-zinc-400 hover:bg-surface-container-high dark:hover:bg-zinc-850"
+                ? "bg-primary/10 dark:bg-emerald-500/10 text-primary dark:text-emerald-450 font-semibold" 
+                : "text-on-surface-variant dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-850 hover:text-on-surface dark:hover:text-white"
             }`}>
             <span className="material-symbols-outlined">settings</span>
-            <span className="font-label-md">System Settings</span>
+            <span className="font-label-md text-sm">System Settings</span>
           </button>
 
           <button 
@@ -1810,16 +1916,23 @@ JSON schema:
 
       {/* Top Navigation Bar Header */}
       <header className="fixed top-0 right-0 w-[calc(100%-256px)] h-16 bg-surface/80 dark:bg-zinc-900/80 backdrop-blur-md glass-nav border-b border-outline-variant dark:border-zinc-800 flex justify-between items-center px-margin-desktop z-40 transition-colors">
-        <div className="flex items-center bg-surface-container-low dark:bg-zinc-800 px-4 py-2 rounded-full border border-outline-variant dark:border-zinc-700 w-96 focus-within:ring-2 focus-within:ring-primary transition-all">
-          <span className="material-symbols-outlined text-on-surface-variant dark:text-zinc-450">search</span>
+        <div className="flex items-center bg-zinc-100 dark:bg-zinc-800 px-4 py-2 rounded-full border border-zinc-300 dark:border-zinc-700 shadow-sm w-96 focus-within:border-primary dark:focus-within:border-emerald-550 focus-within:ring-2 focus-within:ring-primary/20 dark:focus-within:ring-emerald-500/20 focus-within:bg-white dark:focus-within:bg-zinc-900 transition-all duration-300">
+          <span className="material-symbols-outlined text-[20px] text-zinc-500 dark:text-zinc-400">search</span>
           <input 
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="bg-transparent border-none focus:ring-0 text-body-md ml-2 w-full text-on-surface dark:text-white placeholder:text-zinc-400" 
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && activeTab === 'dashboard') {
+                setActiveTab('users');
+              }
+            }}
+            className="bg-transparent border-none outline-none focus:outline-none focus:ring-0 text-sm ml-2 w-full text-zinc-900 dark:text-white placeholder:text-zinc-500 dark:placeholder:text-zinc-400" 
             placeholder={
               activeTab === 'settings' ? "Search system settings..." : 
-              activeTab === 'users' ? "Search users by name/ID..." : 
-              "Search routes, matches, and logs..."
+              activeTab === 'users' ? "Search users by name, email, or ID..." : 
+              activeTab === 'verification' ? "Search verification applications..." :
+              activeTab === 'reports' ? "Search incidents and compliance filings..." :
+              "Search directories (Press Enter)..."
             }
             type="text"
           />
@@ -1864,7 +1977,7 @@ JSON schema:
           <div className="pt-24 px-margin-desktop pb-12">
             
             {/* KPI statistics cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-gutter mb-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter mb-8">
               <div className="bento-card bg-surface dark:bg-zinc-900 p-6 rounded-xl border border-outline-variant dark:border-zinc-800 shadow-level-2 relative overflow-hidden group">
                 <div className="absolute -right-4 -bottom-4 opacity-10 group-hover:scale-110 transition-transform text-primary dark:text-white">
                   <span className="material-symbols-outlined text-[120px]">volunteer_activism</span>
@@ -1910,18 +2023,6 @@ JSON schema:
                 <div className="mt-4 flex items-center gap-1 text-error text-label-sm">
                   <span className="material-symbols-outlined text-[16px]">warning</span>
                   <span>East Depot approaching limit</span>
-                </div>
-              </div>
-
-              <div className="bento-card bg-surface dark:bg-zinc-900 p-6 rounded-xl border border-outline-variant dark:border-zinc-800 shadow-level-2 relative overflow-hidden group">
-                <div className="absolute -right-4 -bottom-4 opacity-10 group-hover:scale-110 transition-transform text-primary dark:text-white">
-                  <span className="material-symbols-outlined text-[120px]">delivery_dining</span>
-                </div>
-                <p className="font-label-md text-on-surface-variant dark:text-zinc-400 mb-2">Active Couriers</p>
-                <h2 className="font-headline-xl text-headline-xl text-on-surface dark:text-white">{users.filter(u => u.type === 'Courier').length}</h2>
-                <div className="mt-4 flex items-center gap-1 text-primary-container dark:text-emerald-400 text-label-sm">
-                  <span className="material-symbols-outlined text-[16px]">bolt</span>
-                  <span>98% route efficiency</span>
                 </div>
               </div>
             </div>
@@ -2075,13 +2176,10 @@ JSON schema:
                     value={userRegionFilter}
                     onChange={(e) => setUserRegionFilter(e.target.value)}
                     className="bg-surface-container-low dark:bg-zinc-800 border-none rounded-xl px-4 py-2 text-sm text-on-surface dark:text-white outline-none min-w-[180px]">
-                    <option>All Regions</option>
-                    <option>Chicago, IL</option>
-                    <option>Seattle, WA</option>
-                    <option>New York, NY</option>
-                    <option>Santa Monica, CA</option>
-                    <option>Milan, Italy</option>
-                    <option>London, UK</option>
+                    <option value="All Regions">All Regions</option>
+                    {uniqueRegions.map(region => (
+                      <option key={region} value={region}>{region}</option>
+                    ))}
                   </select>
                 </div>
 
@@ -2111,8 +2209,16 @@ JSON schema:
                   <div>
                     <p className="font-bold text-on-surface dark:text-zinc-350 mb-2">Sorting Order</p>
                     <div className="flex gap-2">
-                      <button className="px-3 py-1.5 bg-primary text-white rounded">Registration Date (Recent)</button>
-                      <button className="px-3 py-1.5 bg-slate-200 dark:bg-zinc-800 text-on-surface rounded">Business Name A-Z</button>
+                      <button 
+                        onClick={() => setUserSortCriteria("recent")}
+                        className={`px-3 py-1.5 rounded transition-all ${userSortCriteria === 'recent' ? 'bg-primary text-white' : 'bg-slate-200 dark:bg-zinc-800 text-on-surface dark:text-zinc-300'}`}>
+                        Registration Date (Recent)
+                      </button>
+                      <button 
+                        onClick={() => setUserSortCriteria("alphabetic")}
+                        className={`px-3 py-1.5 rounded transition-all ${userSortCriteria === 'alphabetic' ? 'bg-primary text-white' : 'bg-slate-200 dark:bg-zinc-800 text-on-surface dark:text-zinc-300'}`}>
+                        Business Name A-Z
+                      </button>
                     </div>
                   </div>
                   <div className="flex items-end">
@@ -2121,6 +2227,7 @@ JSON schema:
                         setUserTypeFilter("All Types");
                         setUserStatusFilter("All Status");
                         setUserRegionFilter("All Regions");
+                        setUserSortCriteria("recent");
                       }}
                       className="px-4 py-2 border border-red-200 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 rounded">
                       Reset Filters
@@ -2175,7 +2282,8 @@ JSON schema:
                             <td className="px-6 py-4">
                               <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-bold ${
                                 user.status === 'Active' ? 'bg-green-100 text-green-800 dark:bg-green-950/40 dark:text-green-300' :
-                                user.status === 'Pending' ? 'bg-orange-100 text-orange-800' : 'bg-red-100 text-red-800'
+                                (user.status === 'Pending' || user.status === 'Pending Verification') ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/40 dark:text-orange-300' :
+                                'bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-300'
                               }`}>
                                 {user.status}
                               </span>
@@ -2183,15 +2291,7 @@ JSON schema:
                             <td className="px-6 py-4 text-right">
                               <div className="flex justify-end gap-2">
                                 <button 
-                                  onClick={() => {
-                                    const appMatch = applications.find(a => a.businessName === user.name);
-                                    if(appMatch) {
-                                      setSelectedApp(appMatch);
-                                      setActiveTab("verification");
-                                    } else {
-                                      triggerToast(`Viewing details profile index for ${user.name}`);
-                                    }
-                                  }}
+                                  onClick={() => setSelectedDetailedUser(user)}
                                   className="text-primary dark:text-primary-fixed hover:underline text-xs font-bold">
                                   View Details
                                 </button>
@@ -2241,7 +2341,19 @@ JSON schema:
                         </div>
                         <div className="flex justify-between">
                           <span className="text-zinc-400">Status</span>
-                          <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 dark:bg-zinc-800 dark:text-emerald-350">{user.status}</span>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            user.status === 'Active' ? 'bg-green-100 text-green-800 dark:bg-green-950/40 dark:text-green-300' :
+                            (user.status === 'Pending' || user.status === 'Pending Verification') ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/40 dark:text-orange-300' :
+                            'bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-300'
+                          }`}>{user.status}</span>
+                        </div>
+                        <div className="pt-3 flex justify-end">
+                          <button 
+                            onClick={() => setSelectedDetailedUser(user)}
+                            className="text-primary dark:text-primary-fixed hover:underline text-xs font-bold flex items-center gap-0.5">
+                            <span>View Details</span>
+                            <span className="material-symbols-outlined text-[16px]">chevron_right</span>
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -2267,13 +2379,13 @@ JSON schema:
               </div>
 
               <div className="flex-grow overflow-y-auto p-4 space-y-4 custom-scrollbar">
-                {applications.length === 0 ? (
+                {filteredApplications.length === 0 ? (
                   <div className="p-8 text-center text-on-surface-variant">
                     <span className="material-symbols-outlined text-[48px] text-zinc-300 mb-2">task_alt</span>
-                    <p>All applications reviewed! Queue empty.</p>
+                    <p>{searchQuery ? "No matching verification applications." : "All applications reviewed! Queue empty."}</p>
                   </div>
                 ) : (
-                  applications.map(app => (
+                  filteredApplications.map(app => (
                     <div 
                       key={app.id}
                       onClick={() => setSelectedApp(app)}
@@ -2451,12 +2563,12 @@ JSON schema:
             <p className="text-on-surface-variant dark:text-zinc-400 mb-8">Operational flags, partner warnings, and compliance alerts.</p>
             
             <div className="space-y-4">
-              {complaints.length === 0 ? (
+              {filteredComplaints.length === 0 ? (
                 <div className="p-12 text-center text-on-surface-variant border border-dashed border-outline-variant rounded-xl">
-                  <p>No incident reports logged in the system.</p>
+                  <p>{searchQuery ? "No matching incident reports found." : "No incident reports logged in the system."}</p>
                 </div>
               ) : (
-                complaints.map(item => {
+                filteredComplaints.map(item => {
                   let cardBgClass = "bg-slate-50/50 dark:bg-zinc-900/40 border-outline-variant dark:border-zinc-800";
                   let textTitleClass = "text-on-surface dark:text-zinc-200";
                   let textBodyClass = "text-on-surface-variant dark:text-zinc-400";
@@ -2623,18 +2735,32 @@ JSON schema:
                         <stop offset="100%" stopColor="#fd761a" stopOpacity="0.0"></stop>
                       </linearGradient>
                     </defs>
-                    <path d="M0,80 Q20,60 40,70 T80,30 T100,10 L100,100 L0,100 Z" fill="url(#areaGrad)"></path>
-                    <path d="M0,80 Q20,60 40,70 T80,30 T100,10" fill="none" stroke="#fd761a" strokeWidth="2.5"></path>
-                    <circle cx="100" cy="10" fill="#fd761a" r="2.5"></circle>
+                    {(() => {
+                      const { linePath, areaPath, lastY } = getImpactChartPath();
+                      return (
+                        <>
+                          {areaPath && <path d={areaPath} fill="url(#areaGrad)"></path>}
+                          {linePath && <path d={linePath} fill="none" stroke="#fd761a" strokeWidth="2.5"></path>}
+                          {lastY !== undefined && <circle cx="100" cy={lastY} fill="#fd761a" r="2.5"></circle>}
+                        </>
+                      );
+                    })()}
                   </svg>
                 </div>
                 <div className="flex justify-between mt-3 text-xs text-on-surface-variant dark:text-zinc-500">
-                  <span>2020</span>
-                  <span>2022</span>
-                  <span>2024 (Current)</span>
+                  {monthlyImpact.length > 0 ? (
+                    monthlyImpact.map((p, idx) => (
+                      <span key={idx}>{p.label}</span>
+                    ))
+                  ) : (
+                    <>
+                      <span>5 Mos Ago</span>
+                      <span>3 Mos Ago</span>
+                      <span>Current Month</span>
+                    </>
+                  )}
                 </div>
               </div>
-
               {/* Heatmap block */}
               <div className="col-span-12 lg:col-span-5 bg-white dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-xl p-8 shadow">
                 <h3 className="font-headline-lg text-headline-lg text-on-surface dark:text-white mb-6">User Activity Heatmap</h3>
@@ -2644,21 +2770,24 @@ JSON schema:
                     <div key={cell.day} className="text-[10px] font-bold text-on-surface-variant dark:text-zinc-500">{cell.day}</div>
                   ))}
                   
-                  {/* Generate matrix blocks */}
-                  {heatmapCells.map((cell) => 
-                    cell.values.map((val, idx) => (
-                      <div 
-                        key={`${cell.day}-${idx}`}
-                        onClick={() => triggerToast(`Active users matching day node: ${val * 12}`)}
-                        className={`aspect-square rounded-sm heatmap-cell cursor-pointer ${
-                          val > 80 ? 'bg-primary dark:bg-emerald-500' :
-                          val > 50 ? 'bg-primary-fixed dark:bg-emerald-600/60' :
-                          val > 30 ? 'bg-primary-fixed-dim dark:bg-emerald-800/30' :
-                          'bg-surface-container-low dark:bg-zinc-800'
-                        }`}
-                        title={`Activity weight: ${val}%`}
-                      />
-                    ))
+                  {/* Generate matrix blocks: row by row (slots 0..4), column by column (days 0..6) */}
+                  {Array.from({ length: 5 }).map((_, slotIdx) => 
+                    heatmapCells.map((cell) => {
+                      const val = cell.values[slotIdx] || 0;
+                      return (
+                        <div 
+                          key={`${cell.day}-${slotIdx}`}
+                          onClick={() => triggerToast(`Active users matching ${cell.day} Slot ${slotIdx + 1}: ${val * 12}`)}
+                          className={`aspect-square rounded-sm heatmap-cell cursor-pointer ${
+                            val > 80 ? 'bg-primary dark:bg-emerald-500' :
+                            val > 50 ? 'bg-primary-fixed dark:bg-emerald-650/60' :
+                            val > 30 ? 'bg-primary-fixed-dim dark:bg-emerald-800/30' :
+                            'bg-surface-container-low dark:bg-zinc-800'
+                          }`}
+                          title={`${cell.day} Slot ${slotIdx + 1} Activity: ${val}%`}
+                        />
+                      );
+                    })
                   )}
                 </div>
 
@@ -2703,34 +2832,63 @@ JSON schema:
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline-variant dark:divide-zinc-800 text-sm">
-                    {complaints.map(item => (
-                      <tr key={item.id} className="hover:bg-slate-50/50 dark:hover:bg-zinc-850/20 transition-colors">
-                        <td className="px-8 py-4 font-bold text-primary dark:text-primary-fixed">{item.id}</td>
-                        <td className="px-8 py-4 font-semibold text-on-surface dark:text-zinc-205">{item.reporter}</td>
-                        <td className="px-8 py-4 text-xs font-semibold">
-                          <span className="material-symbols-outlined text-[16px] mr-2">{item.icon}</span>
-                          {item.type}
-                        </td>
-                        <td className="px-8 py-4">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${item.priorityStyle}`}>{item.priority}</span>
-                        </td>
-                        <td className="px-8 py-4">
-                          <span className={`inline-block w-2.5 h-2.5 rounded-full mr-2 ${item.statusColor}`}></span>
-                          <span>{item.status}</span>
-                        </td>
-                        <td className="px-8 py-4 text-right">
-                          {item.status !== "Resolved" ? (
-                            <button 
-                              onClick={() => handleResolveComplaint(item.id)}
-                              className="text-primary hover:underline font-bold text-xs">
-                              Resolve Ticket
-                            </button>
-                          ) : (
-                            <span className="text-zinc-400 text-xs">Closed</span>
-                          )}
+                    {complaints.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-8 py-12 text-center">
+                          <span className="material-symbols-outlined text-4xl text-zinc-300 dark:text-zinc-700 block mb-2">inbox</span>
+                          <p className="text-on-surface-variant dark:text-zinc-500 text-sm">No complaints have been submitted yet.</p>
+                          <p className="text-zinc-400 dark:text-zinc-600 text-xs mt-1">Reports from operators and partners will appear here in real time.</p>
                         </td>
                       </tr>
-                    ))}
+                    ) : complaints.map(item => {
+                      // Derive display values defensively for real DB records
+                      const priority = item.priority || 'Medium';
+                      const priorityStyle = item.priorityStyle || (
+                        priority === 'CRITICAL' ? 'bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-300' :
+                        priority === 'High'     ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' :
+                        priority === 'Medium'   ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300' :
+                                                  'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
+                      );
+                      const status = item.status || 'Open';
+                      const statusColor = item.statusColor || (
+                        status === 'Resolved'     ? 'bg-emerald-500' :
+                        status === 'Investigating' ? 'bg-blue-500' :
+                                                    'bg-amber-500'
+                      );
+                      const icon = item.icon || (
+                        item.type?.toLowerCase().includes('delivery') ? 'schedule' :
+                        item.type?.toLowerCase().includes('quality')  ? 'report' :
+                        item.type?.toLowerCase().includes('quantity') ? 'edit_square' : 'flag'
+                      );
+                      return (
+                        <tr key={item.id} className="hover:bg-slate-50/50 dark:hover:bg-zinc-850/20 transition-colors">
+                          <td className="px-8 py-4 font-bold text-primary dark:text-primary-fixed">{item.id}</td>
+                          <td className="px-8 py-4 font-semibold text-on-surface dark:text-zinc-205">{item.reporter}</td>
+                          <td className="px-8 py-4 text-xs font-semibold">
+                            <span className="material-symbols-outlined text-[16px] mr-2">{icon}</span>
+                            {item.type}
+                          </td>
+                          <td className="px-8 py-4">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${priorityStyle}`}>{priority}</span>
+                          </td>
+                          <td className="px-8 py-4">
+                            <span className={`inline-block w-2.5 h-2.5 rounded-full mr-2 ${statusColor}`}></span>
+                            <span>{status}</span>
+                          </td>
+                          <td className="px-8 py-4 text-right">
+                            {status !== "Resolved" ? (
+                              <button 
+                                onClick={() => handleResolveComplaint(item.id)}
+                                className="text-primary hover:underline font-bold text-xs">
+                                Resolve Ticket
+                              </button>
+                            ) : (
+                              <span className="text-zinc-400 text-xs">Closed</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -2768,6 +2926,10 @@ JSON schema:
                     setAlgoStrategy("Optimized Efficiency");
                     setMaintenanceMode(false);
                     setNewRegistrations(true);
+                    setMinExpiryHours(4);
+                    setClaimPickupDeadline(24);
+                    localStorage.setItem('foodlink_min_expiry_hours', '4');
+                    localStorage.setItem('foodlink_claim_pickup_deadline', '24');
                     triggerToast("Restored system settings to default states.");
                   }}
                   className="px-6 py-2.5 border border-outline dark:border-zinc-750 text-sm font-semibold rounded-full hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors">
@@ -2783,148 +2945,131 @@ JSON schema:
 
             <div className="grid grid-cols-12 gap-gutter">
               
-              {/* Algorithm card controls */}
-              <div className="col-span-12 lg:col-span-8 bg-white dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-xl p-8 shadow">
-                <div className="flex items-center gap-4 mb-6">
-                  <div className="w-12 h-12 rounded-xl bg-primary-fixed dark:bg-zinc-850 flex items-center justify-center shrink-0">
-                    <span className="material-symbols-outlined text-primary dark:text-primary-fixed">auto_awesome</span>
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-lg">Allocation Algorithm Sensitivity</h3>
-                    <p className="text-xs text-on-surface-variant dark:text-zinc-550">Parameters deciding paired weight prioritization.</p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                  <div className="space-y-6">
-                    <div>
-                      <div className="flex justify-between text-xs font-bold mb-1.5">
-                        <span>Proximity Weight Allocation</span>
-                        <span className="text-primary dark:text-primary-fixed">{proximityBias}%</span>
-                      </div>
-                      <input 
-                        type="range" 
-                        min="10" 
-                        max="100"
-                        value={proximityBias}
-                        onChange={(e) => setProximityBias(e.target.value)}
-                        className="w-full h-2 bg-slate-100 dark:bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-primary" 
-                      />
-                      <p className="text-[11px] text-zinc-500 mt-1.5 italic">Favors local donations before proposing long dispatches.</p>
-                    </div>
-
-                    <div>
-                      <div className="flex justify-between text-xs font-bold mb-1.5">
-                        <span>Perishability Spoilage Factor</span>
-                        <span className="text-secondary">{perishabilityUrgency}%</span>
-                      </div>
-                      <input 
-                        type="range" 
-                        min="10" 
-                        max="100"
-                        value={perishabilityUrgency}
-                        onChange={(e) => setPerishabilityUrgency(e.target.value)}
-                        className="w-full h-2 bg-slate-100 dark:bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-secondary" 
-                      />
-                      <p className="text-[11px] text-zinc-500 mt-1.5 italic">Forces alerts immediately for items expiring in under 6 hours.</p>
-                    </div>
-                  </div>
-
-                  <div className="p-6 bg-slate-50 dark:bg-zinc-950 rounded-xl border dark:border-zinc-850">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-3">Autopilot Objective Strategy</h4>
-                    <div className="space-y-3 text-xs">
-                      {[
-                        "Optimized Efficiency (Default)",
-                        "Maximum Reach (Social Focus)",
-                        "Cold-Chain Prioritization"
-                      ].map(strategy => (
-                        <label key={strategy} className="flex items-center gap-3 cursor-pointer">
-                          <input 
-                            type="radio" 
-                            name="strategyGroup"
-                            checked={algoStrategy === strategy}
-                            onChange={() => setAlgoStrategy(strategy)}
-                            className="text-primary focus:ring-primary h-4 w-4" 
-                          />
-                          <span className="font-semibold text-on-surface dark:text-zinc-300">{strategy}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
               {/* Maintenance switches card */}
-              <div className="col-span-12 lg:col-span-4 bg-tertiary-fixed dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-xl p-8 shadow flex flex-col justify-between">
-                <div className="flex items-center gap-4 mb-6">
-                  <span className="material-symbols-outlined text-tertiary dark:text-zinc-350">construction</span>
-                  <h3 className="font-bold text-lg">Autopilot Maintenance Controls</h3>
-                </div>
-
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center bg-white/40 dark:bg-zinc-950/40 p-3.5 rounded-lg border dark:border-zinc-850">
-                    <div>
-                      <p className="font-bold text-xs">Maintenance Mode</p>
-                      <p className="text-[10px] text-zinc-500">Temporarily restrict public APIs</p>
-                    </div>
-                    <input 
-                      type="checkbox"
-                      checked={maintenanceMode}
-                      onChange={(e) => setMaintenanceMode(e.target.checked)}
-                      className="rounded text-primary focus:ring-primary h-5 w-5 cursor-pointer" 
-                    />
+              <div className="col-span-12 lg:col-span-4 bg-white dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-xl p-8 shadow flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-4 mb-6">
+                    <span className="material-symbols-outlined text-primary dark:text-emerald-450">construction</span>
+                    <h3 className="font-bold text-lg">Autopilot Maintenance Controls</h3>
                   </div>
 
-                  <div className="flex justify-between items-center bg-white/40 dark:bg-zinc-950/40 p-3.5 rounded-lg border dark:border-zinc-850">
-                    <div>
-                      <p className="font-bold text-xs">Onboard Lock</p>
-                      <p className="text-[10px] text-zinc-500">Pause new account registration</p>
+                  <div className="space-y-4">
+                    <div className="flex justify-between items-center bg-slate-50 dark:bg-zinc-950 p-3.5 rounded-lg border dark:border-zinc-850">
+                      <div>
+                        <p className="font-bold text-xs">Maintenance Mode</p>
+                        <p className="text-[10px] text-zinc-500">Temporarily restrict public APIs</p>
+                      </div>
+                      <input 
+                        type="checkbox"
+                        checked={maintenanceMode}
+                        onChange={(e) => setMaintenanceMode(e.target.checked)}
+                        className="rounded text-primary focus:ring-primary h-5 w-5 cursor-pointer" 
+                      />
                     </div>
-                    <input 
-                      type="checkbox"
-                      checked={newRegistrations}
-                      onChange={(e) => setNewRegistrations(e.target.checked)}
-                      className="rounded text-primary focus:ring-primary h-5 w-5 cursor-pointer" 
+
+                    <div className="flex justify-between items-center bg-slate-50 dark:bg-zinc-950 p-3.5 rounded-lg border dark:border-zinc-850">
+                      <div>
+                        <p className="font-bold text-xs">Onboard Lock</p>
+                        <p className="text-[10px] text-zinc-500">Pause new account registration</p>
+                      </div>
+                      <input 
+                        type="checkbox"
+                        checked={newRegistrations}
+                        onChange={(e) => setNewRegistrations(e.target.checked)}
+                        className="rounded text-primary focus:ring-primary h-5 w-5 cursor-pointer" 
                     />
+                    </div>
                   </div>
                 </div>
 
                 <button 
                   onClick={handlePurgeCache}
-                  className="mt-6 w-full py-2.5 bg-tertiary text-white rounded-full font-bold flex items-center justify-center gap-2 hover:bg-opacity-90 active:scale-95 transition-transform text-xs shadow-md">
+                  className="mt-6 w-full py-2.5 bg-primary text-white rounded-full font-bold flex items-center justify-center gap-2 hover:bg-opacity-90 active:scale-95 transition-transform text-xs shadow-md">
                   <span className="material-symbols-outlined text-xs">warning</span>
                   Purge Edge System Cache
                 </button>
               </div>
 
-              {/* Key managers */}
-              <div className="col-span-12 md:col-span-6 bg-white dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-xl p-8 shadow">
-                <div className="flex items-center gap-3 mb-6">
-                  <span className="material-symbols-outlined text-secondary">vpn_key</span>
-                  <h3 className="font-bold">Admin Integration Creds</h3>
-                </div>
-
-                <div className="space-y-4">
-                  <div className="p-4 bg-slate-50 dark:bg-zinc-950 rounded border dark:border-zinc-850">
-                    <span className="text-[9px] uppercase font-bold text-zinc-450 tracking-wider">Public Live API Key</span>
-                    <div className="flex justify-between items-center mt-1">
-                      <code className="text-xs font-mono text-primary font-bold dark:text-emerald-400 select-all">{apiKey}</code>
-                      <button 
-                        onClick={() => {
-                          navigator.clipboard.writeText(apiKey);
-                          triggerToast("Copied public token key to clipboard.");
-                        }}
-                        className="text-zinc-500 hover:text-zinc-700">
-                        <span className="material-symbols-outlined text-[18px]">content_copy</span>
-                      </button>
-                    </div>
+              {/* Food Safety & Pickup Rules card */}
+              <div className="col-span-12 lg:col-span-4 bg-white dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-xl p-8 shadow flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-4 mb-6">
+                    <span className="material-symbols-outlined text-primary dark:text-emerald-450">health_and_safety</span>
+                    <h3 className="font-bold text-lg">Food Safety & Pickup</h3>
                   </div>
 
-                  <div className="p-4 bg-slate-50 dark:bg-zinc-950 rounded border dark:border-zinc-850">
-                    <span className="text-[9px] uppercase font-bold text-zinc-450 tracking-wider">Webhooks Endpoint Url</span>
-                    <div className="flex justify-between items-center mt-1">
-                      <code className="text-xs font-mono select-all">https://api.foodlink.org/v1/hooks</code>
-                      <span className="material-symbols-outlined text-[18px] text-zinc-500">link</span>
+                  <div className="space-y-6">
+                    <div>
+                      <div className="flex justify-between text-xs font-bold mb-1.5">
+                        <span>Min. Expiration Limit</span>
+                        <span className="text-primary dark:text-emerald-450">{minExpiryHours} Hours</span>
+                      </div>
+                      <input 
+                        type="range" 
+                        min="1" 
+                        max="12"
+                        value={minExpiryHours}
+                        onChange={(e) => setMinExpiryHours(parseInt(e.target.value))}
+                        className="w-full h-2 bg-slate-100 dark:bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-primary" 
+                      />
+                      <p className="text-[10px] text-zinc-500 mt-1 italic">Blocks uploads expiring sooner than this window.</p>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between text-xs font-bold mb-1.5">
+                        <span>Pickup Claim Deadline</span>
+                        <span className="text-secondary">{claimPickupDeadline} Hours</span>
+                      </div>
+                      <select 
+                        value={claimPickupDeadline}
+                        onChange={(e) => setClaimPickupDeadline(parseInt(e.target.value))}
+                        className="w-full bg-slate-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-1.5 text-xs text-on-surface dark:text-white outline-none">
+                        <option value={12}>12 Hours (High Speed)</option>
+                        <option value={24}>24 Hours (Standard)</option>
+                        <option value={36}>36 Hours (Extended)</option>
+                        <option value={48}>48 Hours (Max. Limit)</option>
+                      </select>
+                      <p className="text-[10px] text-zinc-500 mt-1 italic">Reverts unclaimed bookings back to marketplace.</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-6 p-4 bg-primary/10 rounded flex items-center gap-3">
+                  <span className="material-symbols-outlined text-primary text-[18px]">info</span>
+                  <p className="text-[10px] text-zinc-550">Limits ensure food remains fresh and safe prior to recipient consumption.</p>
+                </div>
+              </div>
+
+              {/* Key managers */}
+              <div className="col-span-12 lg:col-span-4 bg-white dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-xl p-8 shadow flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-3 mb-6">
+                    <span className="material-symbols-outlined text-secondary">vpn_key</span>
+                    <h3 className="font-bold">Admin Integration Creds</h3>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="p-4 bg-slate-50 dark:bg-zinc-950 rounded border dark:border-zinc-850">
+                      <span className="text-[9px] uppercase font-bold text-zinc-450 tracking-wider">Public Live API Key</span>
+                      <div className="flex justify-between items-center mt-1">
+                        <code className="text-xs font-mono text-primary font-bold dark:text-emerald-400 select-all">{apiKey}</code>
+                        <button 
+                          onClick={() => {
+                            navigator.clipboard.writeText(apiKey);
+                            triggerToast("Copied public token key to clipboard.");
+                          }}
+                          className="text-zinc-500 hover:text-zinc-700">
+                          <span className="material-symbols-outlined text-[18px]">content_copy</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="p-4 bg-slate-50 dark:bg-zinc-950 rounded border dark:border-zinc-850">
+                      <span className="text-[9px] uppercase font-bold text-zinc-450 tracking-wider">Webhooks Endpoint Url</span>
+                      <div className="flex justify-between items-center mt-1">
+                        <code className="text-xs font-mono select-all">https://api.foodlink.org/v1/hooks</code>
+                        <span className="material-symbols-outlined text-[18px] text-zinc-500">link</span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -2935,60 +3080,6 @@ JSON schema:
                   Rotate All Endpoint Tokens
                   <span className="material-symbols-outlined text-sm">refresh</span>
                 </button>
-              </div>
-
-              {/* Alert thresholds card */}
-              <div className="col-span-12 md:col-span-6 bg-white dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-xl p-8 shadow flex flex-col justify-between">
-                <div className="flex items-center gap-3 mb-6">
-                  <span className="material-symbols-outlined text-primary dark:text-emerald-400">notifications_active</span>
-                  <h3 className="font-bold">Proximity Alert Triggers</h3>
-                </div>
-
-                <div className="space-y-4 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-on-surface dark:text-zinc-300">High Demand Trigger Radius</span>
-                    <div className="flex items-center gap-2">
-                      <input 
-                        type="number" 
-                        value={highDemandAlert}
-                        onChange={(e) => setHighDemandAlert(e.target.value)}
-                        className="w-16 h-8 text-center border rounded font-bold dark:bg-zinc-800 dark:border-zinc-700" 
-                      />
-                      <span>km</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-on-surface dark:text-zinc-300">Courier Match Opportunity Slot</span>
-                    <div className="flex items-center gap-2">
-                      <input 
-                        type="number" 
-                        value={courierMatchingWindow}
-                        onChange={(e) => setCourierMatchingWindow(e.target.value)}
-                        className="w-16 h-8 text-center border rounded font-bold dark:bg-zinc-800 dark:border-zinc-700" 
-                      />
-                      <span>min</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-on-surface dark:text-zinc-300">Min. Proposed Batch Value</span>
-                    <div className="flex items-center gap-2">
-                      <span>$</span>
-                      <input 
-                        type="number" 
-                        value={minInventoryValue}
-                        onChange={(e) => setMinInventoryValue(e.target.value)}
-                        className="w-16 h-8 text-center border rounded font-bold dark:bg-zinc-800 dark:border-zinc-700" 
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-6 p-4 bg-primary/10 rounded flex items-center gap-3">
-                  <span className="material-symbols-outlined text-primary">info</span>
-                  <p className="text-[11px] text-zinc-500">Threshold tweaks update active dispatch routing engine instances immediately.</p>
-                </div>
               </div>
 
               {/* Graphic load */}
@@ -3025,6 +3116,157 @@ JSON schema:
         </div>
       )}
 
+      {/* Detailed User Profile View Modal */}
+      {selectedDetailedUser && (
+        <div 
+          onClick={() => setSelectedDetailedUser(null)}
+          className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+          <div 
+            onClick={e => e.stopPropagation()}
+            className="bg-surface dark:bg-zinc-900 max-w-md w-full rounded-2xl p-6 shadow-xl border border-outline-variant dark:border-zinc-800 animate-scaleUp text-on-surface dark:text-white">
+            
+            {/* Header: User avatar, close, classification status */}
+            <div className="flex justify-between items-start mb-6">
+              <div className="flex items-center gap-4">
+                <img 
+                  className="w-16 h-16 rounded-full object-cover border border-outline-variant dark:border-zinc-700" 
+                  src={selectedDetailedUser.avatar} 
+                  alt={selectedDetailedUser.name} 
+                />
+                <div>
+                  <h3 className="font-bold text-lg leading-tight">{selectedDetailedUser.name}</h3>
+                  <p className="text-xs text-on-surface-variant dark:text-zinc-400 mt-1 flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[14px]">
+                      {selectedDetailedUser.type === 'Donor' ? 'volunteer_activism' : selectedDetailedUser.type === 'Recipient' ? 'handshake' : 'local_shipping'}
+                    </span>
+                    <span>{selectedDetailedUser.type}</span>
+                  </p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setSelectedDetailedUser(null)}
+                className="p-1 rounded-full hover:bg-slate-100 dark:hover:bg-zinc-800 text-zinc-400">
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+
+            {/* User Meta Details grid */}
+            <div className="space-y-4 text-sm border-t border-b border-outline-variant dark:border-zinc-800 py-4 mb-6">
+              <div className="grid grid-cols-3 gap-2">
+                <span className="text-xs text-zinc-400 dark:text-zinc-550 font-bold uppercase">User ID</span>
+                <span className="col-span-2 text-xs font-mono select-all select-text cursor-pointer flex items-center gap-1 hover:text-primary dark:hover:text-emerald-400"
+                      onClick={() => {
+                        navigator.clipboard.writeText(selectedDetailedUser.id);
+                        triggerToast("Copied ID to clipboard");
+                      }}>
+                  <span>{selectedDetailedUser.id}</span>
+                  <span className="material-symbols-outlined text-[12px]">content_copy</span>
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <span className="text-xs text-zinc-400 dark:text-zinc-550 font-bold uppercase">Email Address</span>
+                <a href={`mailto:${selectedDetailedUser.email}`} className="col-span-2 text-primary dark:text-emerald-400 hover:underline flex items-center gap-1">
+                  <span>{selectedDetailedUser.email}</span>
+                  <span className="material-symbols-outlined text-[12px]">mail</span>
+                </a>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <span className="text-xs text-zinc-400 dark:text-zinc-550 font-bold uppercase">Region</span>
+                <span className="col-span-2 font-semibold">{selectedDetailedUser.region}</span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <span className="text-xs text-zinc-400 dark:text-zinc-550 font-bold uppercase">Account Status</span>
+                <span className="col-span-2">
+                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-bold ${
+                    selectedDetailedUser.status === 'Active' ? 'bg-green-100 text-green-800 dark:bg-green-950/40 dark:text-green-300' :
+                    (selectedDetailedUser.status === 'Pending' || selectedDetailedUser.status === 'Pending Verification') ? 'bg-orange-100 text-orange-800 dark:bg-orange-950/40 dark:text-orange-300' :
+                    'bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-300'
+                  }`}>
+                    {selectedDetailedUser.status}
+                  </span>
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <span className="text-xs text-zinc-400 dark:text-zinc-550 font-bold uppercase">Joined Date</span>
+                <span className="col-span-2 text-on-surface-variant dark:text-zinc-300">{selectedDetailedUser.joinedDate}</span>
+              </div>
+
+              {selectedDetailedUser.pickupAddresses && selectedDetailedUser.pickupAddresses.length > 0 && (
+                <div className="grid grid-cols-3 gap-2 align-top">
+                  <span className="text-xs text-zinc-400 dark:text-zinc-550 font-bold uppercase">Addresses</span>
+                  <div className="col-span-2 space-y-1.5 max-h-[100px] overflow-y-auto pr-1">
+                    {selectedDetailedUser.pickupAddresses.map((addr, idx) => (
+                      <div key={idx} className="text-xs bg-slate-50 dark:bg-zinc-800 p-1.5 rounded border border-outline-variant dark:border-zinc-700/50">
+                        {typeof addr === 'object' ? `${addr.address_line || addr.name || ''} (${addr.city || ''})` : addr}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Quick action buttons */}
+            <div className="flex flex-col gap-2">
+              <div className="flex gap-2">
+                <button 
+                  onClick={async () => {
+                    const nextStatus = selectedDetailedUser.status === 'Active' ? 'Suspended' : 'Active';
+                    setUsers(prev => prev.map(u => u.id === selectedDetailedUser.id ? { ...u, status: nextStatus } : u));
+                    try {
+                      await supabase.from('profiles').update({ status: nextStatus }).eq('id', selectedDetailedUser.id);
+                      await supabase.from('activities').insert([{
+                        text: `Status of ${selectedDetailedUser.name} changed to ${nextStatus}`,
+                        time: 'Just now',
+                        type: 'security',
+                        icon: 'shield_lock',
+                        color: 'text-warning'
+                      }]);
+                    } catch (err) {
+                      console.error("Failed to update status in Supabase:", err);
+                    }
+                    setSelectedDetailedUser(prev => ({ ...prev, status: nextStatus }));
+                    triggerToast(`Status changed to ${nextStatus}`);
+                  }}
+                  className={`flex-1 py-2.5 rounded text-xs font-bold transition-colors ${
+                    selectedDetailedUser.status === 'Active' 
+                      ? 'bg-amber-50 hover:bg-amber-100 text-amber-805 dark:bg-amber-950/20 dark:text-amber-300'
+                      : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-805 dark:bg-emerald-950/20 dark:text-emerald-300'
+                  }`}>
+                  {selectedDetailedUser.status === 'Active' ? 'Suspend Account' : 'Activate Account'}
+                </button>
+
+                {selectedDetailedUser.status === 'Pending Verification' && (
+                  <button 
+                    onClick={() => {
+                      const appMatch = applications.find(a => a.businessName === selectedDetailedUser.name);
+                      if (appMatch) {
+                        setSelectedApp(appMatch);
+                        setActiveTab("verification");
+                        setSelectedDetailedUser(null);
+                      } else {
+                        triggerToast("No active verification application found.");
+                      }
+                    }}
+                    className="flex-1 py-2.5 bg-primary hover:bg-primary/95 text-white rounded text-xs font-bold transition-all">
+                    Audit Docs
+                  </button>
+                )}
+              </div>
+
+              <button 
+                onClick={() => setSelectedDetailedUser(null)}
+                className="w-full py-2.5 text-center text-xs font-semibold text-zinc-550 dark:text-zinc-400 border border-outline dark:border-zinc-700 rounded transition-all hover:bg-slate-50 dark:hover:bg-zinc-800">
+                Close Detail
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Floating Action modal for User list options */}
       {isActionModalOpen && activeActionUser && (
         <div 
@@ -3033,66 +3275,145 @@ JSON schema:
           <div className="bg-surface dark:bg-zinc-900 max-w-sm w-full rounded-2xl p-6 shadow-lg border" onClick={e => e.stopPropagation()}>
             <h4 className="font-bold text-lg mb-4 text-on-surface dark:text-white">Partner Actions</h4>
             <div className="space-y-2">
-              <button 
-                onClick={async () => {
-                  const nextStatus = activeActionUser.status === 'Active' ? 'Suspended' : 'Active';
-                  setUsers(prev => prev.map(u => u.id === activeActionUser.id ? { ...u, status: nextStatus } : u));
-                  try {
-                    await supabase.from('profiles').update({ status: nextStatus }).eq('id', activeActionUser.id);
-                    await supabase.from('activities').insert([{
-                      text: `Status of ${activeActionUser.name} changed to ${nextStatus}`,
-                      time: 'Just now',
-                      type: 'security',
-                      icon: 'shield_lock',
-                      color: 'text-warning'
-                    }]);
-                  } catch (err) {
-                    console.error("Failed to update status in Supabase:", err);
-                  }
-                  triggerToast(`Status changed for ${activeActionUser.name}`);
-                  setIsActionModalOpen(false);
-                }}
-                className="w-full py-2.5 bg-slate-50 dark:bg-zinc-800 text-sm font-semibold rounded hover:bg-slate-100 text-left px-4">
-                Toggle Suspend/Active Status
-              </button>
-              <button 
-                onClick={() => {
-                  setConfirmDialog({
-                    title: "Delete Partner Account",
-                    message: `Are you sure you want to permanently remove ${activeActionUser.name} from the FoodLink directory? This action cannot be undone.`,
-                    confirmText: "Delete Account",
-                    cancelText: "Cancel",
-                    type: "danger",
-                    onConfirm: async () => {
-                      const userBackup = [...users];
-                      setUsers(prev => prev.filter(u => u.id !== activeActionUser.id));
+              {activeActionUser.status === 'Active' && (
+                <button 
+                  onClick={async () => {
+                    setUsers(prev => prev.map(u => u.id === activeActionUser.id ? { ...u, status: 'Suspended' } : u));
+                    try {
+                      await supabase.from('profiles').update({ status: 'Suspended' }).eq('id', activeActionUser.id);
+                      await supabase.from('activities').insert([{
+                        text: `Status of ${activeActionUser.name} changed to Suspended`,
+                        time: 'Just now',
+                        type: 'security',
+                        icon: 'shield_lock',
+                        color: 'text-warning'
+                      }]);
+                      triggerToast(`Suspended account for ${activeActionUser.name}`);
+                    } catch (err) {
+                      console.error("Failed to suspend account:", err);
+                    }
+                    setIsActionModalOpen(false);
+                  }}
+                  className="w-full py-2.5 bg-amber-50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-300 text-sm font-semibold rounded text-left px-4">
+                  Suspend Account
+                </button>
+              )}
+
+              {activeActionUser.status === 'Suspended' && (
+                <button 
+                  onClick={async () => {
+                    setUsers(prev => prev.map(u => u.id === activeActionUser.id ? { ...u, status: 'Active' } : u));
+                    try {
+                      await supabase.from('profiles').update({ status: 'Active' }).eq('id', activeActionUser.id);
+                      await supabase.from('activities').insert([{
+                        text: `Status of ${activeActionUser.name} changed to Active`,
+                        time: 'Just now',
+                        type: 'security',
+                        icon: 'shield_lock',
+                        color: 'text-primary'
+                      }]);
+                      triggerToast(`Activated account for ${activeActionUser.name}`);
+                    } catch (err) {
+                      console.error("Failed to activate account:", err);
+                    }
+                    setIsActionModalOpen(false);
+                  }}
+                  className="w-full py-2.5 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300 text-sm font-semibold rounded text-left px-4">
+                  Activate Account
+                </button>
+              )}
+
+              {(activeActionUser.status === 'Pending Verification' || activeActionUser.status === 'Pending') && (
+                <>
+                  <button 
+                    onClick={async () => {
+                      setUsers(prev => prev.map(u => u.id === activeActionUser.id ? { ...u, status: 'Active' } : u));
+                      setApplications(prev => prev.filter(a => a.id !== activeActionUser.id));
                       try {
-                        const { error } = await supabase.from('profiles').delete().eq('id', activeActionUser.id);
-                        if (error) throw error;
+                        await supabase.from('profiles').update({ status: 'Active', mission_statement: null }).eq('id', activeActionUser.id);
                         await supabase.from('activities').insert([{
-                          text: `Deleted user account for ${activeActionUser.name}`,
+                          text: `Approved application for ${activeActionUser.name}`,
                           time: 'Just now',
-                          type: 'security',
-                          icon: 'delete_forever',
-                          color: 'text-error'
+                          type: 'system',
+                          icon: 'check_circle',
+                          color: 'text-primary'
                         }]);
-                        triggerToast(`Removed ${activeActionUser.name} from directory.`);
-                      } catch (e) {
-                        console.error("Delete user error:", e);
-                        setUsers(userBackup);
-                        triggerToast(`Failed to delete user: ${e.message}`, "error");
+                        triggerToast(`Approved and activated account for ${activeActionUser.name}`);
+                      } catch (err) {
+                        console.error("Failed to approve account:", err);
                       }
                       setIsActionModalOpen(false);
-                      setConfirmDialog(null);
-                    }
-                  });
-                }}
-                className="w-full py-2.5 bg-red-50 text-red-600 text-sm font-semibold rounded hover:bg-red-100 text-left px-4">
-                Delete Partner Account
-              </button>
+                    }}
+                    className="w-full py-2.5 bg-primary/10 dark:bg-primary/20 text-primary dark:text-primary-fixed-dim text-sm font-semibold rounded text-left px-4">
+                    Approve & Verify Partner
+                  </button>
+                  
+                  <button 
+                    onClick={async () => {
+                      setUsers(prev => prev.filter(u => u.id !== activeActionUser.id));
+                      setApplications(prev => prev.filter(a => a.id !== activeActionUser.id));
+                      try {
+                        await supabase.from('profiles').delete().eq('id', activeActionUser.id);
+                        await supabase.from('activities').insert([{
+                          text: `Rejected application for ${activeActionUser.name}`,
+                          time: 'Just now',
+                          type: 'system',
+                          icon: 'cancel',
+                          color: 'text-error'
+                        }]);
+                        triggerToast(`Rejected application for ${activeActionUser.name}`, "warning");
+                      } catch (err) {
+                        console.error("Failed to reject application:", err);
+                      }
+                      setIsActionModalOpen(false);
+                    }}
+                    className="w-full py-2.5 bg-red-50 dark:bg-red-950/20 text-red-650 dark:text-red-300 text-sm font-semibold rounded text-left px-4">
+                    Reject Application
+                  </button>
+                </>
+              )}
+
+              {activeActionUser.status !== 'Pending Verification' && activeActionUser.status !== 'Pending' && (
+                <button 
+                  onClick={() => {
+                    setConfirmDialog({
+                      title: "Delete Partner Account",
+                      message: `Are you sure you want to permanently remove ${activeActionUser.name} from the FoodLink directory? This action cannot be undone.`,
+                      confirmText: "Delete Account",
+                      cancelText: "Cancel",
+                      type: "danger",
+                      onConfirm: async () => {
+                        const userBackup = [...users];
+                        setUsers(prev => prev.filter(u => u.id !== activeActionUser.id));
+                        try {
+                          const { error } = await supabase.from('profiles').delete().eq('id', activeActionUser.id);
+                          if (error) throw error;
+                          await supabase.from('activities').insert([{
+                            text: `Deleted user account for ${activeActionUser.name}`,
+                            time: 'Just now',
+                            type: 'security',
+                            icon: 'delete_forever',
+                            color: 'text-error'
+                          }]);
+                          triggerToast(`Removed ${activeActionUser.name} from directory.`);
+                        } catch (e) {
+                          console.error("Delete user error:", e);
+                          setUsers(userBackup);
+                          triggerToast(`Failed to delete user: ${e.message}`, "error");
+                        }
+                        setIsActionModalOpen(false);
+                        setConfirmDialog(null);
+                      }
+                    });
+                  }}
+                  className="w-full py-2.5 bg-red-50 dark:bg-red-950/20 text-red-600 dark:text-red-350 text-sm font-semibold rounded hover:bg-red-100 text-left px-4">
+                  Delete Partner Account
+                </button>
+              )}
+
               <button 
                 onClick={() => setIsActionModalOpen(false)}
-                className="w-full py-2.5 text-center text-xs text-zinc-550 border rounded mt-4">
+                className="w-full py-2.5 text-center text-xs text-zinc-550 dark:text-zinc-400 border rounded mt-4">
                 Close Options
               </button>
             </div>

@@ -13,7 +13,7 @@ export const NewRequestModal = ({ isOpen, onClose, onSubmit }) => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!itemName.trim()) { alert("Please enter an item name"); return; }
+    if (!itemName.trim()) return;
     onSubmit({ itemName, category, urgency, quantity, quantityUnit, instructions, paymentMethod });
     setItemName(""); setCategory("Produce"); setUrgency("Medium");
     setQuantity(10); setQuantityUnit("lbs"); setInstructions(""); setPaymentMethod("GoPay");

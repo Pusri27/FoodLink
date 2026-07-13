@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import logoImg from "../logo.png";
 
 export default function Header({ currentPage, setCurrentPage }) {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -31,12 +32,11 @@ export default function Header({ currentPage, setCurrentPage }) {
             setCurrentPage("home");
           }}
         >
-          <span
-            className="material-symbols-outlined"
-            style={{ fontVariationSettings: "'FILL' 1" }}
-          >
-            eco
-          </span>
+          <img
+            src={logoImg}
+            alt="FoodLink Logo"
+            className="w-8 h-8 object-contain"
+          />
           FoodLink
         </a>
         <nav className="hidden md:flex items-center gap-6">

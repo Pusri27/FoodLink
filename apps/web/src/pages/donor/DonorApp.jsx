@@ -1,19 +1,102 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { supabase } from '../../supabaseClient';
+import staticMapPreview from '../../static_map_preview.png';
+import SkeletonDashboard from '../../components/Skeleton';
 
-const mapDBListingToState = (dbListing) => ({
-  id: dbListing.id.startsWith('#') ? dbListing.id : `#${dbListing.id}`,
-  contents: dbListing.contents,
-  quantity: dbListing.quantity,
-  weight: Number(dbListing.weight || 0),
-  status: dbListing.status,
-  category: dbListing.category,
-  date: dbListing.date,
-  expiration: dbListing.expiration,
-  expiryText: dbListing.expiry_text,
-  location: dbListing.location,
-  image: dbListing.image,
-});
+const mapDBListingToState = (dbListing) => {
+  let pickupTime = dbListing.created_at; // Fallback
+  let displayExpiryText = dbListing.expiry_text || '';
+  
+  if (dbListing.expiry_text && dbListing.expiry_text.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(dbListing.expiry_text);
+      pickupTime = parsed.pickupTime || pickupTime;
+      displayExpiryText = parsed.expiryText || '';
+    } catch (e) {
+      // Not JSON, fallback to raw text
+    }
+  }
+
+  // Calculate real-time status
+  let computedStatus = dbListing.status;
+  if (dbListing.status !== 'Completed' && dbListing.status !== 'Expired') {
+    const now = new Date();
+    const pickupDate = new Date(pickupTime);
+    const expirationDate = new Date(dbListing.expiration);
+    
+    if (now < pickupDate) {
+      computedStatus = 'Active';
+    } else if (now >= pickupDate && now <= expirationDate) {
+      computedStatus = 'Pending Pickup';
+    } else if (now > expirationDate) {
+      computedStatus = 'Expired';
+    }
+  }
+
+  // Calculate dynamic expiry countdown or window duration
+  if (dbListing.expiration) {
+    const now = new Date();
+    const expirationDate = new Date(dbListing.expiration);
+    const pickupDate = new Date(pickupTime);
+    
+    if (computedStatus === 'Pending Pickup') {
+      const mins = Math.max(0, Math.round((expirationDate - now) / 60000));
+      if (mins <= 0) {
+        displayExpiryText = 'Expired';
+      } else if (mins < 60) {
+        displayExpiryText = `Expires in ${mins}m`;
+      } else if (mins < 1440) {
+        const hrs = Math.floor(mins / 60);
+        const remainingMins = mins % 60;
+        displayExpiryText = remainingMins > 0 ? `Expires in ${hrs}h ${remainingMins}m` : `Expires in ${hrs}h`;
+      } else {
+        displayExpiryText = `Expires in ${Math.round(mins / 1440)}d`;
+      }
+    } else if (computedStatus === 'Active') {
+      const windowMins = Math.max(0, Math.round((expirationDate - pickupDate) / 60000));
+      const readyTimeStr = pickupDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      let durationText = '';
+      if (windowMins < 60) {
+        durationText = `Available for ${windowMins}m`;
+      } else if (windowMins < 1440) {
+        const hrs = Math.floor(windowMins / 60);
+        const remainingMins = windowMins % 60;
+        durationText = remainingMins > 0 ? `Available for ${hrs}h ${remainingMins}m` : `Available for ${hrs}h`;
+      } else {
+        durationText = `Available for ${Math.round(windowMins / 1440)}d`;
+      }
+      displayExpiryText = `${durationText} (Ready at ${readyTimeStr})`;
+    } else if (computedStatus === 'Expired') {
+      displayExpiryText = 'Expired';
+    }
+  }
+
+  // Background update database if status changed
+  if (computedStatus !== dbListing.status) {
+    const cleanId = dbListing.id.replace('#', '');
+    supabase.from('donor_listings')
+      .update({ status: computedStatus })
+      .eq('id', cleanId)
+      .then(({ error }) => {
+        if (error) console.error("Failed to sync listing status to DB:", error.message);
+      });
+  }
+
+  return {
+    id: dbListing.id.startsWith('#') ? dbListing.id : `#${dbListing.id}`,
+    contents: dbListing.contents,
+    quantity: dbListing.quantity,
+    weight: Number(dbListing.weight || 0),
+    status: computedStatus,
+    category: dbListing.category,
+    date: dbListing.date,
+    expiration: dbListing.expiration,
+    pickupTime: pickupTime,
+    expiryText: displayExpiryText,
+    location: dbListing.location,
+    image: dbListing.image,
+  };
+};
 
 const mapDBRequestToState = (dbRequest) => ({
   id: dbRequest.id,
@@ -41,38 +124,73 @@ function DonorApp({ onLogout }) {
   const [orders, setOrders] = useState([]);
   // Pickup approval modal state
   const [approvingOrderId, setApprovingOrderId] = useState(null);
+  const [confirmDialog, setConfirmDialog] = useState(null);
   const [pickupLocationInput, setPickupLocationInput] = useState('Warehouse B, Loading Dock 4');
   const [pickupNoteInput, setPickupNoteInput] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [currentUserId, setCurrentUserId] = useState(null);
   const [currentUserProfile, setCurrentUserProfile] = useState(null);
+  const [selectedListingDetails, setSelectedListingDetails] = useState(null);
+  const [isHelpCenterOpen, setIsHelpCenterOpen] = useState(false);
+  const [helpSearchQuery, setHelpSearchQuery] = useState('');
+  const [supportSubject, setSupportSubject] = useState('');
+  const [supportMessage, setSupportMessage] = useState('');
+  const [faqOpenIndex, setFaqOpenIndex] = useState(-1);
+  const [helpActiveTab, setHelpActiveTab] = useState('guides');
+  const [supportSubmitted, setSupportSubmitted] = useState(false);
+
+  const [weeklyTimeFilter, setWeeklyTimeFilter] = useState('7D'); // '7D', '30D'
+  const [lastSyncTime, setLastSyncTime] = useState(new Date());
 
   const weeklyData = useMemo(() => {
-    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-    const volumeByDay = { 'Mon': 0, 'Tue': 0, 'Wed': 0, 'Thu': 0, 'Fri': 0 };
-    
-    listings.forEach(lst => {
-      if (lst.date) {
+    if (weeklyTimeFilter === '7D') {
+      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+      const volumeByDay = { 'Mon': 0, 'Tue': 0, 'Wed': 0, 'Thu': 0, 'Fri': 0 };
+      const now = new Date();
+      const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      
+      listings.filter(lst => lst.date && new Date(lst.date) >= sevenDaysAgo).forEach(lst => {
         const dateObj = new Date(lst.date);
-        const dayOfWeek = dateObj.getDay(); // 0 = Sunday, 1 = Monday, etc.
+        const dayOfWeek = dateObj.getDay();
         const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         const name = dayNames[dayOfWeek];
         if (volumeByDay[name] !== undefined) {
           volumeByDay[name] += Number(lst.weight || 0);
         }
-      }
-    });
+      });
 
-    const activeDayIndex = new Date().getDay(); // 1-5 for Mon-Fri
-    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const currentDayName = dayNames[activeDayIndex] || 'Wed';
+      const activeDayIndex = new Date().getDay();
+      const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const currentDayName = dayNames[activeDayIndex] || 'Wed';
 
-    return days.map(day => ({
-      day,
-      volume: volumeByDay[day] || 0,
-      active: day === currentDayName
-    }));
-  }, [listings]);
+      return days.map(day => ({
+        day,
+        volume: volumeByDay[day] || 0,
+        active: day === currentDayName
+      }));
+    } else {
+      // 30D: last 4 weeks
+      const weeks = ['W-4', 'W-3', 'W-2', 'W-1'];
+      const volumeByWeek = { 'W-4': 0, 'W-3': 0, 'W-2': 0, 'W-1': 0 };
+      const now = new Date();
+
+      listings.forEach(lst => {
+        if (!lst.date) return;
+        const dateObj = new Date(lst.date);
+        const diffDays = Math.floor((now - dateObj) / (1000 * 60 * 60 * 24));
+        if (diffDays >= 0 && diffDays < 7) volumeByWeek['W-1'] += Number(lst.weight || 0);
+        else if (diffDays >= 7 && diffDays < 14) volumeByWeek['W-2'] += Number(lst.weight || 0);
+        else if (diffDays >= 14 && diffDays < 21) volumeByWeek['W-3'] += Number(lst.weight || 0);
+        else if (diffDays >= 21 && diffDays < 28) volumeByWeek['W-4'] += Number(lst.weight || 0);
+      });
+
+      return weeks.map((week, idx) => ({
+        day: week,
+        volume: volumeByWeek[week] || 0,
+        active: idx === 3
+      }));
+    }
+  }, [listings, weeklyTimeFilter]);
 
   const maxVolume = useMemo(() => {
     const vals = weeklyData.map(d => d.volume);
@@ -103,6 +221,12 @@ function DonorApp({ onLogout }) {
         setCurrentUserProfile(profile);
         if (profile.avatar) setOrgLogo(profile.avatar);
         if (profile.name) setOrgName(profile.name);
+        if (profile.business_category) {
+          const capitalized = profile.business_category.charAt(0).toUpperCase() + profile.business_category.slice(1);
+          setOrgType(capitalized);
+        } else {
+          setOrgType('Food Donor');
+        }
         if (profile.tax_id) {
           setTaxId(profile.tax_id);
           setHasInitialTaxId(true);
@@ -152,8 +276,91 @@ function DonorApp({ onLogout }) {
       }
 
       setIsLoading(false);
+      setLastSyncTime(new Date());
     }
     loadData();
+  }, []);
+
+  const formatDatetimeForInput = (dtStr) => {
+    if (!dtStr) return '';
+    try {
+      const d = new Date(dtStr);
+      if (isNaN(d.getTime())) return '';
+      const tzoffset = d.getTimezoneOffset() * 60000;
+      return new Date(d.getTime() - tzoffset).toISOString().slice(0, 16);
+    } catch (e) {
+      return '';
+    }
+  };
+
+  // Real-time status ticker effect: checks and updates listing status every 10 seconds
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setListings(prev => prev.map(item => {
+        let pickupTime = item.pickupTime;
+        const now = new Date();
+        const pickupDate = new Date(pickupTime);
+        const expirationDate = new Date(item.expiration);
+        
+        let computedStatus = item.status;
+        if (item.status !== 'Completed' && item.status !== 'Expired') {
+          if (now < pickupDate) {
+            computedStatus = 'Active';
+          } else if (now >= pickupDate && now <= expirationDate) {
+            computedStatus = 'Pending Pickup';
+          } else if (now > expirationDate) {
+            computedStatus = 'Expired';
+          }
+        }
+        
+        let expiryText = item.expiryText;
+        if (item.expiration) {
+          if (computedStatus === 'Pending Pickup') {
+            const mins = Math.max(0, Math.round((expirationDate - now) / 60000));
+            if (mins <= 0) {
+              expiryText = 'Expired';
+            } else if (mins < 60) {
+              expiryText = `Expires in ${mins}m`;
+            } else if (mins < 1440) {
+              const hrs = Math.floor(mins / 60);
+              const remainingMins = mins % 60;
+              expiryText = remainingMins > 0 ? `Expires in ${hrs}h ${remainingMins}m` : `Expires in ${hrs}h`;
+            } else {
+              expiryText = `Expires in ${Math.round(mins / 1440)}d`;
+            }
+          } else if (computedStatus === 'Active') {
+            const windowMins = Math.max(0, Math.round((expirationDate - pickupDate) / 60000));
+            const readyTimeStr = pickupDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            let durationText = '';
+            if (windowMins < 60) {
+              durationText = `Available for ${windowMins}m`;
+            } else if (windowMins < 1440) {
+              const hrs = Math.floor(windowMins / 60);
+              const remainingMins = windowMins % 60;
+              durationText = remainingMins > 0 ? `Available for ${hrs}h ${remainingMins}m` : `Available for ${hrs}h`;
+            } else {
+              durationText = `Available for ${Math.round(windowMins / 1440)}d`;
+            }
+            expiryText = `${durationText} (Ready at ${readyTimeStr})`;
+          } else if (computedStatus === 'Expired') {
+            expiryText = 'Expired';
+          }
+        }
+        
+        if (computedStatus !== item.status) {
+          const cleanId = item.id.replace('#', '');
+          supabase.from('donor_listings')
+            .update({ status: computedStatus })
+            .eq('id', cleanId)
+            .then(({ error }) => {
+              if (error) console.error("Failed to sync listing status to DB:", error.message);
+            });
+        }
+        
+        return { ...item, status: computedStatus, expiryText };
+      }));
+    }, 10000);
+    return () => clearInterval(interval);
   }, []);
 
   useEffect(() => {
@@ -285,6 +492,7 @@ function DonorApp({ onLogout }) {
   const [foodName, setFoodName] = useState('');
   const [category, setCategory] = useState('');
   const [quantity, setQuantity] = useState('');
+  const [pickupTime, setPickupTime] = useState('');
   const [expiration, setExpiration] = useState('');
   const [location, setLocation] = useState('Warehouse B, Loading Dock 4');
   const [uploadedImage, setUploadedImage] = useState(null);
@@ -442,6 +650,25 @@ function DonorApp({ onLogout }) {
     return listings.filter(l => l.status === 'Pending Pickup').length;
   }, [listings]);
 
+  // Pending Orders count (requests awaiting approval)
+  const pendingOrdersCount = useMemo(() => {
+    return orders.filter(o => o.status === 'Pending').length;
+  }, [orders]);
+
+  // Today's schedule: listings with pickup window active today
+  const todayScheduleListings = useMemo(() => {
+    const now = new Date();
+    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+    const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+    return listings.filter(lst => {
+      if (!lst.pickupTime || !lst.expiration) return false;
+      const pickup = new Date(lst.pickupTime);
+      const expiry = new Date(lst.expiration);
+      // Show if pickup window overlaps with today
+      return pickup <= endOfDay && expiry >= startOfDay && lst.status !== 'Expired' && lst.status !== 'Completed';
+    }).slice(0, 5);
+  }, [listings]);
+
   // Handle Export Report click
   const handleExport = () => {
     setExporting(true);
@@ -456,8 +683,21 @@ function DonorApp({ onLogout }) {
   const handleToggleStatus = async (id) => {
     const item = listings.find(l => l.id === id);
     if (!item) return;
-    const nextStatus = item.status === 'Pending Pickup' ? 'Active'
-      : item.status === 'Active' ? 'Completed' : 'Pending Pickup';
+    
+    // Calculate live status from timestamps
+    const now = new Date();
+    const pickupDate = new Date(item.pickupTime);
+    const expirationDate = new Date(item.expiration);
+    let liveStatus = 'Active';
+    if (now < pickupDate) {
+      liveStatus = 'Active';
+    } else if (now >= pickupDate && now <= expirationDate) {
+      liveStatus = 'Pending Pickup';
+    } else {
+      liveStatus = 'Expired';
+    }
+
+    const nextStatus = item.status === 'Completed' ? liveStatus : 'Completed';
     // Optimistic UI update
     setListings(prev => prev.map(l => l.id === id ? { ...l, status: nextStatus } : l));
     triggerAlert(`Listing ${id} status updated to ${nextStatus}.`);
@@ -498,6 +738,21 @@ function DonorApp({ onLogout }) {
       };
       reader.readAsDataURL(file);
     }
+  };
+
+  const handleSendSupport = (e) => {
+    e.preventDefault();
+    if (!supportSubject || !supportMessage) {
+      triggerAlert("Please complete the subject and message fields.");
+      return;
+    }
+    setSupportSubmitted(true);
+    triggerAlert("Your report has been successfully sent to the FoodLink Support Team.");
+    setTimeout(() => {
+      setSupportSubject('');
+      setSupportMessage('');
+      setSupportSubmitted(false);
+    }, 5000);
   };
 
   // Handle Org Logo Update simulation
@@ -579,7 +834,8 @@ function DonorApp({ onLogout }) {
     setFoodName(item.contents);
     setCategory(item.category);
     setQuantity(parseFloat(item.quantity) || item.weight);
-    setExpiration(item.expiration || '');
+    setExpiration(formatDatetimeForInput(item.expiration));
+    setPickupTime(formatDatetimeForInput(item.pickupTime));
     setLocation(item.location);
     setUploadedImage(item.image);
     setUploadedImageName(item.image ? 'Existing Image' : '');
@@ -592,12 +848,47 @@ function DonorApp({ onLogout }) {
     if (!foodName.trim()) { triggerAlert("Error: Food Name is required."); return; }
     if (!category) { triggerAlert("Error: Please select a Category."); return; }
     if (!quantity || parseFloat(quantity) <= 0) { triggerAlert("Error: Please enter a valid quantity."); return; }
+    if (!pickupTime) { triggerAlert("Error: Pickup Time is required."); return; }
     if (!expiration) { triggerAlert("Error: Expiration Window is required."); return; }
+    if (new Date(pickupTime) >= new Date(expiration)) {
+      triggerAlert("Error: Expiration Time must be after Pickup Time.");
+      return;
+    }
+    
+    // Food safety expiration limit validation from global settings
+    const minHours = parseInt(localStorage.getItem('foodlink_min_expiry_hours') || '4');
+    const now = new Date();
+    const expirationDate = new Date(expiration);
+    const diffHours = (expirationDate.getTime() - now.getTime()) / (1000 * 60 * 60);
+    if (diffHours < minHours) {
+      triggerAlert(`Error: Masa kedaluwarsa terlalu cepat! Makanan harus memiliki masa simpan minimal ${minHours} jam dari sekarang.`);
+      return;
+    }
+
     if (!location.trim()) { triggerAlert("Error: Pickup Location is required."); return; }
 
     const isBakery = category === 'bakery';
     const quantityStr = `${quantity} ${category === 'produce' ? 'kg' : 'units'}`;
-    const expiryText = isBakery ? 'Expires in 12h' : 'Expires in 24h';
+
+    // Calculate status dynamically based on real-time clock
+    let computedStatus = statusOption;
+    if (statusOption !== 'Completed' && statusOption !== 'Expired') {
+      const now = new Date();
+      const pickupDate = new Date(pickupTime);
+      const expirationDate = new Date(expiration);
+      if (now < pickupDate) {
+        computedStatus = 'Active';
+      } else if (now >= pickupDate && now <= expirationDate) {
+        computedStatus = 'Pending Pickup';
+      } else {
+        computedStatus = 'Expired';
+      }
+    }
+
+    const expiryText = JSON.stringify({
+      pickupTime: new Date(pickupTime).toISOString(),
+      expiryText: isBakery ? 'Expires in 12h' : 'Expires in 24h'
+    });
 
     // In state editModeId has hash prefix, e.g. '#FL-1234'. Database stores it without hash.
     const cleanId = editModeId ? editModeId.replace('#', '') : null;
@@ -639,7 +930,9 @@ function DonorApp({ onLogout }) {
         quantity: quantityStr,
         weight: parseFloat(quantity),
         category,
-        expiration,
+        expiration: new Date(expiration).toISOString(),
+        expiry_text: expiryText,
+        status: computedStatus,
         location,
         image: finalImageUrl,
       }).eq('id', cleanId);
@@ -658,6 +951,7 @@ function DonorApp({ onLogout }) {
       }
       triggerAlert(`Listing ${editModeId} updated successfully!`);
       setEditModeId(null);
+      await loadData();
     } else {
       if (!currentUserId) { triggerAlert('Session invalid. Please log in again.'); return; }
       // Insert new into Supabase
@@ -668,10 +962,10 @@ function DonorApp({ onLogout }) {
         contents: foodName,
         quantity: quantityStr,
         weight: parseFloat(quantity),
-        status: statusOption,
+        status: computedStatus,
         category,
         date: new Date().toISOString().split('T')[0],
-        expiration,
+        expiration: new Date(expiration).toISOString(),
         expiry_text: expiryText,
         location,
         image: finalImageUrl,
@@ -690,6 +984,7 @@ function DonorApp({ onLogout }) {
         console.error('Activity logging error:', err);
       }
       triggerAlert(`Listing #${newId} published successfully!`);
+      await loadData();
     }
 
     // Reset form states
@@ -697,6 +992,7 @@ function DonorApp({ onLogout }) {
     setCategory('');
     setQuantity('');
     setExpiration('');
+    setPickupTime('');
     setUploadedImage(null);
     setUploadedImageName('');
     setSelectedListingFile(null);
@@ -708,29 +1004,34 @@ function DonorApp({ onLogout }) {
   };
 
   // Handle Cancel Listing — persists to Supabase
-  const handleCancelListing = async (id) => {
-    if (window.confirm(`Are you sure you want to cancel listing ${id}?`)) {
-      setListings(prev => prev.map(item => item.id === id ? { ...item, status: 'Expired', expiryText: 'Cancelled by owner' } : item));
-      const cleanId = id.replace('#', '');
-      const { error } = await supabase.from('donor_listings')
-        .update({ status: 'Expired', expiry_text: 'Cancelled by owner' }).eq('id', cleanId);
-      if (error) console.error('Cancel listing error:', error);
-      else {
-        try {
-          await supabase.from('activities').insert([{
-            type: 'alert',
-            icon: 'cancel',
-            title: orgName || 'A Donor',
-            text: `cancelled listing #${cleanId}.`,
-            location: 'Cancelled',
-            time: 'Just now'
-          }]);
-        } catch (err) {
-          console.error('Activity logging error:', err);
+  const handleCancelListing = (id) => {
+    setConfirmDialog({
+      title: "Batalkan Listing",
+      message: `Apakah Anda yakin ingin membatalkan listing ${id}? Makanan ini akan ditandai sebagai kedaluwarsa.`,
+      onConfirm: async () => {
+        setListings(prev => prev.map(item => item.id === id ? { ...item, status: 'Expired', expiryText: 'Cancelled by owner' } : item));
+        const cleanId = id.replace('#', '');
+        const { error } = await supabase.from('donor_listings')
+          .update({ status: 'Expired', expiry_text: 'Cancelled by owner' }).eq('id', cleanId);
+        if (error) console.error('Cancel listing error:', error);
+        else {
+          try {
+            await supabase.from('activities').insert([{
+              type: 'alert',
+              icon: 'cancel',
+              title: orgName || 'A Donor',
+              text: `cancelled listing #${cleanId}.`,
+              location: 'Cancelled',
+              time: 'Just now'
+            }]);
+          } catch (err) {
+            console.error('Activity logging error:', err);
+          }
         }
+        triggerAlert(`Listing ${id} cancelled and marked as Expired.`);
+        setConfirmDialog(null);
       }
-      triggerAlert(`Listing ${id} cancelled and marked as Expired.`);
-    }
+    });
   };
 
   // Adjust Pin simulation
@@ -924,23 +1225,56 @@ function DonorApp({ onLogout }) {
     const total = listings.length;
     if (total === 0) {
       return [
-        { color: 'bg-primary-container', name: 'Fresh Produce', val: '55%', pct: 55 },
-        { color: 'bg-secondary-container', name: 'Dairy & Refrigerated', val: '25%', pct: 25 },
-        { color: 'bg-secondary', name: 'Dry Goods / Pantry', val: '15%', pct: 15 },
-        { color: 'bg-surface-dim', name: 'Other', val: '5%', pct: 5 }
+        { color: 'bg-primary-container', name: 'Fresh Produce', val: '0%', pct: 0 },
+        { color: 'bg-secondary-container', name: 'Dairy & Refrigerated', val: '0%', pct: 0 },
+        { color: 'bg-secondary', name: 'Dry Goods / Pantry', val: '0%', pct: 0 },
+        { color: 'bg-surface-dim', name: 'Other', val: '0%', pct: 0 }
       ];
     }
-    const counts = { produce: 0, dairy: 0, pantry: 0, other: 0 };
+    const weights = { produce: 0, dairy: 0, pantry: 0, other: 0 };
     listings.forEach(l => {
       const cat = (l.category || '').toLowerCase();
-      if (cat.includes('produce')) counts.produce++;
-      else if (cat.includes('dairy') || cat.includes('refrigerated')) counts.dairy++;
-      else if (cat.includes('pantry') || cat.includes('dry') || cat.includes('bakery')) counts.pantry++;
-      else counts.other++;
+      const w = Number(l.weight || 0);
+      if (cat.includes('produce')) weights.produce += w;
+      else if (cat.includes('dairy') || cat.includes('refrigerated')) weights.dairy += w;
+      else if (cat.includes('pantry') || cat.includes('dry') || cat.includes('bakery')) weights.pantry += w;
+      else weights.other += w;
     });
-    const producePct = Math.round((counts.produce / total) * 100);
-    const dairyPct = Math.round((counts.dairy / total) * 100);
-    const pantryPct = Math.round((counts.pantry / total) * 100);
+    
+    const totalWeight = weights.produce + weights.dairy + weights.pantry + weights.other;
+    if (totalWeight === 0) {
+      const counts = { produce: 0, dairy: 0, pantry: 0, other: 0 };
+      listings.forEach(l => {
+        const cat = (l.category || '').toLowerCase();
+        if (cat.includes('produce')) counts.produce++;
+        else if (cat.includes('dairy') || cat.includes('refrigerated')) counts.dairy++;
+        else if (cat.includes('pantry') || cat.includes('dry') || cat.includes('bakery')) counts.pantry++;
+        else counts.other++;
+      });
+      const totalCount = counts.produce + counts.dairy + counts.pantry + counts.other;
+      if (totalCount === 0) {
+        return [
+          { color: 'bg-primary-container', name: 'Fresh Produce', val: '0%', pct: 0 },
+          { color: 'bg-secondary-container', name: 'Dairy & Refrigerated', val: '0%', pct: 0 },
+          { color: 'bg-secondary', name: 'Dry Goods / Pantry', val: '0%', pct: 0 },
+          { color: 'bg-surface-dim', name: 'Other', val: '0%', pct: 0 }
+        ];
+      }
+      const producePct = Math.round((counts.produce / totalCount) * 100);
+      const dairyPct = Math.round((counts.dairy / totalCount) * 100);
+      const pantryPct = Math.round((counts.pantry / totalCount) * 100);
+      const otherPct = 100 - producePct - dairyPct - pantryPct;
+      return [
+        { color: 'bg-primary-container', name: 'Fresh Produce', val: `${producePct}%`, pct: producePct },
+        { color: 'bg-secondary-container', name: 'Dairy & Refrigerated', val: `${dairyPct}%`, pct: dairyPct },
+        { color: 'bg-secondary', name: 'Dry Goods / Pantry', val: `${pantryPct}%`, pct: pantryPct },
+        { color: 'bg-surface-dim', name: 'Other', val: `${otherPct}%`, pct: otherPct }
+      ];
+    }
+
+    const producePct = Math.round((weights.produce / totalWeight) * 100);
+    const dairyPct = Math.round((weights.dairy / totalWeight) * 100);
+    const pantryPct = Math.round((weights.pantry / totalWeight) * 100);
     const otherPct = 100 - producePct - dairyPct - pantryPct;
 
     return [
@@ -959,52 +1293,146 @@ function DonorApp({ onLogout }) {
       const color = idx === 0 ? '#006e2f' : idx === 1 ? '#fd761a' : idx === 2 ? '#9d4300' : '#cfdaf2';
       return `${color} ${start}% ${current}%`;
     });
+    if (segments.length === 0 || current === 0) {
+      return 'conic-gradient(#cfdaf2 0% 100%)';
+    }
     return `conic-gradient(${segments.join(', ')})`;
   }, [categoryBreakdown]);
 
   const monthlyTrend = useMemo(() => {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'];
-    const baseValues = [42, 58, 48, 75, 89, 64, 102];
-    
-    const addedWeights = { Jan: 0, Feb: 0, Mar: 0, Apr: 0, May: 0, Jun: 0, Jul: 0 };
-    listings.forEach(l => {
+    const items = [];
+    const now = new Date();
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const monthLabel = d.toLocaleString('en-US', { month: 'short' });
+      items.push({
+        month: monthLabel,
+        year: d.getFullYear(),
+        monthIndex: d.getMonth(),
+        weightLbs: 0
+      });
+    }
+
+    const completedListings = listings.filter(l => l.status === 'Completed');
+    completedListings.forEach(l => {
       if (!l.date) return;
       try {
         const dateObj = new Date(l.date);
-        const mName = dateObj.toLocaleString('en-US', { month: 'short' });
-        if (addedWeights[mName] !== undefined) {
-          addedWeights[mName] += (Number(l.weight || 0) * 2.20462) / 1000;
+        const lMonth = dateObj.getMonth();
+        const lYear = dateObj.getFullYear();
+        const match = items.find(item => item.monthIndex === lMonth && item.year === lYear);
+        if (match) {
+          match.weightLbs += Number(l.weight || 0) * 2.20462;
         }
       } catch (e) {}
     });
 
-    const items = months.map((m, idx) => {
-      const total = Math.round(baseValues[idx] + (addedWeights[m] || 0));
+    const maxVal = Math.max(...items.map(i => i.weightLbs), 1);
+    
+    return items.map((i, idx) => {
+      const rounded = Math.round(i.weightLbs);
+      const isCurrentMonth = idx === 5;
+      
+      let displayValue;
+      if (rounded >= 1000) {
+        displayValue = `${(rounded / 1000).toFixed(1)}k lbs`;
+      } else {
+        displayValue = `${rounded} lbs`;
+      }
+
       return {
-        month: m,
-        value: `${total}k lbs`,
-        pctNum: total,
-        isApril: m === 'Apr'
+        month: i.month,
+        value: displayValue,
+        pctNum: rounded,
+        heightPct: `${Math.round((i.weightLbs / maxVal) * 95)}%`,
+        isApril: isCurrentMonth
       };
     });
-
-    const maxVal = Math.max(...items.map(i => i.pctNum), 1);
-    return items.map(i => ({
-      ...i,
-      heightPct: `${Math.round((i.pctNum / maxVal) * 95)}%`
-    }));
   }, [listings]);
 
-  // Line chart coordinates for Q1-Q4 based on timeline tabs (6M, 1Y, ALL)
-  const lineChartPath = useMemo(() => {
+  const co2DataPoints = useMemo(() => {
+    const completedListings = listings.filter(l => l.status === 'Completed');
+    
+    const now = new Date();
+    let startDate;
     if (co2TimeFilter === '6M') {
-      return "M0,280 Q100,270 200,240 T400,180 T600,120 T800,60 T1000,20";
+      startDate = new Date(now.getFullYear(), now.getMonth() - 5, 1);
     } else if (co2TimeFilter === '1Y') {
-      return "M0,290 Q150,280 300,220 T600,150 T800,110 T900,90 T1000,45";
+      startDate = new Date(now.getFullYear() - 1, now.getMonth() + 1, 1);
     } else {
-      return "M0,295 Q200,290 400,260 T700,190 T850,140 T950,80 T1000,10";
+      if (completedListings.length > 0) {
+        const dates = completedListings.map(l => new Date(l.date).getTime()).filter(t => !isNaN(t));
+        if (dates.length > 0) {
+          startDate = new Date(Math.min(...dates));
+        } else {
+          startDate = new Date(now.getFullYear() - 1, now.getMonth() + 1, 1);
+        }
+      } else {
+        startDate = new Date(now.getFullYear() - 1, now.getMonth() + 1, 1);
+      }
     }
-  }, [co2TimeFilter]);
+
+    startDate.setHours(0, 0, 0, 0);
+
+    const totalMs = now.getTime() - startDate.getTime();
+    const intervalMs = totalMs > 0 ? totalMs / 5 : 24 * 60 * 60 * 1000;
+    
+    const points = [];
+    for (let i = 0; i <= 5; i++) {
+      const time = startDate.getTime() + i * intervalMs;
+      points.push({
+        time,
+        date: new Date(time),
+        co2: 0,
+        label: new Date(time).toLocaleString('en-US', { month: 'short' })
+      });
+    }
+
+    points.forEach((pt) => {
+      let sumKg = 0;
+      completedListings.forEach(l => {
+        const lTime = new Date(l.date).getTime();
+        if (!isNaN(lTime) && lTime <= pt.time) {
+          sumKg += Number(l.weight || 0) * 2.5;
+        }
+      });
+      pt.co2 = Math.round(sumKg);
+    });
+
+    return points;
+  }, [listings, co2TimeFilter]);
+
+  const lineChartData = useMemo(() => {
+    const points = co2DataPoints;
+    const maxCO2 = Math.max(...points.map(p => p.co2), 1);
+    
+    return points.map((p, idx) => {
+      const x = idx * 200;
+      const y = Math.round(280 - (p.co2 / maxCO2) * 265);
+      return {
+        x,
+        y,
+        co2: p.co2,
+        label: p.label,
+        rawDate: p.date
+      };
+    });
+  }, [co2DataPoints]);
+
+  const lineChartPath = useMemo(() => {
+    if (lineChartData.length === 0) return "M0,280 L1000,280";
+    let pathStr = `M${lineChartData[0].x},${lineChartData[0].y}`;
+    for (let i = 1; i < lineChartData.length; i++) {
+      const p0 = lineChartData[i - 1];
+      const p = lineChartData[i];
+      const cp1x = p0.x + 80;
+      const cp1y = p0.y;
+      const cp2x = p.x - 80;
+      const cp2y = p.y;
+      pathStr += ` C${cp1x},${cp1y} ${cp2x},${cp2y} ${p.x},${p.y}`;
+    }
+    return pathStr;
+  }, [lineChartData]);
 
   // Settings action handlers
   const handleSaveOrgProfile = async () => {
@@ -1154,12 +1582,7 @@ function DonorApp({ onLogout }) {
   ];
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-background text-on-background flex flex-col items-center justify-center gap-4">
-        <span className="material-symbols-outlined text-4xl text-primary animate-spin">autorenew</span>
-        <p className="font-headline-md text-on-surface">Loading real-time donor dashboard...</p>
-      </div>
-    );
+    return <SkeletonDashboard type="donor" />;
   }
 
   return (
@@ -1173,17 +1596,59 @@ function DonorApp({ onLogout }) {
         </div>
       )}
 
+      {/* Custom Confirmation Modal */}
+      {confirmDialog && (
+        <div 
+          onClick={() => setConfirmDialog(null)}
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-4 animate-fade-in"
+        >
+          <div 
+            onClick={e => e.stopPropagation()}
+            className="bg-surface border border-outline-variant rounded-2xl max-w-sm w-full p-6 shadow-level-4 relative animate-scale-in"
+          >
+            <div className="flex items-start gap-4">
+              <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-error/10 text-error">
+                <span className="material-symbols-outlined">warning</span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-headline-sm text-headline-sm font-bold text-on-surface mb-2">
+                  {confirmDialog.title}
+                </h3>
+                <p className="font-body-md text-sm text-on-surface-variant leading-relaxed">
+                  {confirmDialog.message}
+                </p>
+              </div>
+            </div>
+            
+            <div className="flex justify-end gap-3 mt-6">
+              <button 
+                onClick={() => setConfirmDialog(null)}
+                className="px-4 py-2 rounded-full border border-outline text-on-surface font-semibold text-sm hover:bg-surface-container transition-colors"
+              >
+                Kembali
+              </button>
+              <button 
+                onClick={confirmDialog.onConfirm}
+                className="px-4 py-2 rounded-full bg-error text-on-error font-semibold text-sm hover:shadow-sm transition-colors"
+              >
+                Konfirmasi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Mobile Top Header (fixed to top) */}
-      <header className="md:hidden fixed top-0 left-0 w-full z-50 flex justify-between items-center px-margin-mobile h-16 bg-surface border-b border-outline-variant shadow-sm">
-        <div className="font-headline-lg text-headline-lg font-bold text-primary flex items-center gap-2">
-          <div className="w-8 h-8 rounded-full overflow-hidden bg-surface-container-highest border border-outline-variant">
+      <header className="md:hidden fixed top-0 left-0 w-full z-50 flex justify-between items-center px-6 h-16 bg-surface/80 backdrop-blur-md border-b border-outline-variant/60 shadow-sm">
+        <div className="font-headline-md text-headline-md font-bold text-primary flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl overflow-hidden bg-surface-container-highest border border-outline-variant/80 shadow-sm">
             <img alt="Organization Logo" className="w-full h-full object-cover" src={orgLogo}/>
           </div>
-          FoodLink
+          <span className="tracking-tight text-lg">FoodLink</span>
         </div>
         <button 
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} 
-          className="text-on-surface-variant hover:text-primary transition-colors p-1"
+          className="text-on-surface-variant hover:text-primary hover:bg-surface-container-high transition-all p-2 rounded-xl flex items-center justify-center active:scale-90"
           aria-label="Toggle navigation menu"
         >
           <span className="material-symbols-outlined text-2xl">
@@ -1195,20 +1660,21 @@ function DonorApp({ onLogout }) {
       {/* Mobile Sidebar Navigation Drawer */}
       {isMobileMenuOpen && (
         <div 
-          className="md:hidden fixed inset-0 z-40 bg-black/40 backdrop-blur-sm"
+          className="md:hidden fixed inset-0 z-40 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
           onClick={() => setIsMobileMenuOpen(false)}
         >
           <div 
-            className="w-64 bg-surface-container-low h-full p-4 flex flex-col border-r border-outline-variant"
+            className="w-72 bg-surface h-full p-5 flex flex-col border-r border-outline-variant/60 shadow-2xl transition-transform duration-300"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-4 mb-8 px-2 mt-16">
-              <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center text-on-primary-container flex-shrink-0">
-                <span className="material-symbols-outlined font-variation-settings-fill">store</span>
+            {/* Logo / Identity block */}
+            <div className="flex items-center gap-3.5 mb-6 px-2 mt-20 pb-4 border-b border-outline-variant/40">
+              <div className="w-12 h-12 rounded-xl overflow-hidden bg-surface-container-highest border border-outline-variant shadow-sm flex-shrink-0">
+                <img alt="Organization Logo" className="w-full h-full object-cover" src={orgLogo}/>
               </div>
-              <div>
-                <h2 className="font-label-md text-label-md font-bold text-primary truncate">{orgName}</h2>
-                <p className="font-label-sm text-label-sm text-on-surface-variant truncate">{orgType}</p>
+              <div className="min-w-0">
+                <h2 className="font-label-md text-label-md font-bold text-on-surface truncate leading-tight">{orgName}</h2>
+                <p className="font-label-sm text-label-sm text-primary font-semibold uppercase tracking-wider text-[10px] truncate mt-0.5">{orgType}</p>
               </div>
             </div>
 
@@ -1224,47 +1690,57 @@ function DonorApp({ onLogout }) {
                 setActiveTab('CreateListing');
                 setIsMobileMenuOpen(false);
               }}
-              className="w-full mb-8 py-3 px-4 bg-primary-container text-on-primary-container font-label-md text-label-md rounded-xl flex items-center justify-center gap-2 hover:bg-primary transition-colors ring-1 ring-inset ring-black/10"
+              className="w-full mb-6 py-3 px-4 bg-primary text-on-primary font-label-md text-label-md rounded-xl flex items-center justify-center gap-2 hover:opacity-90 active:scale-95 shadow-sm transition-all"
             >
-              <span className="material-symbols-outlined">add</span>
+              <span className="material-symbols-outlined text-[20px]">add</span>
               New Listing
             </button>
 
-            <div className="flex-1 space-y-1">
-              {menuItems.map((item) => (
-                <button
-                  key={item.name}
-                  onClick={() => {
-                    setActiveTab(item.name);
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 font-label-md text-label-md rounded-lg transition-all text-left ${
-                    activeTab === item.name 
-                      ? 'bg-primary-container text-on-primary-container font-bold scale-98' 
-                      : 'text-on-surface-variant hover:bg-surface-container-high'
-                  }`}
-                >
-                  <span className="material-symbols-outlined" style={{ fontVariationSettings: activeTab === item.name ? "'FILL' 1" : "'FILL' 0" }}>
-                    {item.icon}
-                  </span>
-                  {item.name}
-                </button>
-              ))}
+            <div className="flex-1 flex flex-col gap-1 overflow-y-auto">
+              {menuItems.map((item) => {
+                const isActive = activeTab === item.name;
+                const showBadge = item.name === 'Orders' && pendingOrdersCount > 0;
+                return (
+                  <button
+                    key={item.name}
+                    onClick={() => {
+                      setActiveTab(item.name);
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3.5 px-4 py-3 rounded-xl transition-all duration-200 text-left font-label-md text-label-md relative overflow-hidden group ${
+                      isActive 
+                        ? 'bg-primary/8 text-primary font-bold shadow-sm' 
+                        : 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface'
+                    }`}
+                  >
+                    {isActive && <div className="absolute left-0 top-3 bottom-3 w-1 bg-primary rounded-r-full" />}
+                    <span className="material-symbols-outlined transition-transform duration-200 group-hover:scale-110" style={{ fontVariationSettings: isActive ? "'FILL' 1" : "'FILL' 0" }}>
+                      {item.icon}
+                    </span>
+                    <span className="flex-1">{item.name}</span>
+                    {showBadge && (
+                      <span className="bg-error text-on-error text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-none animate-pulse">
+                        {pendingOrdersCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="mt-auto space-y-1 pt-4 border-t border-outline-variant">
+            <div className="mt-auto pt-4 border-t border-outline-variant/60 flex flex-col gap-1">
               <button 
-                onClick={() => { triggerAlert("Redirecting to help center..."); setIsMobileMenuOpen(false); }}
-                className="w-full flex items-center gap-3 px-3 py-2 text-on-surface-variant hover:bg-surface-container-highest rounded-lg text-left"
+                onClick={() => { setIsHelpCenterOpen(true); setIsMobileMenuOpen(false); }}
+                className="w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-highest transition-colors text-left font-label-md text-label-md group"
               >
-                <span className="material-symbols-outlined text-lg">help</span>
+                <span className="material-symbols-outlined transition-transform duration-200 group-hover:rotate-12">help</span>
                 Help Center
               </button>
               <button 
                 onClick={() => { if (onLogout) onLogout(); setIsMobileMenuOpen(false); }}
-                className="w-full flex items-center gap-3 px-3 py-2 text-error hover:bg-error-container/40 rounded-lg text-left"
+                className="w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-error hover:bg-error/8 transition-colors text-left font-label-md text-label-md font-semibold group"
               >
-                <span className="material-symbols-outlined text-lg">logout</span>
+                <span className="material-symbols-outlined transition-transform duration-200 group-hover:translate-x-1">logout</span>
                 Logout
               </button>
             </div>
@@ -1273,17 +1749,17 @@ function DonorApp({ onLogout }) {
       )}
 
       {/* Desktop Sidebar Navigation */}
-      <aside className="hidden md:flex flex-col fixed left-0 top-0 h-full w-64 p-4 z-40 bg-surface-container-low border-r border-outline-variant font-label-md text-label-md">
-        <div className="flex flex-col h-full mt-16">
+      <aside className="hidden md:flex flex-col fixed left-0 top-0 h-full w-64 p-5 z-40 bg-surface-container-low border-r border-outline-variant/60 font-label-md text-label-md">
+        <div className="flex flex-col h-full">
           
           {/* Logo / Identity block */}
-          <div className="mb-8 px-4 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-primary-container flex items-center justify-center text-on-primary-container shadow-sm border border-primary-container/20">
-              <span className="material-symbols-outlined font-variation-settings-fill" style={{ fontVariationSettings: "'FILL' 1" }}>store</span>
+          <div className="mb-6 px-2 flex items-center gap-3 pb-4 border-b border-outline-variant/40">
+            <div className="w-11 h-11 rounded-xl overflow-hidden bg-surface-container-highest border border-outline-variant shadow-sm flex-shrink-0">
+              <img alt="Organization Logo" className="w-full h-full object-cover" src={orgLogo}/>
             </div>
-            <div>
-              <h2 className="font-label-md text-label-md font-bold text-primary truncate leading-snug">FoodLink Portal</h2>
-              <p className="font-label-sm text-label-sm text-on-surface-variant truncate">Enterprise Logistics</p>
+            <div className="min-w-0">
+              <h2 className="font-label-md text-label-md font-bold text-on-surface truncate leading-tight">{orgName}</h2>
+              <p className="font-label-sm text-label-sm text-primary font-semibold uppercase tracking-wider text-[10px] truncate mt-0.5">{orgType}</p>
             </div>
           </div>
 
@@ -1298,44 +1774,54 @@ function DonorApp({ onLogout }) {
               setUploadedImageName('');
               setActiveTab('CreateListing');
             }}
-            className="mb-8 mx-4 bg-primary-container text-on-primary-container font-label-md text-label-md py-3 px-4 rounded-xl flex items-center justify-center gap-2 hover:bg-primary hover:text-on-primary transition-all ring-1 ring-inset ring-black/10 shadow-[0_4px_12px_rgba(0,0,0,0.05),0_1px_2px_rgba(0,0,0,0.05)] active:scale-95"
+            className="mb-6 mx-2 bg-primary text-on-primary font-label-md text-label-md py-3 px-4 rounded-xl flex items-center justify-center gap-2 hover:opacity-90 active:scale-95 shadow-sm transition-all"
           >
-            <span className="material-symbols-outlined">add</span>
+            <span className="material-symbols-outlined text-[20px]">add</span>
             New Listing
           </button>
 
           <nav className="flex-1 flex flex-col gap-1 overflow-y-auto">
-            {menuItems.map((item) => (
-              <button
-                key={item.name}
-                onClick={() => setActiveTab(item.name)}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all active:scale-95 text-left font-label-md text-label-md ${
-                  activeTab === item.name 
-                    ? 'bg-primary-container text-on-primary-container font-bold scale-98 shadow-sm border border-primary/10' 
-                    : 'text-on-surface-variant hover:bg-surface-container-high'
-                }`}
-              >
-                <span className="material-symbols-outlined" style={{ fontVariationSettings: activeTab === item.name ? "'FILL' 1" : "'FILL' 0" }}>
-                  {item.icon}
-                </span>
-                {item.name}
-              </button>
-            ))}
+            {menuItems.map((item) => {
+              const isActive = activeTab === item.name;
+              const showBadge = item.name === 'Orders' && pendingOrdersCount > 0;
+              return (
+                <button
+                  key={item.name}
+                  onClick={() => setActiveTab(item.name)}
+                  className={`w-full flex items-center gap-3.5 px-4 py-3 rounded-xl transition-all duration-200 text-left font-label-md text-label-md relative overflow-hidden group ${
+                    isActive 
+                      ? 'bg-primary/8 text-primary font-bold shadow-sm' 
+                      : 'text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface'
+                  }`}
+                >
+                  {isActive && <div className="absolute left-0 top-3 bottom-3 w-1 bg-primary rounded-r-full" />}
+                  <span className="material-symbols-outlined transition-transform duration-200 group-hover:scale-110" style={{ fontVariationSettings: isActive ? "'FILL' 1" : "'FILL' 0" }}>
+                    {item.icon}
+                  </span>
+                  <span className="flex-1">{item.name}</span>
+                  {showBadge && (
+                    <span className="bg-error text-on-error text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-none animate-pulse">
+                      {pendingOrdersCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
 
-          <div className="mt-auto pt-4 border-t border-outline-variant flex flex-col gap-1">
+          <div className="mt-auto pt-4 border-t border-outline-variant/60 flex flex-col gap-1">
             <button 
-              onClick={() => triggerAlert("Redirecting to help center...")}
-              className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-container-highest transition-colors text-left font-label-md text-label-md"
+              onClick={() => setIsHelpCenterOpen(true)}
+              className="w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-on-surface-variant hover:bg-surface-container-highest transition-colors text-left font-label-md text-label-md group"
             >
-              <span className="material-symbols-outlined">help</span>
+              <span className="material-symbols-outlined transition-transform duration-200 group-hover:rotate-12">help</span>
               Help Center
             </button>
             <button 
               onClick={() => { if (onLogout) onLogout(); }}
-              className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-error hover:bg-error-container/40 transition-colors text-left font-label-md text-label-md font-semibold"
+              className="w-full flex items-center gap-3.5 px-4 py-3 rounded-xl text-error hover:bg-error/8 transition-colors text-left font-label-md text-label-md font-semibold group"
             >
-              <span className="material-symbols-outlined">logout</span>
+              <span className="material-symbols-outlined transition-transform duration-200 group-hover:translate-x-1">logout</span>
               Logout
             </button>
           </div>
@@ -1351,10 +1837,16 @@ function DonorApp({ onLogout }) {
           {activeTab === 'Dashboard' && (
             <div>
               {/* Header Section */}
-              <div className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+              <div className="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
                   <h1 className="font-headline-xl text-headline-xl text-on-surface mb-1">Impact Overview</h1>
-                  <p className="font-body-md text-body-md text-on-surface-variant">Track your logistics efficiency and enterprise sustainability metrics.</p>
+                  <p className="font-body-md text-body-md text-on-surface-variant flex items-center gap-2">
+                    Track your logistics efficiency and enterprise sustainability metrics.
+                    <span className="text-[11px] text-outline flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[13px]">schedule</span>
+                      Synced {lastSyncTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </p>
                 </div>
                 <div className="flex gap-3">
                   <button 
@@ -1369,6 +1861,30 @@ function DonorApp({ onLogout }) {
                   </button>
                 </div>
               </div>
+
+              {/* Pending Orders Alert Banner */}
+              {pendingOrdersCount > 0 && (
+                <div className="mb-6 flex items-center justify-between gap-4 bg-secondary-container/30 border border-secondary-container text-on-secondary-container px-5 py-3.5 rounded-xl shadow-sm">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-full bg-secondary-container flex items-center justify-center shrink-0">
+                      <span className="material-symbols-outlined text-xl" style={{ fontVariationSettings: "'FILL' 1" }}>move_to_inbox</span>
+                    </div>
+                    <div>
+                      <p className="font-label-md text-label-md font-bold">
+                        {pendingOrdersCount} Request{pendingOrdersCount > 1 ? 's' : ''} Awaiting Your Approval
+                      </p>
+                      <p className="text-xs opacity-80">Recipients are waiting for you to review and approve their food requests.</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setActiveTab('Orders')}
+                    className="shrink-0 bg-primary text-on-primary px-4 py-2 rounded-full font-semibold text-xs hover:opacity-90 active:scale-95 transition-all flex items-center gap-1.5 shadow-sm"
+                  >
+                    Review Now
+                    <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                  </button>
+                </div>
+              )}
 
               {/* Bento Grid Summary Cards */}
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-gutter mb-gutter">
@@ -1396,14 +1912,27 @@ function DonorApp({ onLogout }) {
 
                 {/* Card 2: Active Donations */}
                 <div className="bento-card bg-surface border border-outline-variant rounded-xl p-6 shadow-level-2 transition-transform duration-300">
-                  <div className="flex items-center gap-2 mb-4 text-on-surface-variant">
-                    <span className="material-symbols-outlined text-lg text-secondary-container" style={{ fontVariationSettings: "'FILL' 1" }}>storefront</span>
-                    <span className="font-label-md text-label-md uppercase tracking-wider">Active Listings</span>
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-2 text-on-surface-variant">
+                      <span className="material-symbols-outlined text-lg text-secondary-container" style={{ fontVariationSettings: "'FILL' 1" }}>storefront</span>
+                      <span className="font-label-md text-label-md uppercase tracking-wider">Active Listings</span>
+                    </div>
                   </div>
                   <div className="font-display-lg text-display-lg text-on-surface mb-1">{stats.activeLogisticsCount}</div>
-                  <div className="font-body-md text-body-md text-on-surface-variant">
+                  <div className="font-body-md text-body-md text-on-surface-variant mb-3">
                     {stats.activeLogisticsCount === 0 ? "No active listings today" : stats.activeLogisticsCount === 1 ? "1 active listing today" : `${stats.activeLogisticsCount} active listings today`}
                   </div>
+                  {stats.totalCount > 0 && (
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] text-on-surface-variant">
+                        <span>Pending Pickup</span>
+                        <span className="font-semibold text-secondary">{pendingCount}</span>
+                      </div>
+                      <div className="w-full bg-surface-container-highest rounded-full h-1.5">
+                        <div className="bg-secondary h-1.5 rounded-full transition-all duration-500" style={{ width: `${stats.totalCount > 0 ? Math.round((pendingCount / stats.totalCount) * 100) : 0}%` }}></div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Card 3: Environmental Impact */}
@@ -1422,9 +1951,18 @@ function DonorApp({ onLogout }) {
 
                 {/* Card 4: Social Score */}
                 <div className="bento-card bg-surface border border-outline-variant rounded-xl p-6 shadow-level-2 transition-transform duration-300">
-                  <div className="flex items-center gap-2 mb-4 text-on-surface-variant">
-                    <span className="material-symbols-outlined text-lg text-tertiary" style={{ fontVariationSettings: "'FILL' 1" }}>volunteer_activism</span>
-                    <span className="font-label-md text-label-md uppercase tracking-wider">Impact Score</span>
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-2 text-on-surface-variant">
+                      <span className="material-symbols-outlined text-lg text-tertiary" style={{ fontVariationSettings: "'FILL' 1" }}>volunteer_activism</span>
+                      <span className="font-label-md text-label-md uppercase tracking-wider">Impact Score</span>
+                    </div>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      stats.impactScore >= 80 ? 'bg-primary-container text-on-primary-container' :
+                      stats.impactScore >= 50 ? 'bg-secondary-container text-on-secondary-container' :
+                      'bg-surface-container text-on-surface-variant'
+                    }`}>
+                      {stats.impactScore >= 80 ? '🥇 Gold' : stats.impactScore >= 50 ? '🥈 Silver' : '🥉 Bronze'}
+                    </span>
                   </div>
                   <div className="font-display-lg text-display-lg text-on-surface mb-1">
                     {stats.impactScore}<span className="text-xl text-on-surface-variant">/100</span>
@@ -1455,88 +1993,129 @@ function DonorApp({ onLogout }) {
                           <th className="p-4 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Listing ID</th>
                           <th className="p-4 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Contents</th>
                           <th className="p-4 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Weight</th>
+                          <th className="p-4 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Pickup Due</th>
                           <th className="p-4 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold text-center">Status</th>
+                          <th className="p-4 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold text-center">Action</th>
                         </tr>
                       </thead>
                       <tbody className="font-body-md text-body-md divide-y divide-outline-variant">
-                        {listings.slice(0, 5).map((item) => (
-                          <tr key={item.id} className="hover:bg-surface-bright transition-colors group">
-                            <td className="p-4 text-on-surface font-medium">{item.id}</td>
-                            <td className="p-4 text-on-surface-variant">
-                              <div>{item.contents}</div>
-                              <span className="inline-block text-[10px] text-outline px-1.5 py-0.2 bg-surface-container rounded uppercase tracking-wider mt-1">{item.category}</span>
-                            </td>
-                            <td className="p-4 text-on-surface-variant">{item.weight} lbs</td>
-                            <td className="p-4 text-center">
-                              <button
-                                onClick={() => handleToggleStatus(item.id)}
-                                title="Click to cycle status"
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all active:scale-95 ${
-                                  item.status === 'Pending Pickup' 
-                                    ? 'bg-surface-container-highest text-on-surface border-outline-variant' 
-                                    : item.status === 'Active'
-                                    ? 'bg-primary-container/20 text-primary border-primary/20'
-                                    : 'bg-surface-variant text-on-surface-variant border-outline-variant'
-                                }`}
-                              >
-                                <span className={`w-1.5 h-1.5 rounded-full ${
-                                  item.status === 'Pending Pickup' 
-                                    ? 'bg-secondary-container' 
-                                    : item.status === 'Active'
-                                    ? 'bg-primary'
-                                    : 'bg-outline'
-                                }`}></span>
-                                {item.status}
-                              </button>
+                        {listings.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="p-10 text-center">
+                              <div className="flex flex-col items-center gap-3 text-on-surface-variant">
+                                <span className="material-symbols-outlined text-5xl text-outline">inventory_2</span>
+                                <p className="font-headline-lg">No listings yet</p>
+                                <p className="text-sm">Create your first food donation listing to get started.</p>
+                                <button onClick={() => setActiveTab('CreateListing')} className="mt-1 bg-primary text-on-primary px-5 py-2 rounded-full font-semibold text-sm hover:opacity-90 active:scale-95 transition-all flex items-center gap-2 shadow-sm">
+                                  <span className="material-symbols-outlined text-[18px]">add</span>
+                                  Create First Listing
+                                </button>
+                              </div>
                             </td>
                           </tr>
-                        ))}
+                        ) : (
+                          listings.slice(0, 5).map((item) => (
+                            <tr key={item.id} className={`hover:bg-surface-bright transition-colors group ${item.status === 'Pending Pickup' ? 'bg-secondary-container/10 border-l-2 border-l-secondary' : ''}`}>
+                              <td className="p-4 text-on-surface font-medium font-mono text-sm">{item.id}</td>
+                              <td className="p-4 text-on-surface-variant">
+                                <div className="font-medium text-on-surface">{item.contents}</div>
+                                <span className="inline-block text-[10px] text-outline px-1.5 py-0.2 bg-surface-container rounded uppercase tracking-wider mt-1">{item.category}</span>
+                              </td>
+                              <td className="p-4 text-on-surface-variant">{item.weight} kg</td>
+                              <td className="p-4">
+                                <span className={`text-xs font-medium ${item.status === 'Pending Pickup' ? 'text-secondary font-semibold' : 'text-on-surface-variant'}`}>
+                                  {item.expiryText || '—'}
+                                </span>
+                              </td>
+                              <td className="p-4 text-center">
+                                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${
+                                  item.status === 'Pending Pickup' 
+                                    ? 'bg-secondary-container/30 text-on-secondary-container border-secondary-container/50' 
+                                    : item.status === 'Active'
+                                    ? 'bg-primary-container/20 text-primary border-primary/20'
+                                    : item.status === 'Completed'
+                                    ? 'bg-surface-container text-on-surface-variant border-outline-variant/50'
+                                    : 'bg-error-container/20 text-error border-error/20'
+                                }`}>
+                                  <span className={`w-1.5 h-1.5 rounded-full ${
+                                    item.status === 'Pending Pickup' ? 'bg-secondary animate-pulse' 
+                                    : item.status === 'Active' ? 'bg-primary'
+                                    : item.status === 'Completed' ? 'bg-outline'
+                                    : 'bg-error'
+                                  }`}></span>
+                                  {item.status}
+                                </span>
+                              </td>
+                              <td className="p-4 text-center">
+                                <div className="flex items-center justify-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <button onClick={() => setSelectedListingDetails(item)} title="View Details" className="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-primary transition-colors">
+                                    <span className="material-symbols-outlined text-[16px]">visibility</span>
+                                  </button>
+                                  {item.status !== 'Completed' && item.status !== 'Expired' && (
+                                    <button onClick={() => startEditListing(item)} title="Edit" className="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-primary transition-colors">
+                                      <span className="material-symbols-outlined text-[16px]">edit</span>
+                                    </button>
+                                  )}
+                                  {item.status !== 'Expired' && (
+                                    <button onClick={() => handleToggleStatus(item.id)} title={item.status === 'Completed' ? 'Mark Active' : 'Mark Completed'} className="p-1.5 rounded-lg text-on-surface-variant hover:bg-primary-container/30 hover:text-primary transition-colors">
+                                      <span className="material-symbols-outlined text-[16px]">{item.status === 'Completed' ? 'undo' : 'check_circle'}</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
+
                   </div>
                 </div>
 
                 {/* Weekly Trends Chart (Right column) */}
                 <div className="bg-surface border border-outline-variant rounded-xl shadow-level-2 p-6 flex flex-col justify-between">
                   <div>
-                    <div className="flex justify-between items-start mb-4">
+                    <div className="flex justify-between items-start mb-3">
                       <div>
-                        <h3 className="font-headline-lg text-headline-lg text-on-surface mb-1">Weekly Trends</h3>
-                        <p className="font-label-sm text-label-sm text-on-surface-variant">Volume rescued (lbs)</p>
+                        <h3 className="font-headline-lg text-headline-lg text-on-surface mb-1">Volume Trends</h3>
+                        <p className="font-label-sm text-label-sm text-on-surface-variant">Rescued food (kg)</p>
                       </div>
-                      <button 
-                        onClick={() => triggerAlert("Weekly report parameters: Mon-Fri daily summary")}
-                        className="text-on-surface-variant hover:text-on-surface transition-colors p-1"
-                      >
-                        <span className="material-symbols-outlined">more_vert</span>
-                      </button>
+                      {/* 7D / 30D Toggle */}
+                      <div className="flex bg-surface-container-low rounded-lg p-0.5 border border-outline-variant">
+                        {['7D', '30D'].map(f => (
+                          <button
+                            key={f}
+                            onClick={() => setWeeklyTimeFilter(f)}
+                            className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${weeklyTimeFilter === f ? 'bg-surface text-on-surface shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`}
+                          >
+                            {f}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
-                    {/* Chart visual structure */}
-                    <div className="flex items-end gap-2 mt-4 h-48">
+                    {/* Chart bars */}
+                    <div className="flex items-end gap-2 mt-4 h-44">
                       {weeklyData.map((item, idx) => (
                         <div key={idx} className="w-full flex flex-col items-center">
-                          <div 
-                            className={`w-full rounded-t-md relative group cursor-pointer transition-all duration-300 ${
-                              item.active 
-                                ? 'bg-primary-container shadow-[0_-4px_12px_rgba(0,110,47,0.2)] hover:bg-surface-tint' 
+                          <div
+                            className={`w-full rounded-t-md relative group cursor-pointer transition-all duration-500 ${
+                              item.active
+                                ? 'bg-primary-container shadow-[0_-4px_12px_rgba(0,110,47,0.2)] hover:bg-primary/70'
                                 : 'bg-surface-container-high hover:bg-surface-container-highest'
                             }`}
-                            style={{ height: `${(item.volume / maxVolume) * 100}%` }}
+                            style={{ height: `${Math.max(4, (item.volume / maxVolume) * 100)}%` }}
                           >
                             <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-inverse-surface text-surface text-[10px] font-bold py-1 px-1.5 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-30">
-                              {item.volume} lbs
+                              {item.volume} kg
                             </div>
                           </div>
                         </div>
                       ))}
                     </div>
-                    <div className="flex justify-between mt-3 text-xs text-on-surface-variant font-medium px-1">
+                    <div className="flex justify-between mt-2 text-xs text-on-surface-variant font-medium px-1">
                       {weeklyData.map((item, idx) => (
-                        <span 
-                          key={idx} 
-                          className={item.active ? 'text-primary font-bold' : ''}
-                        >
+                        <span key={idx} className={item.active ? 'text-primary font-bold' : ''}>
                           {item.day}
                         </span>
                       ))}
@@ -1544,16 +2123,93 @@ function DonorApp({ onLogout }) {
                   </div>
 
                   <div className="mt-4 pt-4 border-t border-outline-variant flex items-center justify-between text-xs text-on-surface-variant">
-                    <span>Average volume / day: <strong>{averageVolume} lbs</strong></span>
-                    <button 
-                      onClick={() => triggerAlert("Recalculating charts using current listings database...")}
-                      className="text-primary hover:underline font-bold"
+                    <span>Avg / period: <strong>{averageVolume} kg</strong></span>
+                    <button
+                      onClick={() => setLastSyncTime(new Date())}
+                      className="text-primary hover:underline font-bold flex items-center gap-1"
                     >
+                      <span className="material-symbols-outlined text-[13px]">sync</span>
                       Sync
                     </button>
                   </div>
                 </div>
               </div>
+
+              {/* Today's Schedule Section */}
+              <div className="mt-gutter bg-surface border border-outline-variant rounded-xl shadow-level-2 overflow-hidden">
+                <div className="p-5 border-b border-outline-variant flex justify-between items-center bg-surface-bright">
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-primary text-xl" style={{ fontVariationSettings: "'FILL' 1" }}>today</span>
+                    <h3 className="font-headline-lg text-headline-lg text-on-surface">Today's Pickup Schedule</h3>
+                    {todayScheduleListings.length > 0 && (
+                      <span className="bg-primary-container text-on-primary-container text-xs font-bold px-2 py-0.5 rounded-full">{todayScheduleListings.length}</span>
+                    )}
+                  </div>
+                  <button onClick={() => setActiveTab('Listings')} className="font-label-md text-label-md text-primary hover:underline flex items-center gap-1 text-sm">
+                    All Listings <span className="material-symbols-outlined text-sm">arrow_forward</span>
+                  </button>
+                </div>
+                {todayScheduleListings.length === 0 ? (
+                  <div className="p-10 flex flex-col items-center gap-3 text-center text-on-surface-variant">
+                    <span className="material-symbols-outlined text-4xl text-outline">event_available</span>
+                    <p className="font-semibold text-sm">No pickups scheduled for today</p>
+                    <p className="text-xs max-w-sm">Listings with pickup windows overlapping today will appear here automatically.</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-outline-variant">
+                    {todayScheduleListings.map(item => (
+                      <div key={item.id} className="flex items-center gap-4 px-5 py-3.5 hover:bg-surface-bright transition-colors">
+                        <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${item.status === 'Pending Pickup' ? 'bg-secondary animate-pulse' : 'bg-primary'}`}></div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-sm text-on-surface truncate">{item.contents}</p>
+                          <p className="text-xs text-on-surface-variant">{item.location}</p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className={`text-xs font-semibold ${item.status === 'Pending Pickup' ? 'text-secondary' : 'text-primary'}`}>{item.expiryText}</span>
+                          <p className="text-[10px] text-on-surface-variant mt-0.5 font-mono">{item.id}</p>
+                        </div>
+                        <button onClick={() => startEditListing(item)} className="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-primary transition-colors">
+                          <span className="material-symbols-outlined text-[16px]">edit</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Impact Summary Preview */}
+              <div className="mt-gutter grid grid-cols-1 md:grid-cols-2 gap-gutter">
+                <div className="bg-primary-container/20 border border-primary/15 rounded-xl p-5 flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-full bg-primary-container flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined text-on-primary-container text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>eco</span>
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-xs text-on-surface-variant uppercase tracking-wider font-semibold mb-1">Total CO₂ Saved</p>
+                    <p className="font-headline-xl text-on-surface">{stats.co2Saved} <span className="text-sm font-normal text-on-surface-variant">Tons</span></p>
+                    <p className="text-xs text-on-surface-variant mt-0.5">≈ {Math.round(parseFloat(stats.co2Saved) * 42.8)} trees planted</p>
+                  </div>
+                  <button onClick={() => setActiveTab('Impact')} className="text-primary hover:underline text-xs font-semibold flex items-center gap-1 shrink-0">
+                    Full Report <span className="material-symbols-outlined text-sm">open_in_new</span>
+                  </button>
+                </div>
+                <div className="bg-surface border border-outline-variant rounded-xl p-5 flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-full bg-secondary-container flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined text-on-secondary-container text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>restaurant</span>
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-xs text-on-surface-variant uppercase tracking-wider font-semibold mb-1">Meals Provided</p>
+                    <p className="font-headline-xl text-on-surface">{stats.totalMeals.toLocaleString()} <span className="text-sm font-normal text-on-surface-variant">meals</span></p>
+                    <p className="text-xs text-on-surface-variant mt-0.5 flex items-center gap-1">
+                      {mealsTrend.value && <span className={`font-semibold ${mealsTrend.trendUp ? 'text-primary' : 'text-error'}`}>{mealsTrend.value}</span>}
+                      {mealsTrend.text}
+                    </p>
+                  </div>
+                  <button onClick={() => setActiveTab('Impact')} className="text-primary hover:underline text-xs font-semibold flex items-center gap-1 shrink-0">
+                    Full Report <span className="material-symbols-outlined text-sm">open_in_new</span>
+                  </button>
+                </div>
+              </div>
+
             </div>
           )}
 
@@ -1701,16 +2357,14 @@ function DonorApp({ onLogout }) {
 
                           {item.status === 'Completed' ? (
                             <button 
-                              onClick={() => triggerAlert(`Downloading receipt audit document for completed listing ${item.id}`)}
+                              onClick={() => setSelectedListingDetails(item)}
                               className="px-4 py-2 rounded-full border border-outline text-on-surface font-label-md text-label-md hover:bg-surface-container-low transition-colors active:scale-95 font-semibold text-xs"
                             >
                               Receipt
                             </button>
                           ) : (
                             <button 
-                              onClick={() => {
-                                triggerAlert(`Details: listing rescued from ${item.location} on ${item.date}.`);
-                              }}
+                              onClick={() => setSelectedListingDetails(item)}
                               className="px-4 py-2 rounded-full border border-outline text-on-surface font-label-md text-label-md hover:bg-surface-container-low transition-colors active:scale-95 font-semibold text-xs"
                             >
                               Details
@@ -1850,25 +2504,48 @@ function DonorApp({ onLogout }) {
                     </h3>
 
                     <div className="space-y-6">
-                      <div>
-                        <label className="block font-label-md text-label-md text-on-surface mb-1.5" htmlFor="expiration">
-                          Critical Expiration Window <span className="text-error">*</span>
-                        </label>
-                        <div className="flex items-center bg-surface-bright border border-outline-variant rounded-lg px-4 py-1 focus-within:ring-2 focus-within:ring-primary focus-within:border-transparent transition-shadow">
-                          <span className="material-symbols-outlined text-on-surface-variant">event</span>
-                          <input 
-                            className="w-full bg-transparent border-none focus:ring-0 font-body-md text-body-md text-on-surface py-2 outline-none text-sm" 
-                            id="expiration" 
-                            value={expiration}
-                            onChange={(e) => setExpiration(e.target.value)}
-                            type="datetime-local"
-                            required
-                          />
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div>
+                          <label className="block font-label-md text-label-md text-on-surface mb-1.5" htmlFor="pickupTime">
+                            Pickup Time / Ready Time <span className="text-error">*</span>
+                          </label>
+                          <div className="flex items-center bg-surface-bright border border-outline-variant rounded-lg px-4 py-1 focus-within:ring-2 focus-within:ring-primary focus-within:border-transparent transition-shadow">
+                            <span className="material-symbols-outlined text-on-surface-variant">event</span>
+                            <input 
+                              className="w-full bg-transparent border-none focus:ring-0 font-body-md text-body-md text-on-surface py-2 outline-none text-sm" 
+                              id="pickupTime" 
+                              value={pickupTime}
+                              onChange={(e) => setPickupTime(e.target.value)}
+                              type="datetime-local"
+                              required
+                            />
+                          </div>
+                          <p className="font-label-sm text-label-sm text-on-surface-variant mt-2 flex items-center gap-1 font-semibold text-xs">
+                            <span className="material-symbols-outlined text-[14px]">schedule</span>
+                            When this item becomes available for pickup.
+                          </p>
                         </div>
-                        <p className="font-label-sm text-label-sm text-on-surface-variant mt-2 flex items-center gap-1 font-semibold text-xs">
-                          <span className="material-symbols-outlined text-[14px]">schedule</span>
-                          Items must be collected 2 hours prior to this time.
-                        </p>
+
+                        <div>
+                          <label className="block font-label-md text-label-md text-on-surface mb-1.5" htmlFor="expiration">
+                            Expiration Window / Deadline <span className="text-error">*</span>
+                          </label>
+                          <div className="flex items-center bg-surface-bright border border-outline-variant rounded-lg px-4 py-1 focus-within:ring-2 focus-within:ring-primary focus-within:border-transparent transition-shadow">
+                            <span className="material-symbols-outlined text-on-surface-variant">event</span>
+                            <input 
+                              className="w-full bg-transparent border-none focus:ring-0 font-body-md text-body-md text-on-surface py-2 outline-none text-sm" 
+                              id="expiration" 
+                              value={expiration}
+                              onChange={(e) => setExpiration(e.target.value)}
+                              type="datetime-local"
+                              required
+                            />
+                          </div>
+                          <p className="font-label-sm text-label-sm text-on-surface-variant mt-2 flex items-center gap-1 font-semibold text-xs">
+                            <span className="material-symbols-outlined text-[14px]">schedule</span>
+                            When this item expires and is no longer available.
+                          </p>
+                        </div>
                       </div>
 
                       <hr className="border-outline-variant/30"/>
@@ -1911,18 +2588,32 @@ function DonorApp({ onLogout }) {
                         </div>
 
                         {/* Interactive map widget */}
-                        <div className="w-full h-48 bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden relative group cursor-pointer" onClick={handleAdjustPin}>
-                          <img 
-                            alt="Map View" 
-                            className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" 
-                            src="https://lh3.googleusercontent.com/aida-public/AB6AXuAUBp6RKZQZ9aU4X28F7LRSYJQBcVB6aRI5zFhKE9uP5wtEO2jhjkQRry92u6JPoQwdDg1eTgtZyAznghEvydb9NuIVIGF1asnA29PkaShNXMAOfldqM7gx-LIgws_-CtFXSl-KfEGoRd9lKgZz4F7Bl472eQKpnD4SZ-IZFWj95qlCmIdBVXYfXM08Xrhlsy_ecYAj1ufnvEy5xBHwH9tu__Up691OCVOxWrhnKcAiy-un7qyeQ4reJcmY5Lvto78kpeapE1jis1M"
-                          />
-                          <div className="absolute inset-0 flex items-center justify-center bg-surface/20 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <span className="bg-surface text-on-surface font-label-md text-label-md px-4 py-2 rounded-full shadow-sm flex items-center gap-2 font-semibold">
-                              <span className="material-symbols-outlined text-[18px]">edit_location</span>
-                              Adjust Pin
-                            </span>
-                          </div>
+                        <div className="w-full h-48 bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden relative group">
+                          {location ? (
+                            <iframe
+                              title="Map View"
+                              width="100%"
+                              height="100%"
+                              style={{ border: 0 }}
+                              src={`https://maps.google.com/maps?q=${encodeURIComponent(location)}&t=&z=15&ie=UTF8&iwloc=&output=embed`}
+                              allowFullScreen
+                              loading="lazy"
+                            />
+                          ) : (
+                            <div className="w-full h-full relative cursor-pointer" onClick={handleAdjustPin}>
+                              <img 
+                                alt="Map View" 
+                                className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" 
+                                src={staticMapPreview}
+                              />
+                              <div className="absolute inset-0 flex items-center justify-center bg-surface/20 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <span className="bg-surface text-on-surface font-label-md text-label-md px-4 py-2 rounded-full shadow-sm flex items-center gap-2 font-semibold">
+                                  <span className="material-symbols-outlined text-[18px]">edit_location</span>
+                                  Adjust Pin
+                                </span>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -2587,45 +3278,53 @@ function DonorApp({ onLogout }) {
                         strokeWidth="4"
                       ></path>
                       
-                      <circle 
-                        onClick={() => triggerAlert("Q1 Cumulative Reduction: 180,000 kg CO2 equivalent.")}
-                        className="hover:r-8 transition-all cursor-pointer fill-surface stroke-primary" 
-                        cx="200" 
-                        cy={co2TimeFilter === '6M' ? '240' : co2TimeFilter === '1Y' ? '220' : '260'} 
-                        r="6" 
-                        strokeWidth="3"
-                      ></circle>
-                      <circle 
-                        onClick={() => triggerAlert("Q3 Cumulative Reduction: 620,000 kg CO2 equivalent.")}
-                        className="hover:r-8 transition-all cursor-pointer fill-surface stroke-primary" 
-                        cx="600" 
-                        cy={co2TimeFilter === '6M' ? '120' : co2TimeFilter === '1Y' ? '150' : '190'} 
-                        r="6" 
-                        strokeWidth="3"
-                      ></circle>
-                      <circle 
-                        onClick={() => triggerAlert("Current Target Q4 Reduction level reached!")}
-                        className="hover:r-8 transition-all cursor-pointer fill-primary stroke-primary-fixed-dim" 
-                        cx="1000" 
-                        cy={co2TimeFilter === '6M' ? '20' : co2TimeFilter === '1Y' ? '45' : '10'} 
-                        r="6" 
-                        strokeWidth="3"
-                      ></circle>
+                      {lineChartData.map((pt, idx) => {
+                        const isLast = idx === lineChartData.length - 1;
+                        return (
+                          <circle 
+                            key={idx}
+                            onClick={() => triggerAlert(`Cumulative CO₂ Reduction by ${pt.label}: ${pt.co2.toLocaleString()} kg.`)}
+                            className={`hover:r-8 transition-all cursor-pointer ${
+                              isLast 
+                                ? 'fill-primary stroke-primary-fixed-dim' 
+                                : 'fill-surface stroke-primary'
+                            }`}
+                            cx={pt.x} 
+                            cy={pt.y} 
+                            r="6" 
+                            strokeWidth="3"
+                          />
+                        );
+                      })}
 
-                      <g transform={`translate(890, ${co2TimeFilter === '6M' ? '-10' : co2TimeFilter === '1Y' ? '15' : '-20'})`} className="transition-all duration-500">
-                        <rect fill="#111c2d" height="30" rx="4" width="90" x="0" y="0"></rect>
-                        <text fill="#ffffff" fontFamily="Geist" fontSize="12" fontWeight="600" textAnchor="middle" x="45" y="20">
-                          {co2TimeFilter === '6M' ? '850k kg' : co2TimeFilter === '1Y' ? '1.4M kg' : '2.1M kg'}
-                        </text>
-                        <polygon fill="#111c2d" points="45,30 40,35 50,35" transform="rotate(180 45 32.5)"></polygon>
-                      </g>
+                      {lineChartData.length > 0 && (() => {
+                        const lastPt = lineChartData[lineChartData.length - 1];
+                        const formatVal = (val) => {
+                          if (val >= 1000000) return `${(val / 1000000).toFixed(2)}M kg`;
+                          if (val >= 1000) return `${(val / 1000).toFixed(1)}k kg`;
+                          return `${val} kg`;
+                        };
+                        const tx = Math.max(0, lastPt.x - 95);
+                        const ty = Math.max(0, lastPt.y - 45);
+                        return (
+                          <g transform={`translate(${tx}, ${ty})`} className="transition-all duration-500">
+                            <rect fill="#111c2d" height="30" rx="4" width="105" x="0" y="0"></rect>
+                            <text fill="#ffffff" fontFamily="Geist" fontSize="12" fontWeight="600" textAnchor="middle" x="52.5" y="20">
+                              {formatVal(lastPt.co2)}
+                            </text>
+                            <polygon fill="#111c2d" points="52.5,30 47.5,35 57.5,35" transform="rotate(180 52.5 32.5)"></polygon>
+                          </g>
+                        );
+                      })()}
                     </svg>
 
                     <div className="absolute bottom-[-28px] w-full flex justify-between px-2 text-label-sm font-label-sm text-on-surface-variant font-medium">
-                      <span>Q1</span>
-                      <span>Q2</span>
-                      <span>Q3</span>
-                      <span>Q4 (Current)</span>
+                      {lineChartData.map((pt, idx) => (
+                        <span key={idx}>
+                          {pt.label}
+                          {idx === lineChartData.length - 1 ? ' (Current)' : ''}
+                        </span>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -3009,7 +3708,477 @@ function DonorApp({ onLogout }) {
             </div>
           )}
 
-        </main>
+        {/* Listing Details Modal Overlay */}
+        {selectedListingDetails && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in">
+            <div className="bg-surface rounded-2xl shadow-2xl border border-outline-variant w-full max-w-lg flex flex-col overflow-hidden max-h-[90vh] transition-all transform scale-100">
+              
+              {/* Header Image or Gradient Banner */}
+              <div className="relative h-44 shrink-0 bg-gradient-to-r from-primary/30 to-secondary/30">
+                {selectedListingDetails.image ? (
+                  <img 
+                    alt={selectedListingDetails.contents} 
+                    className="w-full h-full object-cover" 
+                    src={selectedListingDetails.image}
+                  />
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center text-primary-container-highest bg-primary/10">
+                    <span className="material-symbols-outlined text-6xl text-primary/70">fastfood</span>
+                  </div>
+                )}
+                
+                {/* Status Badge Over Image */}
+                <div className="absolute top-4 left-4">
+                  <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold shadow-md border ${
+                    selectedListingDetails.status === 'Pending Pickup' 
+                      ? 'bg-secondary text-on-secondary border-secondary/50' 
+                      : selectedListingDetails.status === 'Active'
+                      ? 'bg-primary text-on-primary border-primary/50'
+                      : selectedListingDetails.status === 'Completed'
+                      ? 'bg-surface-container text-on-surface border-outline-variant'
+                      : 'bg-error text-on-error border-error/50'
+                  }`}>
+                    {selectedListingDetails.status}
+                  </span>
+                </div>
+
+                {/* Close Button */}
+                <button 
+                  onClick={() => setSelectedListingDetails(null)}
+                  className="absolute top-4 right-4 bg-black/40 hover:bg-black/60 text-white rounded-full p-1.5 backdrop-blur-sm transition-colors active:scale-95"
+                >
+                  <span className="material-symbols-outlined text-[18px]">close</span>
+                </button>
+              </div>
+
+              {/* Modal Contents (Scrollable) */}
+              <div className="p-6 overflow-y-auto space-y-6 flex-1">
+                {/* Header Information */}
+                <div>
+                  <div className="text-[11px] font-mono text-on-surface-variant font-bold uppercase tracking-widest">{selectedListingDetails.id}</div>
+                  <h3 className="font-headline-xl text-headline-xl text-on-surface font-bold mt-1">{selectedListingDetails.contents}</h3>
+                  <p className="text-sm text-on-surface-variant mt-1 flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[16px] text-primary">eco</span>
+                    <span>Classified under <strong>{selectedListingDetails.category}</strong></span>
+                  </p>
+                </div>
+
+                {/* Grid Details */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="bg-surface-container-low rounded-xl p-3.5 border border-outline-variant/40">
+                    <p className="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider">Weight & Quantity</p>
+                    <p className="text-base text-on-surface font-semibold mt-1 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[18px] text-outline">scale</span>
+                      {selectedListingDetails.weight} kg ({selectedListingDetails.quantity})
+                    </p>
+                  </div>
+                  <div className="bg-surface-container-low rounded-xl p-3.5 border border-outline-variant/40">
+                    <p className="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider">Created Date</p>
+                    <p className="text-base text-on-surface font-semibold mt-1 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[18px] text-outline">calendar_month</span>
+                      {selectedListingDetails.date ? new Date(selectedListingDetails.date).toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'N/A'}
+                    </p>
+                  </div>
+                  <div className="col-span-2 bg-surface-container-low rounded-xl p-3.5 border border-outline-variant/40">
+                    <p className="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider">Pickup Logistics Window</p>
+                    <p className="text-sm text-on-surface font-semibold mt-1 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[18px] text-outline">history_toggle_off</span>
+                      <span>{selectedListingDetails.expiryText}</span>
+                    </p>
+                    {selectedListingDetails.expiration && (
+                      <p className="text-xs text-on-surface-variant mt-1">
+                        Deadline: {new Date(selectedListingDetails.expiration).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Pickup Address */}
+                <div className="space-y-2">
+                  <h4 className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">Pickup Location Address</h4>
+                  <div className="flex items-start gap-2.5 bg-surface-container-low rounded-xl p-3.5 border border-outline-variant/40">
+                    <span className="material-symbols-outlined text-primary text-xl shrink-0">pin_drop</span>
+                    <div>
+                      <p className="text-sm font-semibold text-on-surface">{selectedListingDetails.location || 'Warehouse B, Loading Dock 4'}</p>
+                      <p className="text-xs text-on-surface-variant mt-0.5">Please ensure logistics vehicle matches food quality guidelines.</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* If completed, show verification receipt */}
+                {selectedListingDetails.status === 'Completed' ? (
+                  <div className="bg-primary/5 border border-primary/20 rounded-xl p-5 space-y-3.5">
+                    <div className="flex items-center gap-2 text-primary font-bold text-sm">
+                      <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>verified</span>
+                      <span>Verified Sustainability Receipt</span>
+                    </div>
+                    <div className="divide-y divide-outline-variant/40 text-xs">
+                      <div className="py-2 flex justify-between">
+                        <span className="text-on-surface-variant">Est. Carbon Offset</span>
+                        <span className="font-bold text-primary">{(selectedListingDetails.weight * 2.5).toFixed(1)} kg CO₂e</span>
+                      </div>
+                      <div className="py-2 flex justify-between">
+                        <span className="text-on-surface-variant">Estimated Meal Count</span>
+                        <span className="font-semibold text-on-surface">{Math.round(selectedListingDetails.weight * 2.2)} meals</span>
+                      </div>
+                      <div className="py-2 flex justify-between">
+                        <span className="text-on-surface-variant">Transaction Ref</span>
+                        <span className="font-mono text-on-surface-variant">TXN-{selectedListingDetails.id.replace('#', '')}</span>
+                      </div>
+                    </div>
+                  </div>
+                ) : selectedListingDetails.status === 'Expired' ? (
+                  <div className="bg-error/5 border border-error/20 rounded-xl p-4 flex items-start gap-2.5">
+                    <span className="material-symbols-outlined text-error text-xl">warning</span>
+                    <div>
+                      <p className="text-xs font-bold text-error uppercase tracking-wider">Listing Expired</p>
+                      <p className="text-xs text-on-surface-variant mt-0.5">This listing has exceeded its safety holding window. The food item has been flagged as waste-diverted.</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="bg-surface-container-high rounded-xl p-4 flex items-center justify-between">
+                    <div>
+                      <p className="text-xs font-bold text-on-surface uppercase tracking-wider">Logistics Security Code</p>
+                      <p className="text-xs text-on-surface-variant mt-0.5">Required at pickup validation stage.</p>
+                    </div>
+                    <div className="bg-surface border border-outline-variant px-3 py-1.5 rounded-lg text-sm font-mono font-bold text-primary tracking-widest">
+                      {selectedListingDetails.id.replace('#', '').slice(0, 4).toUpperCase()}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Action Buttons */}
+              <div className="p-6 bg-surface-bright border-t border-outline-variant shrink-0 flex justify-end gap-3">
+                <button 
+                  onClick={() => setSelectedListingDetails(null)}
+                  className="px-6 py-2.5 rounded-full border border-outline text-on-surface font-semibold text-xs hover:bg-surface-container-low transition-colors active:scale-95"
+                >
+                  Close
+                </button>
+                {selectedListingDetails.status !== 'Completed' && selectedListingDetails.status !== 'Expired' && (
+                  <button 
+                    onClick={() => {
+                      setSelectedListingDetails(null);
+                      startEditListing(selectedListingDetails);
+                    }}
+                    className="px-6 py-2.5 rounded-full bg-primary text-on-primary font-semibold text-xs hover:opacity-90 transition-opacity active:scale-95 flex items-center gap-1.5"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">edit</span>
+                    Edit Listing
+                  </button>
+                )}
+              </div>
+
+            </div>
+          </div>
+        )}
+
+        {/* Help Center Modal Overlay */}
+        {isHelpCenterOpen && (() => {
+          const helpArticles = [
+            {
+              tab: 'guides',
+              title: 'Creating a New Donation Listing',
+              icon: 'add_circle',
+              content: 'Go to the "Create Listing" tab, and fill out details such as the food name, weight in kilograms, packaging quantity, and a photo. Specify a realistic Pickup Window and Expiration time to ensure food safety.'
+            },
+            {
+              tab: 'guides',
+              title: 'Confirmation Workflow & Security Codes',
+              icon: 'verified_user',
+              content: 'When a recipient reserves your listing, its status changes to "Pending Pickup". You must approve the request in the "Orders" tab and enter specific location instructions. Once approved, a unique 4-digit logistics code is issued to match the courier\'s identity upon pickup.'
+            },
+            {
+              tab: 'guides',
+              title: 'Today\'s Schedule Sync',
+              icon: 'today',
+              content: 'Monitor the "Today\'s Schedule" section on your dashboard to track listings scheduled for pickup today. Ensure your kitchen staff has packaged the food items before the courier arrives.'
+            },
+            {
+              tab: 'rules',
+              title: 'Donation-Eligible Foods',
+              icon: 'check_circle',
+              content: 'Fresh, uncut produce (fruits & vegetables), surplus daily baked goods, unopened packaged food items with intact seals before expiry, and prepared food from commercial kitchens that has been promptly frozen or refrigerated.'
+            },
+            {
+              tab: 'rules',
+              title: 'Prohibited Foods List',
+              icon: 'cancel',
+              content: 'Food leftovers from customer plates, items with broken or leaking seals, raw dairy or meat left at room temperature for over 2 hours, and any food items showing signs of souring or spoilage.'
+            },
+            {
+              tab: 'rules',
+              title: 'Allergen Labeling & Packaging',
+              icon: 'label',
+              content: 'Containers must be clean and tightly sealed (food-grade). Attach a clear label specifying any common allergens present (nuts, seafood, gluten, eggs, dairy) to protect the health of recipients.'
+            },
+            {
+              tab: 'legal',
+              title: 'Donor Protection Laws',
+              icon: 'gavel',
+              content: 'All food donors are legally protected from civil or criminal liability regarding the condition of donated foods, provided the donation is made in Good Faith and the food is fit for consumption at the time of transfer.'
+            },
+            {
+              tab: 'legal',
+              title: 'Tax Incentives & CSR Certificates',
+              icon: 'receipt_long',
+              content: 'Each completed donation generates a digital audit transaction receipt. You can download annual donation summary reports to claim business tax deductions for your community contributions.'
+            },
+            {
+              tab: 'legal',
+              title: 'Carbon Offset Calculations',
+              icon: 'eco',
+              content: 'FoodLink converts every kilogram of rescued food into carbon emission reduction metrics (1 kg of food saved = 2.5 kg CO₂e diverted from landfills). This data automatically strengthens your organization\'s ESG metrics.'
+            }
+          ];
+
+          const faqs = [
+            {
+              q: 'What if the courier/recipient is late for pickup?',
+              a: 'You can cancel the listing or extend the expiration deadline using the edit menu if the food is still safe to consume. If the expiration window passes, the system automatically transitions the listing to "Expired" to prevent health hazards.'
+            },
+            {
+              q: 'What if the food spoils before it gets picked up?',
+              a: 'Please cancel the listing immediately (using the Cancel button in the Listings tab) to prevent the recipient from making an unnecessary pickup journey.'
+            },
+            {
+              q: 'Can I donate home-cooked meals?',
+              a: 'Currently, FoodLink prioritizes donations from registered commercial food businesses (hotels, restaurants, supermarkets, caterers, bakeries) to ensure compliance with professional health and sanitation guidelines.'
+            },
+            {
+              q: 'How is the food-to-meal conversion calculated?',
+              a: 'We utilize the industry standard where 1 kg of rescued food is equivalent to approximately 2.2 nutritious meal portions.'
+            }
+          ];
+
+          const filteredArticles = helpArticles.filter(art => 
+            (helpActiveTab === 'all' || art.tab === helpActiveTab) && (
+              art.title.toLowerCase().includes(helpSearchQuery.toLowerCase()) ||
+              art.content.toLowerCase().includes(helpSearchQuery.toLowerCase())
+            )
+          );
+
+          const filteredFaqs = faqs.filter(faq =>
+            faq.q.toLowerCase().includes(helpSearchQuery.toLowerCase()) ||
+            faq.a.toLowerCase().includes(helpSearchQuery.toLowerCase())
+          );
+
+          return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in">
+              <div className="bg-surface rounded-2xl shadow-2xl border border-outline-variant w-full max-w-2xl flex flex-col overflow-hidden max-h-[90vh]">
+                
+                {/* Header */}
+                <div className="p-6 bg-surface-bright border-b border-outline-variant shrink-0 flex justify-between items-center">
+                  <div className="flex items-center gap-3">
+                    <span className="material-symbols-outlined text-primary text-3xl">help</span>
+                    <div>
+                      <h3 className="font-headline-lg text-headline-lg text-on-surface font-bold">FoodLink Help Center</h3>
+                      <p className="text-xs text-on-surface-variant">Complete Guide, Regulatory Compliance, &amp; Donation FAQ</p>
+                    </div>
+                  </div>
+                  <button 
+                    onClick={() => {
+                      setIsHelpCenterOpen(false);
+                      setHelpSearchQuery('');
+                    }}
+                    className="p-1.5 rounded-full text-on-surface-variant hover:bg-surface-container-high transition-colors active:scale-95"
+                  >
+                    <span className="material-symbols-outlined">close</span>
+                  </button>
+                </div>
+
+                {/* Sub-header Search Bar */}
+                <div className="px-6 py-4 bg-surface-container border-b border-outline-variant flex items-center gap-3">
+                  <div className="relative flex-1">
+                    <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-outline">search</span>
+                    <input 
+                      type="text" 
+                      placeholder="Search help articles, regulations, allergen info..."
+                      value={helpSearchQuery}
+                      onChange={(e) => setHelpSearchQuery(e.target.value)}
+                      className="w-full bg-surface border border-outline-variant rounded-full pl-10 pr-4 py-2.5 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all placeholder:text-on-surface-variant/60"
+                    />
+                  </div>
+                  {helpSearchQuery && (
+                    <button 
+                      onClick={() => setHelpSearchQuery('')}
+                      className="text-xs text-primary font-semibold hover:underline"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+
+                {/* Internal Tabs Switcher */}
+                <div className="flex bg-surface-container-low shrink-0 border-b border-outline-variant overflow-x-auto hide-scrollbar">
+                  {[
+                    { id: 'guides', label: 'Donor Guide', icon: 'menu_book' },
+                    { id: 'rules', label: 'Quality Standards', icon: 'verified' },
+                    { id: 'legal', label: 'Legal & ESG', icon: 'gavel' },
+                    { id: 'faqs', label: 'FAQ', icon: 'forum' },
+                    { id: 'contact', label: 'Contact Support', icon: 'support_agent' }
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      onClick={() => {
+                        setHelpActiveTab(tab.id);
+                        setFaqOpenIndex(-1);
+                      }}
+                      className={`flex items-center gap-2 px-5 py-3.5 border-b-2 font-label-md text-label-md text-xs whitespace-nowrap transition-colors ${
+                        helpActiveTab === tab.id 
+                          ? 'border-primary text-primary font-bold bg-surface-bright' 
+                          : 'border-transparent text-on-surface-variant hover:text-primary hover:bg-surface-container-high/40'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[16px]">{tab.icon}</span>
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Content Container (Scrollable) */}
+                <div className="p-6 overflow-y-auto flex-1 space-y-6 bg-surface-bright">
+                  
+                  {/* Guides, Rules, Legal Tab */}
+                  {(helpActiveTab === 'guides' || helpActiveTab === 'rules' || helpActiveTab === 'legal') && (
+                    <div className="space-y-4">
+                      {filteredArticles.length === 0 ? (
+                        <div className="p-12 text-center text-on-surface-variant flex flex-col items-center justify-center gap-2">
+                          <span className="material-symbols-outlined text-4xl text-outline">search_off</span>
+                          <p className="font-semibold text-sm">Topic not found</p>
+                          <p className="text-xs">Try searching for different keywords.</p>
+                        </div>
+                      ) : (
+                        filteredArticles.map((art, idx) => (
+                          <div key={idx} className="bg-surface border border-outline-variant rounded-xl p-5 flex gap-4 hover:shadow-sm transition-shadow">
+                            <div className="w-10 h-10 rounded-full bg-primary-container/20 text-primary flex items-center justify-center shrink-0">
+                              <span className="material-symbols-outlined text-xl">{art.icon}</span>
+                            </div>
+                            <div className="flex-1">
+                              <h4 className="font-semibold text-sm text-on-surface">{art.title}</h4>
+                              <p className="text-xs text-on-surface-variant leading-relaxed mt-1.5">{art.content}</p>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+
+                  {/* FAQs Tab */}
+                  {helpActiveTab === 'faqs' && (
+                    <div className="space-y-3">
+                      {filteredFaqs.length === 0 ? (
+                        <div className="p-12 text-center text-on-surface-variant flex flex-col items-center justify-center gap-2">
+                          <span className="material-symbols-outlined text-4xl text-outline">search_off</span>
+                          <p className="font-semibold text-sm">Question not found</p>
+                          <p className="text-xs">Try searching for different keywords.</p>
+                        </div>
+                      ) : (
+                        filteredFaqs.map((faq, idx) => {
+                          const isOpen = faqOpenIndex === idx;
+                          return (
+                            <div key={idx} className="border border-outline-variant rounded-xl overflow-hidden bg-surface">
+                              <button 
+                                onClick={() => setFaqOpenIndex(isOpen ? -1 : idx)}
+                                className="w-full p-4 flex justify-between items-center text-left hover:bg-surface-container-low transition-colors"
+                              >
+                                <span className="font-semibold text-xs text-on-surface flex items-center gap-2">
+                                  <span className="text-primary text-[10px] font-bold tracking-widest px-1.5 py-0.5 rounded bg-primary-container">Q</span>
+                                  {faq.q}
+                                </span>
+                                <span className="material-symbols-outlined text-on-surface-variant transition-transform" style={{ transform: isOpen ? 'rotate(180deg)' : 'none' }}>
+                                  expand_more
+                                </span>
+                              </button>
+                              {isOpen && (
+                                <div className="p-4 bg-surface-container-lowest border-t border-outline-variant text-xs text-on-surface-variant leading-relaxed flex items-start gap-2">
+                                  <span className="text-secondary text-[10px] font-bold tracking-widest px-1.5 py-0.5 rounded bg-secondary-container mt-0.5">A</span>
+                                  <span>{faq.a}</span>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
+
+                  {/* Contact Support Tab */}
+                  {helpActiveTab === 'contact' && (
+                    <div className="space-y-6">
+                      <div className="bg-primary/5 border border-primary/20 rounded-xl p-4 flex items-start gap-3">
+                        <span className="material-symbols-outlined text-primary text-xl">info</span>
+                        <div className="text-xs">
+                          <p className="font-bold text-primary uppercase tracking-wider">Fast Support Ticket</p>
+                          <p className="text-on-surface-variant mt-0.5">Experiencing issues with courier pickup or need to update your certified tax details? Submit a help ticket below.</p>
+                        </div>
+                      </div>
+
+                      {supportSubmitted ? (
+                        <div className="bg-primary-container/20 border border-primary/30 rounded-2xl p-8 text-center flex flex-col items-center justify-center gap-3 animate-scale-up">
+                          <span className="material-symbols-outlined text-primary text-5xl animate-bounce">check_circle</span>
+                          <h4 className="font-bold text-sm text-on-surface">Support Ticket Submitted</h4>
+                          <p className="text-xs text-on-surface-variant max-w-sm">Our support team will respond to your registered email address within a maximum of 1 hour.</p>
+                        </div>
+                      ) : (
+                        <form onSubmit={handleSendSupport} className="space-y-4">
+                          <div>
+                            <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-2">Subject</label>
+                            <input 
+                              type="text"
+                              value={supportSubject}
+                              onChange={(e) => setSupportSubject(e.target.value)}
+                              placeholder="e.g., Courier did not arrive / Tax profile correction"
+                              className="w-full bg-surface border border-outline-variant rounded-xl px-4 py-3 text-xs text-on-surface placeholder:text-on-surface-variant/40 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                              required
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-2">Details &amp; Chronology</label>
+                            <textarea 
+                              value={supportMessage}
+                              onChange={(e) => setSupportMessage(e.target.value)}
+                              placeholder="Please describe the issue, listing ID (if applicable), and alternative contact information."
+                              rows={4}
+                              className="w-full bg-surface border border-outline-variant rounded-xl px-4 py-3 text-xs text-on-surface placeholder:text-on-surface-variant/40 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all"
+                              required
+                            />
+                          </div>
+                          <button 
+                            type="submit"
+                            className="w-full bg-primary text-on-primary font-semibold text-xs py-3 rounded-xl hover:opacity-90 transition-opacity active:scale-95 flex items-center justify-center gap-1.5"
+                          >
+                            <span className="material-symbols-outlined text-[16px]">send</span>
+                            Submit Ticket
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  )}
+
+                </div>
+
+                {/* Footer close */}
+                <div className="p-6 bg-surface-bright border-t border-outline-variant shrink-0 flex justify-between items-center">
+                  <div className="text-[10px] text-on-surface-variant font-medium">Hotline Support: support@foodlink.org</div>
+                  <button 
+                    onClick={() => {
+                      setIsHelpCenterOpen(false);
+                      setHelpSearchQuery('');
+                    }}
+                    className="px-6 py-2 rounded-full border border-outline text-on-surface font-semibold text-xs hover:bg-surface-container-low transition-colors active:scale-95"
+                  >
+                    Close
+                  </button>
+                </div>
+
+              </div>
+            </div>
+          );
+        })()}
+
+      </main>
 
         {/* Global Enterprise Footer */}
         <footer className="w-full py-12 px-margin-desktop flex flex-col md:flex-row justify-between items-center gap-base bg-inverse-surface mt-auto relative z-10 font-body-md text-body-md text-surface-variant">

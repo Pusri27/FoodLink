@@ -1,6 +1,80 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import AnimatedCounter from '../components/AnimatedCounter';
 import { supabase } from '../supabaseClient';
+
+const REGION_COORDINATES = {
+  "chicago": { lat: 41.8781, lon: -87.6298 },
+  "seattle": { lat: 47.6062, lon: -122.3321 },
+  "new york": { lat: 40.7128, lon: -74.0060 },
+  "santa monica": { lat: 34.0194, lon: -118.4912 },
+  "milan": { lat: 45.4642, lon: 9.1900 },
+  "london": { lat: 51.5074, lon: -0.1278 },
+  "los angeles": { lat: 34.0522, lon: -118.2437 },
+  "berlin": { lat: 52.5200, lon: 13.4050 },
+  "tokyo": { lat: 35.6762, lon: 139.6503 },
+  "sydney": { lat: -33.8688, lon: 151.2093 },
+  "jakarta": { lat: -6.2088, lon: 106.8456 },
+  "seoul": { lat: 37.5665, lon: 126.9780 }
+};
+
+const _geocodeCache = {};
+
+async function geocodeAddress(address) {
+  if (!address) return null;
+  const key = address.trim().toLowerCase();
+  if (_geocodeCache[key]) return _geocodeCache[key];
+  
+  for (const city of Object.keys(REGION_COORDINATES)) {
+    if (key.includes(city)) {
+      _geocodeCache[key] = REGION_COORDINATES[city];
+      return _geocodeCache[key];
+    }
+  }
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(address)}&format=json&limit=1`;
+    const res = await fetch(url, { headers: { 'Accept-Language': 'en', 'User-Agent': 'FoodLink-Impact/1.0' } });
+    const data = await res.json();
+    if (data && data.length > 0) {
+      const coords = { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) };
+      _geocodeCache[key] = coords;
+      return coords;
+    }
+  } catch (e) {
+    console.warn('Geocoding failed for:', address, e);
+  }
+  return null;
+}
+
+const getCoordinates = (region, id) => {
+  if (region) {
+    const norm = region.toLowerCase();
+    for (const city of Object.keys(REGION_COORDINATES)) {
+      if (norm.includes(city)) {
+        const baseCoords = REGION_COORDINATES[city];
+        let hash = 0;
+        const str = id || region || "default";
+        for (let i = 0; i < str.length; i++) {
+          hash = str.charCodeAt(i) + ((hash << 5) - hash);
+        }
+        const latOffset = ((Math.abs(hash) % 100) - 50) * 0.04;
+        const lonOffset = ((Math.abs(hash >> 8) % 100) - 50) * 0.04;
+        return { 
+          lat: baseCoords.lat + latOffset, 
+          lon: baseCoords.lon + lonOffset 
+        };
+      }
+    }
+  }
+
+  let hash = 0;
+  const str = region || id || "default";
+  for (let i = 0; i < str.length; i++) {
+    hash = str.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const lat = (Math.abs(hash % 120) - 60); 
+  const lon = (Math.abs((hash >> 8) % 360) - 180); 
+  return { lat, lon };
+};
 
 const DEFAULT_REVIEWS = [
   {
@@ -37,54 +111,15 @@ const DEFAULT_REVIEWS = [
   }
 ];
 
-const REGION_COORDINATES = {
-  "jakarta": { lat: -6.2088, lon: 106.8456 },
-  "tokyo": { lat: 35.6762, lon: 139.6503 },
-  "seoul": { lat: 37.5665, lon: 126.9780 },
-  "new york": { lat: 40.7128, lon: -74.0060 },
-  "berlin": { lat: 52.5200, lon: 13.4050 },
-  "chicago": { lat: 41.8781, lon: -87.6298 },
-  "seattle": { lat: 47.6062, lon: -122.3321 },
-  "santa monica": { lat: 34.0194, lon: -118.4912 },
-  "milan": { lat: 45.4642, lon: 9.1900 },
-  "london": { lat: 51.5074, lon: -0.1278 },
-  "los angeles": { lat: 34.0522, lon: -118.2437 },
-  "sydney": { lat: -33.8688, lon: 151.2093 }
-};
-
-const getCoordinatesForAddress = (address, id) => {
-  if (address) {
-    const cleanAddress = address.toLowerCase();
-    for (const city of Object.keys(REGION_COORDINATES)) {
-      if (cleanAddress.includes(city)) {
-        const baseCoords = REGION_COORDINATES[city];
-        let hash = 0;
-        const str = id || address || "default";
-        for (let i = 0; i < str.length; i++) {
-          hash = str.charCodeAt(i) + ((hash << 5) - hash);
-        }
-        // Small offset so locations in the same city don't overlap exactly
-        const latOffset = ((Math.abs(hash) % 100) - 50) * 0.015;
-        const lonOffset = ((Math.abs(hash >> 8) % 100) - 50) * 0.015;
-        return [baseCoords.lat + latOffset, baseCoords.lon + lonOffset];
-      }
-    }
-  }
-
-  // Default hash fallback around Jakarta
-  let hash = 0;
-  const str = address || id || "default";
-  for (let i = 0; i < str.length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const lat = -6.2088 + ((Math.abs(hash) % 100) - 50) * 0.015;
-  const lon = 106.8456 + ((Math.abs(hash >> 8) % 100) - 50) * 0.015;
-  return [lat, lon];
-};
-
 export default function ImpactPage({ setCurrentPage }) {
   const [reviews, setReviews] = useState(DEFAULT_REVIEWS);
   const [showAllReviews, setShowAllReviews] = useState(false);
+
+  const [locations, setLocations] = useState([]);
+  const [resolvedCoords, setResolvedCoords] = useState({});
+  const [activeRegionsList, setActiveRegionsList] = useState([]);
+  const mapInstanceRef = useRef(null);
+  const markersGroupRef = useRef(null);
 
   useEffect(() => {
     const fetchReviews = async () => {
@@ -109,114 +144,124 @@ export default function ImpactPage({ setCurrentPage }) {
     fetchReviews();
   }, []);
 
-  const [donorLocations, setDonorLocations] = useState([]);
-  const mapRef = useRef(null);
-  const markersGroupRef = useRef(null);
-
-  // Fetch real donor locations from Supabase
-  const fetchDonorLocations = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id, name, role, pickup_addresses, business_address')
-        .eq('role', 'donor');
-      if (error) throw error;
-      
-      if (data) {
-        const locations = [];
-        data.forEach(donor => {
-          if (donor.pickup_addresses && Array.isArray(donor.pickup_addresses) && donor.pickup_addresses.length > 0) {
-            donor.pickup_addresses.forEach(addr => {
-              const latlng = getCoordinatesForAddress(addr.address, addr.id || donor.id);
-              locations.push({
-                name: addr.name || "Unnamed Pickup Location",
-                latlng: latlng,
-                desc: `Donor: ${donor.name || 'Anonymous'} • ${addr.address}`
-              });
-            });
-          } else if (donor.business_address) {
-            const latlng = getCoordinatesForAddress(donor.business_address, donor.id);
-            locations.push({
-              name: donor.name || "Active Donor",
-              latlng: latlng,
-              desc: `Storefront: ${donor.business_address}`
-            });
-          }
-        });
-        setDonorLocations(locations);
-      }
-    } catch (err) {
-      console.warn("Failed to fetch donor pickup locations for Impact page:", err);
-    }
-  };
-
   useEffect(() => {
-    fetchDonorLocations();
+    const fetchProfiles = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('status', 'Active');
+        if (error) throw error;
+        if (data) {
+          const list = [];
+          data.forEach(p => {
+            if (p.role === 'donor') {
+              const pickupAddrs = p.pickup_addresses || [];
+              if (pickupAddrs.length > 0) {
+                pickupAddrs.forEach(addr => {
+                  list.push({
+                    id: `${p.id}-${addr.id || Math.random()}`,
+                    name: addr.name || p.name || "Unnamed Donor Location",
+                    address: addr.address || p.business_address || 'Unknown',
+                    role: 'donor',
+                    owner: p.name || p.email
+                  });
+                });
+              } else if (p.business_address) {
+                list.push({
+                  id: p.id,
+                  name: p.name || "Unnamed Donor",
+                  address: p.business_address,
+                  role: 'donor',
+                  owner: p.name || p.email
+                });
+              }
+            } else if (p.role === 'recipient' && p.coverage_area) {
+              list.push({
+                id: p.id,
+                name: p.name || "Unnamed Recipient",
+                address: p.coverage_area,
+                role: 'recipient',
+                owner: p.name || p.email
+              });
+            }
+          });
+          setLocations(list);
 
-    // Real-time subscription to changes on the profiles table
-    const profilesChannel = supabase.channel('public:profiles:impact')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'profiles'
-        },
-        () => {
-          fetchDonorLocations();
+          let regionsCount = {
+            asia: 0,
+            america: 0,
+            europe: 0,
+            other: 0
+          };
+          let total = 0;
+          data.forEach(p => {
+            const addr = (p.business_address || p.coverage_area || '').toLowerCase();
+            if (!addr) return;
+            total++;
+            if (addr.includes('indonesia') || addr.includes('jakarta') || addr.includes('tokyo') || addr.includes('japan') || addr.includes('seoul') || addr.includes('korea') || addr.includes('asia') || addr.includes('australia') || addr.includes('sydney')) {
+              regionsCount.asia++;
+            } else if (addr.includes('usa') || addr.includes('america') || addr.includes('new york') || addr.includes('chicago') || addr.includes('seattle') || addr.includes('california') || addr.includes('los angeles') || addr.includes('il') || addr.includes('wa') || addr.includes('ny') || addr.includes('ca')) {
+              regionsCount.america++;
+            } else if (addr.includes('italy') || addr.includes('uk') || addr.includes('germany') || addr.includes('berlin') || addr.includes('london') || addr.includes('milan') || addr.includes('europe')) {
+              regionsCount.europe++;
+            } else {
+              regionsCount.other++;
+            }
+          });
+
+          if (total > 0) {
+            const active = [
+              { name: "East Asia & Pacific", pct: Math.round((regionsCount.asia / total) * 100), color: "bg-emerald-600" },
+              { name: "North America", pct: Math.round((regionsCount.america / total) * 100), color: "bg-orange-500" },
+              { name: "Europe", pct: Math.round((regionsCount.europe / total) * 100), color: "bg-blue-500" }
+            ];
+            if (regionsCount.other > 0) {
+              active.push({ name: "Other Regions", pct: Math.round((regionsCount.other / total) * 100), color: "bg-zinc-500" });
+            }
+            active.sort((a, b) => b.pct - a.pct);
+            setActiveRegionsList(active);
+          } else {
+            setActiveRegionsList([
+              { name: "East Asia & Pacific", pct: 0, color: "bg-emerald-600" },
+              { name: "North America", pct: 0, color: "bg-orange-500" },
+              { name: "Europe", pct: 0, color: "bg-blue-500" }
+            ]);
+          }
         }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(profilesChannel);
+      } catch (err) {
+        console.error("Error fetching profiles for Impact page map:", err);
+      }
     };
+    fetchProfiles();
   }, []);
 
-  const combinedPoints = useMemo(() => {
-    const defaultHubs = [
-      { name: "Jakarta Hub", latlng: [-6.2088, 106.8456], desc: "Active transit hub: 15,000+ meals saved" },
-      { name: "Tokyo Hub", latlng: [35.6762, 139.6503], desc: "Active transit hub: 12,000+ meals saved" },
-      { name: "Seoul Hub", latlng: [37.5665, 126.9780], desc: "Active transit hub: 10,000+ meals saved" },
-      { name: "New York Hub", latlng: [40.7128, -74.0060], desc: "Active transit hub: 25,000+ meals saved" },
-      { name: "Berlin Hub", latlng: [52.5200, 13.4050], desc: "Active transit hub: 18,000+ meals saved" }
-    ];
-    return [...defaultHubs, ...donorLocations];
-  }, [donorLocations]);
-
-  const renderMarkers = (points) => {
-    if (!window.L || !mapRef.current || !markersGroupRef.current) return;
-
-    markersGroupRef.current.clearLayers();
-
-    const pulsingIcon = window.L.divIcon({
-      className: 'custom-leaflet-icon',
-      html: `<div class="relative w-4.5 h-4.5 bg-emerald-600 rounded-full border-2 border-white shadow-md flex items-center justify-center">
-               <div class="absolute -inset-1.5 rounded-full bg-emerald-600 animate-ping opacity-60"></div>
-             </div>`,
-      iconSize: [18, 18],
-      iconAnchor: [9, 9]
-    });
-
-    points.forEach(pt => {
-      if (pt.latlng && Array.isArray(pt.latlng) && pt.latlng.length === 2) {
-        window.L.marker(pt.latlng, { icon: pulsingIcon })
-          .addTo(markersGroupRef.current)
-          .bindPopup(`
-            <div class="p-1 font-body-md" style="min-width: 150px;">
-              <h5 class="font-bold text-primary text-sm m-0 flex items-center gap-1">
-                <span class="material-symbols-outlined text-[16px] text-emerald-600" style="font-variation-settings: 'FILL' 1">location_on</span>
-                ${pt.name}
-              </h5>
-              <p class="text-xs text-on-surface-variant mt-1 mb-0">${pt.desc}</p>
-            </div>
-          `);
+  useEffect(() => {
+    if (!locations || locations.length === 0) return;
+    let cancelled = false;
+    const runGeocoding = async () => {
+      for (let i = 0; i < locations.length; i++) {
+        if (cancelled) break;
+        const loc = locations[i];
+        const address = loc.address;
+        if (!address || address === 'Unknown') continue;
+        const key = address.trim().toLowerCase();
+        if (_geocodeCache[key]) {
+          setResolvedCoords(prev => ({ ...prev, [loc.id]: _geocodeCache[key] }));
+          continue;
+        }
+        const coords = await geocodeAddress(address);
+        if (coords && !cancelled) {
+          setResolvedCoords(prev => ({ ...prev, [loc.id]: coords }));
+        }
+        if (i < locations.length - 1) await new Promise(r => setTimeout(r, 1100));
       }
-    });
-  };
+    };
+    runGeocoding();
+    return () => { cancelled = true; };
+  }, [locations]);
 
   useEffect(() => {
-    // Load CSS dynamically
     const cssId = 'leaflet-css';
     if (!document.getElementById(cssId)) {
       const link = document.createElement('link');
@@ -231,24 +276,22 @@ export default function ImpactPage({ setCurrentPage }) {
 
     const initMap = () => {
       const mapEl = document.getElementById('leaflet-map');
-      if (!window.L || !mapEl || mapRef.current) return;
+      if (!window.L || !mapEl || mapInstanceRef.current) return;
 
       try {
-        const instance = window.L.map('leaflet-map', {
+        const map = window.L.map('leaflet-map', {
           zoomControl: true,
-          attributionControl: false
-        }).setView([15, 60], 2);
+          attributionControl: true
+        }).setView([20, 0], 2);
 
         window.L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
           subdomains: 'abcd',
           maxZoom: 19
-        }).addTo(instance);
+        }).addTo(map);
 
-        markersGroupRef.current = window.L.layerGroup().addTo(instance);
-        mapRef.current = instance;
-
-        renderMarkers(combinedPoints);
+        mapInstanceRef.current = map;
+        markersGroupRef.current = window.L.layerGroup().addTo(map);
       } catch (err) {
         console.warn("Leaflet map initialization error:", err);
       }
@@ -271,20 +314,65 @@ export default function ImpactPage({ setCurrentPage }) {
     }
 
     return () => {
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
         markersGroupRef.current = null;
       }
     };
   }, []);
 
-  // Update markers when combinedPoints change
   useEffect(() => {
-    if (mapRef.current && markersGroupRef.current) {
-      renderMarkers(combinedPoints);
-    }
-  }, [combinedPoints]);
+    const map = mapInstanceRef.current;
+    const markersGroup = markersGroupRef.current;
+    if (!map || !markersGroup || !window.L) return;
+
+    markersGroup.clearLayers();
+
+    const donorIcon = window.L.divIcon({
+      className: 'custom-leaflet-icon-donor',
+      html: `<div class="relative w-4.5 h-4.5 bg-emerald-600 rounded-full border-2 border-white shadow-md flex items-center justify-center animate-pulse">
+               <div class="absolute -inset-1.5 rounded-full bg-emerald-600 animate-ping opacity-60"></div>
+             </div>`,
+      iconSize: [18, 18],
+      iconAnchor: [9, 9]
+    });
+
+    const recipientIcon = window.L.divIcon({
+      className: 'custom-leaflet-icon-recipient',
+      html: `<div class="relative w-4.5 h-4.5 bg-sky-600 rounded-full border-2 border-white shadow-md flex items-center justify-center animate-pulse">
+               <div class="absolute -inset-1.5 rounded-full bg-sky-600 animate-ping opacity-60"></div>
+             </div>`,
+      iconSize: [18, 18],
+      iconAnchor: [9, 9]
+    });
+
+    locations.forEach(loc => {
+      const coords = resolvedCoords[loc.id] || getCoordinates(loc.address, loc.id);
+      if (!coords) return;
+
+      const markerIcon = loc.role === 'donor' ? donorIcon : recipientIcon;
+      const roleText = loc.role === 'donor' ? 'Donor' : 'Recipient';
+      const roleColor = loc.role === 'donor' ? 'text-emerald-600' : 'text-sky-600';
+
+      const popupHtml = `
+        <div class="p-1 font-body-md" style="min-width: 160px;">
+          <h5 class="font-bold text-primary text-sm m-0 flex items-center gap-1">
+            <span class="material-symbols-outlined text-[16px] ${roleColor}" style="font-variation-settings: 'FILL' 1">
+              ${loc.role === 'donor' ? 'volunteer_activism' : 'corporate_fare'}
+            </span>
+            ${loc.name}
+          </h5>
+          <p class="text-xs text-on-surface-variant mt-1 mb-0 font-bold">Role: <span class="font-normal">${roleText}</span></p>
+          <p class="text-xs text-on-surface-variant mt-0.5 mb-0 font-bold">Location: <span class="font-normal">${loc.address}</span></p>
+        </div>
+      `;
+
+      window.L.marker([coords.lat, coords.lon], { icon: markerIcon })
+        .addTo(markersGroup)
+        .bindPopup(popupHtml);
+    });
+  }, [locations, resolvedCoords, mapInstanceRef.current, markersGroupRef.current]);
 
   return (
     <main className="flex-grow pt-24 pb-24 px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto w-full">
@@ -433,24 +521,18 @@ export default function ImpactPage({ setCurrentPage }) {
             <div className="absolute bottom-6 left-6 z-20 glass-panel rounded-lg p-4 shadow-lg w-72 pointer-events-auto">
               <h4 className="font-label-md text-label-md font-bold mb-2">Active Regions</h4>
               <ul className="space-y-2 text-sm">
-                <li className="flex justify-between items-center">
-                  <span className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-600"></span> East Asia & Pacific
-                  </span> 
-                  <span>45%</span>
-                </li>
-                <li className="flex justify-between items-center">
-                  <span className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-orange-500"></span> North America
-                  </span> 
-                  <span>35%</span>
-                </li>
-                <li className="flex justify-between items-center">
-                  <span className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-blue-500"></span> Europe
-                  </span> 
-                  <span>20%</span>
-                </li>
+                {activeRegionsList.length > 0 ? (
+                  activeRegionsList.map((region, idx) => (
+                    <li key={idx} className="flex justify-between items-center text-on-surface">
+                      <span className="flex items-center gap-2">
+                        <span className={`w-2 h-2 rounded-full ${region.color}`}></span> {region.name}
+                      </span> 
+                      <span className="font-semibold">{region.pct}%</span>
+                    </li>
+                  ))
+                ) : (
+                  <li className="text-xs text-on-surface-variant italic">Loading regions...</li>
+                )}
               </ul>
             </div>
           </div>

@@ -45,26 +45,37 @@ export default function LoginPage({ setCurrentPage, onLogin }) {
         .from("profiles")
         .select("*")
         .eq("id", data.user.id)
-        .single();
+        .maybeSingle();
 
       if (profileError) {
-        // Fallback to donor if profile wasn't found (unlikely but safe)
-        const user = {
-          email: data.user.email,
-          role: "donor",
-          name: data.user.email.split("@")[0],
-          status: "Active",
-        };
-        if (onLogin) onLogin(user);
-      } else {
-        const user = {
-          email: profile.email,
-          role: profile.role,
-          name: profile.name || profile.email.split("@")[0],
-          status: profile.status,
-        };
-        if (onLogin) onLogin(user);
+        await supabase.auth.signOut();
+        throw new Error(profileError.message || "Failed to retrieve profile information.");
       }
+
+      if (!profile) {
+        await supabase.auth.signOut();
+        throw new Error("This account has been deleted or does not exist.");
+      }
+
+      if (profile.status === "Suspended") {
+        await supabase.auth.signOut();
+        throw new Error("Your account has been suspended by the administrator. Please contact support.");
+      }
+
+      if (profile.status === "Rejected") {
+        await supabase.auth.signOut();
+        throw new Error("Your registration application was rejected. Please contact support.");
+      }
+
+      // User role is automatically detected and routed
+
+      const user = {
+        email: profile.email,
+        role: profile.role,
+        name: profile.name || profile.email.split("@")[0],
+        status: profile.status,
+      };
+      if (onLogin) onLogin(user);
     } catch (err) {
       setError(err.message || "Failed to log in.");
     } finally {
@@ -77,16 +88,26 @@ export default function LoginPage({ setCurrentPage, onLogin }) {
   };
 
   return (
-    <main className="flex-1 flex flex-col md:flex-row min-h-screen w-full">
+    <main className="flex-1 flex flex-col md:flex-row min-h-screen w-full relative">
+      {/* Back to Home Button */}
+      <button
+        type="button"
+        onClick={() => setCurrentPage("home")}
+        className="absolute top-6 left-6 flex items-center gap-2 px-4 py-2 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md border border-outline-variant/40 text-primary hover:text-primary-container hover:bg-white dark:hover:bg-zinc-900 rounded-full font-label-md text-label-md transition-all active:scale-95 cursor-pointer shadow-md z-50 font-semibold"
+      >
+        <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+        Back to Home
+      </button>
+
       {/* Illustration Panel (Hidden on Mobile) */}
-      <section className="hidden md:flex md:w-1/2 bg-surface-container-low relative items-center justify-center overflow-hidden">
+      <section className="hidden md:flex md:w-1/2 bg-surface relative items-center justify-center overflow-hidden">
         {/* Decorative Elements (Line Art Doodles) */}
         <div
           aria-hidden="true"
           className="absolute inset-0 pointer-events-none opacity-20"
         >
           <svg
-            className="absolute top-10 left-10 w-16 h-16 text-primary"
+            className="absolute top-28 left-10 w-16 h-16 text-primary"
             fill="none"
             stroke="currentColor"
             strokeWidth="1.5"
@@ -149,22 +170,6 @@ export default function LoginPage({ setCurrentPage, onLogin }) {
 
       {/* Login Form Panel */}
       <section className="flex-1 flex items-center justify-center p-margin-mobile md:p-margin-desktop bg-surface relative">
-        {/* Mobile Brand Header (Visible only on mobile) */}
-        <div
-          className="absolute top-margin-mobile left-margin-mobile md:hidden flex items-center gap-2 cursor-pointer"
-          onClick={() => setCurrentPage("home")}
-        >
-          <span
-            className="material-symbols-outlined text-primary text-3xl"
-            style={{ fontVariationSettings: "'FILL' 1" }}
-          >
-            eco
-          </span>
-          <span className="font-headline-lg text-headline-lg font-bold text-primary">
-            FoodLink
-          </span>
-        </div>
-
         <div className="w-full max-w-md bg-surface-container-lowest rounded-xl shadow-level-2 border border-outline-variant p-8 relative z-10 hover:-translate-y-1 transition-transform duration-300">
           {/* Desktop Brand Header (Inside Card) */}
           <div

@@ -21,6 +21,7 @@ import DonorApp from "./pages/donor/DonorApp";
 import MarketplaceApp from "./pages/marketplace/MarketplaceApp";
 import AdminApp from "./pages/admin/AdminApp";
 import PendingVerificationPage from "./pages/PendingVerification";
+import SkeletonDashboard from "./components/Skeleton";
 
 // Pages yang tidak perlu Header/Footer
 const FULL_PAGE_ROUTES = ["login", "register", "register-donor", "register-recipient", "donor-dashboard", "marketplace-dashboard", "admin-dashboard", "pending-verification"];
@@ -36,6 +37,26 @@ export default function App() {
   });
   const [currentUser, setCurrentUser] = useState(null); // { email, role, name }
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);
+  const [settings, setSettings] = useState({
+    maintenance_mode: false,
+    new_registrations: true
+  });
+
+  useEffect(() => {
+    const fetchSettings = async () => {
+      try {
+        const { data, error } = await supabase.from('settings').select('*').eq('id', 1).maybeSingle();
+        if (data && !error) {
+          setSettings(data);
+          localStorage.setItem('foodlink_maintenance_mode', data.maintenance_mode ? 'true' : 'false');
+          localStorage.setItem('foodlink_new_registrations', data.new_registrations ? 'true' : 'false');
+        }
+      } catch (err) {
+        console.warn("Failed to fetch settings:", err);
+      }
+    };
+    fetchSettings();
+  }, [currentPage]);
 
   useEffect(() => {
     // Check active session on mount
@@ -50,6 +71,15 @@ export default function App() {
             .maybeSingle();
 
           if (profile && !error) {
+            // Check if user is suspended or rejected
+            if (profile.status === "Suspended" || profile.status === "Rejected") {
+              await supabase.auth.signOut();
+              localStorage.removeItem("foodlink_user_role");
+              setCurrentUser(null);
+              setCurrentPage("home");
+              return;
+            }
+
             const user = {
               email: profile.email,
               role: profile.role,
@@ -68,22 +98,11 @@ export default function App() {
               setCurrentPage("admin-dashboard");
             }
           } else {
-            // Fallback for user without explicit profile table entry but valid auth session
-            const savedRole = localStorage.getItem("foodlink_user_role") || "donor";
-            const user = {
-              email: session.user.email,
-              role: savedRole,
-              name: session.user.email.split("@")[0],
-              status: "Active",
-            };
-            setCurrentUser(user);
-            if (savedRole === "donor") {
-              setCurrentPage("donor-dashboard");
-            } else if (savedRole === "recipient") {
-              setCurrentPage("marketplace-dashboard");
-            } else if (savedRole === "admin") {
-              setCurrentPage("admin-dashboard");
-            }
+            // User session exists but profile row has been deleted by admin
+            await supabase.auth.signOut();
+            localStorage.removeItem("foodlink_user_role");
+            setCurrentUser(null);
+            setCurrentPage("home");
           }
         } else {
           // No active auth session, clear role and redirect to home
@@ -137,10 +156,40 @@ export default function App() {
   const showHeader = !isFullPage;
 
   if (isLoadingAuth) {
+    return <SkeletonDashboard />;
+  }
+
+  if (settings.maintenance_mode && currentUser?.role !== "admin" && currentPage !== "login") {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-background text-on-surface">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
-        <p className="mt-4 text-on-surface-variant font-label-md">Checking credentials...</p>
+      <div className="min-h-screen flex flex-col items-center justify-center bg-zinc-950 text-white px-6 text-center relative overflow-hidden" style={{ fontFamily: 'system-ui, sans-serif' }}>
+        {/* Ambient Pulsing Background Glows */}
+        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-amber-700/20 rounded-full blur-[100px] animate-pulse"></div>
+        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-zinc-700/10 rounded-full blur-[100px] animate-pulse delay-700"></div>
+
+        <div className="relative z-10 max-w-md w-full bg-zinc-900/60 backdrop-blur-xl border border-zinc-800 p-8 rounded-2xl shadow-2xl">
+          <div className="w-16 h-16 bg-amber-500/10 rounded-full flex items-center justify-center mx-auto mb-6 border border-amber-500/20">
+            <span className="material-symbols-outlined text-amber-500 text-3xl animate-spin" style={{ animationDuration: '3s' }}>engineering</span>
+          </div>
+          <h1 className="text-2xl font-bold text-white mb-3">Sistem Sedang Diperbarui</h1>
+          <p className="text-zinc-400 text-xs leading-relaxed mb-6">
+            FoodLink sedang menjalani pemeliharaan sistem berkala untuk meningkatkan efisiensi distribusi makanan. Kami akan segera kembali dalam beberapa saat.
+          </p>
+          
+          <div className="space-y-3">
+            <button 
+              onClick={() => setCurrentPage("login")}
+              className="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-full font-bold text-xs transition-colors shadow">
+              Masuk sebagai Admin
+            </button>
+            {currentUser && (
+              <button 
+                onClick={handleLogout}
+                className="w-full py-2.5 border border-zinc-800 hover:bg-zinc-850 text-zinc-300 rounded-full font-semibold text-xs transition-colors">
+                Keluar Akun
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     );
   }
@@ -182,7 +231,7 @@ export default function App() {
         <DonorRegistrationPage setCurrentPage={setCurrentPage} />
       )}
       {currentPage === "register-recipient" && (
-        <RecipientRegistrationPage setCurrentPage={setCurrentPage} />
+        <RecipientRegistrationPage setCurrentPage={setCurrentPage} onLogin={handleLogin} />
       )}
 
       {/* ── DASHBOARDS ── */}

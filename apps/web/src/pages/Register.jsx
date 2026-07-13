@@ -24,6 +24,34 @@ const RegisterPage = ({ setCurrentPage }) => {
     },
   ];
 
+  const isOnboardLocked = localStorage.getItem('foodlink_new_registrations') === 'false';
+
+  if (isOnboardLocked) {
+    return (
+      <div className="min-h-screen bg-surface-bright flex flex-col items-center justify-center px-6 text-center py-32 relative" style={{ fontFamily: 'system-ui, sans-serif' }}>
+        {/* Ambient Background Glow */}
+        <div className="absolute inset-0 pointer-events-none overflow-hidden flex justify-center items-center opacity-40">
+          <div className="w-[800px] h-[800px] bg-surface-container rounded-full blur-[120px]"></div>
+        </div>
+
+        <div className="relative z-10 max-w-md w-full bg-surface-container-lowest border border-outline-variant p-8 rounded-2xl shadow-sm">
+          <div className="w-16 h-16 bg-amber-500/10 rounded-full flex items-center justify-center mx-auto mb-6 border border-amber-500/20">
+            <span className="material-symbols-outlined text-amber-500 text-3xl">lock</span>
+          </div>
+          <h2 className="text-xl font-bold text-primary mb-3">Registrasi Ditangguhkan</h2>
+          <p className="text-on-surface-variant text-xs leading-relaxed mb-6">
+            Pendaftaran akun baru saat ini sedang ditangguhkan oleh administrator sistem. Silakan coba beberapa saat lagi atau hubungi layanan pelanggan kami.
+          </p>
+          <button 
+            onClick={() => setCurrentPage("home")}
+            className="px-6 py-2.5 bg-primary text-white rounded-full font-bold text-xs transition-colors hover:bg-opacity-90 shadow">
+            Kembali ke Beranda
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-surface-bright relative">
       {/* Ambient Background Glow */}
