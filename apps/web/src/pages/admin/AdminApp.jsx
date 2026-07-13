@@ -2,11 +2,13 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../../supabaseClient';
 import { createClient } from '@supabase/supabase-js';
 import SkeletonDashboard from '../../components/Skeleton';
+import logoImg from '../../logo.png';
+import adminProfileImg from '../../admin_profile.png';
 
 
 // Mock Avatars matching user design specs
 const AVATARS = {
-  sarah: "https://lh3.googleusercontent.com/aida-public/AB6AXuBtF0Ih2CoDlk5AgQdQ6SnR9e2-s66G9toHU9LTpfsmF3hQARM-vPiSFoW1XGxLoKN_UQLP9iIBFCC9KXumynnyUQTlISlLE7ZLHk7rcUjk3aN-eohz0RLidI0cN0uudKopl1Hn3ODRFUw3yW-w1Uu9vol8_wJZD5zqS7maq5tfKBFq0PBgxrWmkwOHf8uHImbN-DfqqxU8ShI5ZktvGkuAu55Kyq2sWLYyZkmK1VgbbME6FeO-1ejPbUCYLGEGv2Q4IuxkPHlBkCA",
+  sarah: adminProfileImg,
   alex: "https://lh3.googleusercontent.com/aida-public/AB6AXuDkhG8O65v7CClbZOLm8i_L7mhs-gRXF_YvRFqJ3aigRNi77FjTBLOK_CNuH5m-18hdAI6BXm9UB_esD9xkZ2HZc-4YrRD4S9afGGdM7xlECd6y6fHNZD8_Cr7FxyntFaqm6CeOQmxWvXb2B2vzaj_YTLPjxV8Iscy3He-g9AulCFiiMr4Ek69-A9ngFYBLWr7tYRbBmh_Yy7UkhjtejQIdM57Pc2N-2s4cAiqoX3fv6mBlaYOEU4-GKWmxT0VArK8NC7laC60A4uc",
   marcus: "https://lh3.googleusercontent.com/aida-public/AB6AXuA6xwdK2LdNne69IBAeHlxgAsoPlErP_tjikqlWUKwQz6zig26HSi-IYxrfdjSL_0DqiIdH5skQ-DIf7KEtrqZaJL44P7hBQR0g2lnhwh1vc8or07qUv8Rx1s4qWGtpzIGgVHJZ99kpuA6u5pzMoWRLfeTU9yhSKGJ4gTsmrWPp6wWQoACC_jHOLTJrE15MvzLP8eJLJmNpqcyf-nxhIPJHh_TByK7iUDdXL2uB2-bt_WO0772uRnU_i3DL7-cPabHm4lF8U2-EyBc",
   freshco: "https://lh3.googleusercontent.com/aida-public/AB6AXuAHFKCSbHvlWpKdNY6uMzDjtJTsxUgviveVOUFwLZE6yAy0W9xL4BE4yWGp8z8sN8Hn79DD-QkYsUwnnt5wDszXNJTDkNv4izzMec7nmRJFDvGWY8isMyKnW_Xhqas7KvNFkl_GpquNiFbTg3X4UkINgBNfPnh1qsRBfjgjDlz0-5SzQdOuwUdll36SmSw0fN1TEOtNkpEImfM9no8srS62IJlgS7G47g69YGdIaz5HgNneoncjsCuWcmj2vo6jFOTA8Y_iv7qh7Cs",
@@ -1808,9 +1810,7 @@ JSON schema:
       {/* SideNavBar layout */}
       <aside className="h-screen w-64 fixed left-0 top-0 border-r border-outline-variant dark:border-zinc-800 bg-surface dark:bg-zinc-900 flex flex-col py-6 px-4 z-50 transition-colors">
         <div className="px-4 py-4 mb-6 flex items-center gap-3 border-b border-outline-variant/60 dark:border-zinc-800/60 pb-5">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-primary to-emerald-450 flex items-center justify-center shadow-sm select-none shrink-0">
-            <span className="material-symbols-outlined text-white text-[22px] font-bold">auto_awesome</span>
-          </div>
+          <img src={logoImg} alt="FoodLink Logo" className="w-10 h-10 object-contain shrink-0" />
           <div>
             <h1 className="font-headline-sm text-base font-bold text-on-surface dark:text-white leading-tight">FoodLink</h1>
             <p className="text-[10px] uppercase font-bold tracking-wider text-primary dark:text-emerald-450">Admin Panel</p>
