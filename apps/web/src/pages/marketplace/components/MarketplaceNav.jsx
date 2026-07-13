@@ -10,10 +10,20 @@ export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, isLo
   ];
   return (
     <nav className="hidden md:flex bg-surface dark:bg-inverse-surface h-screen w-64 fixed left-0 top-0 border-r border-outline-variant dark:border-outline/30 flex-col py-8 px-4 gap-4 z-40 transition-colors duration-200">
-      <div className="flex items-center gap-3 mb-8 px-2">
-        <div className="w-10 h-10 rounded-full bg-primary-container dark:bg-primary-fixed-dim flex items-center justify-center text-on-primary font-bold shrink-0">FL</div>
-        <div>
-          <h1 className="font-headline-lg font-bold text-primary dark:text-primary-fixed-dim">FoodLink</h1>
+      <div 
+        className="flex items-center gap-3 mb-8 px-2 cursor-pointer hover:bg-surface-container-low dark:hover:bg-inverse-surface/40 p-2 rounded-xl transition-all" 
+        onClick={() => setActiveTab("Profile")}
+        title="Go to Profile Settings"
+      >
+        <img 
+          src={profileAvatar || "/src/logo.png"} 
+          alt="Profile Avatar" 
+          className="w-10 h-10 rounded-full object-cover border border-outline dark:border-outline-variant bg-white shrink-0"
+        />
+        <div className="overflow-hidden">
+          <h1 className="font-headline-sm font-bold text-primary dark:text-primary-fixed-dim truncate">
+            {profileName || "User"}
+          </h1>
           <p className="font-label-sm text-on-surface-variant dark:text-outline-variant">Community Partner</p>
         </div>
       </div>
@@ -38,22 +48,6 @@ export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, isLo
         <span className="material-symbols-outlined">add</span> New Request
       </button>
       <div className="mt-4 pt-4 border-t border-outline-variant dark:border-outline/30 flex flex-col gap-2">
-        <div className="flex items-center gap-3 px-2 py-2 rounded-lg bg-surface-container-low dark:bg-inverse-surface/40 mb-2">
-          <img 
-            src={profileAvatar || "/src/logo.png"} 
-            alt="Profile" 
-            className="w-10 h-10 rounded-full object-cover border border-outline dark:border-outline-variant bg-white shrink-0"
-          />
-          <div className="overflow-hidden">
-            <p className="font-label-md font-bold text-on-surface dark:text-inverse-on-surface truncate">{profileName || "User"}</p>
-            <button 
-              onClick={() => setActiveTab("Profile")}
-              className="text-[11px] text-primary dark:text-primary-fixed-dim font-semibold hover:underline block text-left"
-            >
-              Edit Profile
-            </button>
-          </div>
-        </div>
         <button onClick={onLogout}
           className="flex items-center gap-3 px-4 py-2 rounded-lg text-error hover:bg-error-container/30 transition-colors w-full text-left">
           <span className="material-symbols-outlined">logout</span>
