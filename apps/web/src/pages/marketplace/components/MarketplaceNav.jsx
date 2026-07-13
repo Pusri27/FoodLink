@@ -41,12 +41,6 @@ export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, isLo
           );
         })}
       </div>
-      <button onClick={onNewRequest}
-        className={`w-full py-3 rounded-full font-label-md font-bold shadow-sm transition-all flex items-center justify-center gap-2 ring-1 ring-inset ring-black/10 ${isLocked
-          ? "bg-outline-variant/20 text-on-surface-variant/40 cursor-not-allowed"
-          : "bg-primary-container dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed hover:-translate-y-0.5 active:scale-95"}`}>
-        <span className="material-symbols-outlined">add</span> New Request
-      </button>
       <div className="mt-4 pt-4 border-t border-outline-variant dark:border-outline/30 flex flex-col gap-2">
         <button onClick={onLogout}
           className="flex items-center gap-3 px-4 py-2 rounded-lg text-error hover:bg-error-container/30 transition-colors w-full text-left">
@@ -71,9 +65,6 @@ export const MarketplaceMobileNav = ({ activeTab, setActiveTab, onNewRequest, is
           />
           <span className="font-headline-lg font-bold text-primary">FoodLink</span>
         </div>
-        <button onClick={onNewRequest} className={isLocked ? "text-on-surface-variant/40 cursor-not-allowed" : "text-on-surface-variant hover:text-primary"}>
-          <span className="material-symbols-outlined">add_circle</span>
-        </button>
       </header>
       <nav className="md:hidden fixed bottom-0 w-full bg-surface/85 backdrop-blur-md border-t border-outline-variant z-50 px-4 py-2 flex justify-around items-center shadow-lg">
         {[{ id: "Overview", icon: "dashboard" }, { id: "Marketplace", icon: "storefront" }, { id: "My Requests", icon: "list_alt" }, { id: "History & Impact", icon: "analytics" }].map((item) => (

@@ -891,26 +891,6 @@ function MarketplaceApp({ onLogout }) {
                   <h1 className="font-display-lg text-headline-xl font-bold text-primary dark:text-primary-fixed-dim mb-2">My Requests</h1>
                   <p className="font-body-lg text-body-lg text-on-surface-variant dark:text-outline-variant">Track your incoming deliveries and review past requests.</p>
                 </div>
-                <button 
-                  onClick={() => {
-                    if (activeClaim) {
-                      setToast({
-                        message: "Please complete and rate your active order first to unlock new requests!",
-                        type: "error",
-                      });
-                    } else {
-                      setNewRequestOpen(true);
-                    }
-                  }}
-                  className={`font-label-md text-label-md px-6 py-3 rounded-full ring-1 ring-inset ring-black/10 flex items-center gap-2 transition-colors shadow-sm active:scale-95 ${
-                    activeClaim
-                      ? "bg-outline-variant/20 dark:bg-outline/20 text-on-surface-variant/40 dark:text-outline-variant/40 cursor-not-allowed"
-                      : "bg-primary-container text-on-primary dark:bg-primary-fixed-dim dark:text-on-primary-fixed hover:bg-primary hover:text-on-primary dark:hover:bg-primary-container dark:hover:text-on-primary-container"
-                  }`}
-                >
-                  <span className="material-symbols-outlined" style={{ fontSize: "20px" }}>add</span>
-                  New Request
-                </button>
               </header>
 
               {/* Active Delivery Card */}
