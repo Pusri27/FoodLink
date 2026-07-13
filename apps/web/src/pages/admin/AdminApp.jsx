@@ -3,12 +3,11 @@ import { supabase } from '../../supabaseClient';
 import { createClient } from '@supabase/supabase-js';
 import SkeletonDashboard from '../../components/Skeleton';
 import logoImg from '../../logo.png';
-import adminProfileImg from '../../admin_profile.png';
 
 
 // Mock Avatars matching user design specs
 const AVATARS = {
-  sarah: adminProfileImg,
+  sarah: logoImg,
   alex: "https://lh3.googleusercontent.com/aida-public/AB6AXuDkhG8O65v7CClbZOLm8i_L7mhs-gRXF_YvRFqJ3aigRNi77FjTBLOK_CNuH5m-18hdAI6BXm9UB_esD9xkZ2HZc-4YrRD4S9afGGdM7xlECd6y6fHNZD8_Cr7FxyntFaqm6CeOQmxWvXb2B2vzaj_YTLPjxV8Iscy3He-g9AulCFiiMr4Ek69-A9ngFYBLWr7tYRbBmh_Yy7UkhjtejQIdM57Pc2N-2s4cAiqoX3fv6mBlaYOEU4-GKWmxT0VArK8NC7laC60A4uc",
   marcus: "https://lh3.googleusercontent.com/aida-public/AB6AXuA6xwdK2LdNne69IBAeHlxgAsoPlErP_tjikqlWUKwQz6zig26HSi-IYxrfdjSL_0DqiIdH5skQ-DIf7KEtrqZaJL44P7hBQR0g2lnhwh1vc8or07qUv8Rx1s4qWGtpzIGgVHJZ99kpuA6u5pzMoWRLfeTU9yhSKGJ4gTsmrWPp6wWQoACC_jHOLTJrE15MvzLP8eJLJmNpqcyf-nxhIPJHh_TByK7iUDdXL2uB2-bt_WO0772uRnU_i3DL7-cPabHm4lF8U2-EyBc",
   freshco: "https://lh3.googleusercontent.com/aida-public/AB6AXuAHFKCSbHvlWpKdNY6uMzDjtJTsxUgviveVOUFwLZE6yAy0W9xL4BE4yWGp8z8sN8Hn79DD-QkYsUwnnt5wDszXNJTDkNv4izzMec7nmRJFDvGWY8isMyKnW_Xhqas7KvNFkl_GpquNiFbTg3X4UkINgBNfPnh1qsRBfjgjDlz0-5SzQdOuwUdll36SmSw0fN1TEOtNkpEImfM9no8srS62IJlgS7G47g69YGdIaz5HgNneoncjsCuWcmj2vo6jFOTA8Y_iv7qh7Cs",
@@ -1957,13 +1956,13 @@ JSON schema:
 
           <div className="flex items-center gap-3 border-l border-outline-variant dark:border-zinc-800 pl-6">
             <div className="text-right hidden sm:block">
-              <p className="font-label-md text-on-surface dark:text-white font-bold">Admin Sarah</p>
-              <p className="text-[10px] text-on-surface-variant dark:text-zinc-500 uppercase tracking-wider">Super Admin</p>
+              <p className="font-label-md text-on-surface dark:text-white font-bold">FoodLink Admin</p>
+              <p className="text-[10px] text-on-surface-variant dark:text-zinc-500 uppercase tracking-wider">FoodLink Admin</p>
             </div>
             <img 
-              alt="Administrator Profile" 
-              className="w-10 h-10 rounded-full border-2 border-primary-fixed object-cover bg-slate-200" 
-              src={AVATARS.sarah} 
+              alt="FoodLink Admin Profile" 
+              className="w-10 h-10 rounded-full border-2 border-primary-fixed object-contain bg-slate-100 p-1" 
+              src={logoImg} 
             />
           </div>
         </div>
