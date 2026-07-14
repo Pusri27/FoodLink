@@ -33,7 +33,7 @@ export default function App() {
     if (savedRole === "donor") return "donor-dashboard";
     if (savedRole === "recipient") return "marketplace-dashboard";
     if (savedRole === "admin") return "admin-dashboard";
-    return "home";
+    return "donor-dashboard";
   });
   const [currentUser, setCurrentUser] = useState(null); // { email, role, name }
   const [isLoadingAuth, setIsLoadingAuth] = useState(true);

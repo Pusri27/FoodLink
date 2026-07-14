@@ -117,7 +117,7 @@ function MarketplaceApp({ onLogout }) {
           .order('created_at', { ascending: false });
 
         if (dbRequests) {
-          setCustomRequests(dbRequests.map(r => ({
+          const mapped = dbRequests.map(r => ({
             id: r.id,
             itemName: r.item_name || r.request_text || 'Food Donation',
             category: r.category || 'General',
@@ -130,7 +130,14 @@ function MarketplaceApp({ onLogout }) {
             paymentMethod: r.payment_method || null,
             donorName: r.donor?.name || r.donor_name || 'Unknown Donor',
             listingId: r.listing_id,
-          })));
+          }));
+          setCustomRequests(mapped);
+
+          // Find the active claim (Pending, Pending Approval, Ready for Pickup, or Delivered)
+          const active = mapped.find(r => r.status === 'Pending' || r.status === 'Pending Approval' || r.status === 'Ready for Pickup' || r.status === 'Delivered');
+          if (active) {
+            setActiveClaim(active);
+          }
         }
 
         // 3.5 Fetch all claimed/reserved listing IDs (requests that are not rejected)
@@ -358,20 +365,30 @@ function MarketplaceApp({ onLogout }) {
           .eq('recipient_id', currentUser.id)
           .order('created_at', { ascending: false })
           .then(({ data }) => {
-            if (data) setCustomRequests(data.map(r => ({
-              id: r.id,
-              itemName: r.item_name || r.request_text || 'Food Donation',
-              category: r.category || 'General',
-              urgency: r.urgency || 'Medium',
-              quantity: r.quantity || 0,
-              quantityUnit: r.quantity_unit || 'lbs',
-              status: r.status || 'Pending',
-              instructions: r.notes || r.instructions || '',
-              date: r.created_at ? new Date(r.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '',
-              paymentMethod: r.payment_method || null,
-              donorName: r.donor?.name || r.donor_name || 'Unknown Donor',
-              listingId: r.listing_id,
-            })));
+            if (data) {
+              const mapped = data.map(r => ({
+                id: r.id,
+                itemName: r.item_name || r.request_text || 'Food Donation',
+                category: r.category || 'General',
+                urgency: r.urgency || 'Medium',
+                quantity: r.quantity || 0,
+                quantityUnit: r.quantity_unit || 'lbs',
+                status: r.status || 'Pending',
+                instructions: r.notes || r.instructions || '',
+                date: r.created_at ? new Date(r.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '',
+                paymentMethod: r.payment_method || null,
+                donorName: r.donor?.name || r.donor_name || 'Unknown Donor',
+                listingId: r.listing_id,
+              }));
+              setCustomRequests(mapped);
+
+              const active = mapped.find(r => r.status === 'Pending' || r.status === 'Pending Approval' || r.status === 'Ready for Pickup' || r.status === 'Delivered');
+              if (active) {
+                setActiveClaim(active);
+              } else {
+                setActiveClaim(null);
+              }
+            }
           });
       })
       .subscribe();
@@ -942,7 +959,11 @@ function MarketplaceApp({ onLogout }) {
                       <div className="absolute top-1/2 left-4 right-4 h-1 bg-surface-container-high dark:bg-inverse-surface/30 -translate-y-1/2 rounded-full z-0"></div>
                       {/* Active Progress Bar */}
                       <div className={`absolute top-1/2 left-4 h-1 bg-primary dark:bg-primary-fixed-dim -translate-y-1/2 rounded-full z-0 transition-all duration-500 ${
-                        activeClaim.status !== "Delivered" ? "w-1/2" : "w-full"
+                        activeClaim.status === "Pending" || activeClaim.status === "Pending Approval"
+                          ? "w-[10%]"
+                          : activeClaim.status === "Ready for Pickup"
+                          ? "w-1/2"
+                          : "w-full"
                       }`}></div>
                       
                       <div className="flex justify-between relative z-10">
@@ -957,26 +978,28 @@ function MarketplaceApp({ onLogout }) {
                         {/* Step 2 */}
                         <div className="flex flex-col items-center gap-2 w-24">
                           <div className={`w-10 h-10 rounded-full flex items-center justify-center shadow-sm ${
-                            activeClaim.status !== "Delivered"
+                            activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed"
                               ? "bg-primary dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed ring-4 ring-primary/20"
-                              : "bg-primary dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed"
+                              : "bg-surface dark:bg-inverse-surface border-2 border-outline-variant dark:border-outline/30 text-outline dark:text-outline-variant"
                           }`}>
-                            <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>storefront</span>
+                            <span className="material-symbols-outlined" style={{ fontVariationSettings: activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "'FILL' 1" : "'FILL' 0" }}>storefront</span>
                           </div>
-                          <span className="font-label-sm text-label-sm text-primary dark:text-primary-fixed-dim text-center font-medium">Ready</span>
+                          <span className={`font-label-sm text-label-sm text-center font-medium ${
+                            activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "text-primary dark:text-primary-fixed-dim" : "text-on-surface-variant dark:text-outline-variant"
+                          }`}>Ready</span>
                         </div>
                         
                         {/* Step 3 */}
                         <div className="flex flex-col items-center gap-2 w-24">
                           <div className={`w-10 h-10 rounded-full flex items-center justify-center shadow-sm ${
-                            activeClaim.status === "Delivered"
+                            activeClaim.status === "Delivered" || activeClaim.status === "Completed"
                               ? "bg-primary dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed ring-4 ring-primary/20"
                               : "bg-surface dark:bg-inverse-surface border-2 border-outline-variant dark:border-outline/30 text-outline dark:text-outline-variant"
                           }`}>
-                            <span className="material-symbols-outlined" style={{ fontVariationSettings: activeClaim.status === "Delivered" ? "'FILL' 1" : "'FILL' 0" }}>check_circle</span>
+                            <span className="material-symbols-outlined" style={{ fontVariationSettings: activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "'FILL' 1" : "'FILL' 0" }}>check_circle</span>
                           </div>
                           <span className={`font-label-sm text-label-sm text-center font-medium ${
-                            activeClaim.status === "Delivered" ? "text-primary dark:text-primary-fixed-dim" : "text-on-surface-variant dark:text-outline-variant"
+                            activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "text-primary dark:text-primary-fixed-dim" : "text-on-surface-variant dark:text-outline-variant"
                           }`}>Received</span>
                         </div>
                       </div>
@@ -988,47 +1011,82 @@ function MarketplaceApp({ onLogout }) {
                       <div className="flex flex-col gap-2.5">
                         
                         {/* Notification 1 */}
-                        <div className="flex items-center gap-2 text-body-md text-primary dark:text-primary-fixed-dim font-medium">
-                          <span className="material-symbols-outlined text-green-500 font-bold" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
+                        <div className={`flex items-center gap-2 text-body-md font-medium ${
+                          activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed"
+                            ? "text-primary dark:text-primary-fixed-dim"
+                            : "text-on-surface-variant dark:text-outline-variant"
+                        }`}>
+                          <span className={`material-symbols-outlined font-bold`} style={{ fontVariationSettings: activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "'FILL' 1" : "'FILL' 0" }}>
+                            {activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "check_circle" : "circle"}
+                          </span>
                           <span>Order accepted by restaurant</span>
                         </div>
                         
                         {/* Notification 2 */}
-                        <div className="flex items-center gap-2 text-body-md text-primary dark:text-primary-fixed-dim font-medium">
-                          <span className="material-symbols-outlined text-green-500 font-bold" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
+                        <div className={`flex items-center gap-2 text-body-md font-medium ${
+                          activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed"
+                            ? "text-primary dark:text-primary-fixed-dim"
+                            : "text-on-surface-variant dark:text-outline-variant"
+                        }`}>
+                          <span className={`material-symbols-outlined font-bold`} style={{ fontVariationSettings: activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "'FILL' 1" : "'FILL' 0" }}>
+                            {activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "check_circle" : "circle"}
+                          </span>
                           <span>Food is prepared and ready for pickup</span>
                         </div>
 
                         {/* Notification 3 / Rating Interface */}
                         {activeClaim.status !== "Delivered" ? (
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-primary-container/10 dark:bg-primary-fixed-dim/10 rounded-xl border border-primary/20 mt-1">
-                            <div className="flex items-center gap-2 text-body-md text-on-surface-variant dark:text-outline-variant">
-                              <span className="material-symbols-outlined text-outline dark:text-outline-variant">pending</span>
-                              <span>
-                                {activeClaim.paymentMethod === "Cash"
-                                  ? "Self-pickup required. Have you picked up the food and paid cash?"
-                                  : "Have you picked up the food? Please confirm below."}
-                              </span>
+                          activeClaim.status === "Pending" || activeClaim.status === "Pending Approval" ? (
+                            <div className="flex items-center gap-2 text-body-md text-on-surface-variant dark:text-outline-variant p-4 bg-surface-container rounded-xl border border-outline-variant/30 mt-1 font-medium">
+                              <span className="material-symbols-outlined animate-spin text-outline">sync</span>
+                              <span>Waiting for donor to approve and prepare the food...</span>
                             </div>
-                            <button
-                              onClick={() => {
-                                // Mark as Delivered
-                                const updatedReqs = customRequests.map((r) =>
-                                  r.id === activeClaim.id ? { ...r, status: "Delivered" } : r
-                                );
-                                setCustomRequests(updatedReqs);
-                                setActiveClaim({ ...activeClaim, status: "Delivered" });
-                                setToast({
-                                  message: "Order marked as Received! Please submit a rating to complete.",
-                                  type: "info"
-                                });
-                              }}
-                              className="font-label-md text-label-md bg-primary-container dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed hover:bg-primary/95 dark:hover:bg-primary-fixed-dim/95 px-5 py-2.5 rounded-full transition-all active:scale-95 font-semibold shadow-md shrink-0 flex items-center gap-1.5"
-                            >
-                              <span className="material-symbols-outlined text-[18px]">done</span>
-                              Confirm Pickup
-                            </button>
-                          </div>
+                          ) : (
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-primary-container/10 dark:bg-primary-fixed-dim/10 rounded-xl border border-primary/20 mt-1">
+                              <div className="flex items-center gap-2 text-body-md text-on-surface-variant dark:text-outline-variant">
+                                <span className="material-symbols-outlined text-outline dark:text-outline-variant">pending</span>
+                                <span>
+                                  {activeClaim.paymentMethod === "Cash"
+                                    ? "Self-pickup required. Have you picked up the food and paid cash?"
+                                    : "Have you picked up the food? Please confirm below."}
+                                </span>
+                              </div>
+                              <button
+                                onClick={async () => {
+                                  try {
+                                    // Mark as Delivered in database
+                                    const { error } = await supabase
+                                      .from('requests')
+                                      .update({ status: 'Delivered' })
+                                      .eq('id', activeClaim.id);
+
+                                    if (error) {
+                                      console.error("Failed to mark as delivered:", error);
+                                      setToast({ message: "Failed to update status in database: " + error.message, type: "error" });
+                                      return;
+                                    }
+
+                                    const updatedReqs = customRequests.map((r) =>
+                                      r.id === activeClaim.id ? { ...r, status: "Delivered" } : r
+                                    );
+                                    setCustomRequests(updatedReqs);
+                                    setActiveClaim({ ...activeClaim, status: "Delivered" });
+                                    setToast({
+                                      message: "Order marked as Received! Please submit a rating to complete.",
+                                      type: "info"
+                                    });
+                                  } catch (err) {
+                                    console.error("Failed to update request:", err);
+                                    setToast({ message: "Connection failed.", type: "error" });
+                                  }
+                                }}
+                                className="font-label-md text-label-md bg-primary-container dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed hover:bg-primary/95 dark:hover:bg-primary-fixed-dim/95 px-5 py-2.5 rounded-full transition-all active:scale-95 font-semibold shadow-md shrink-0 flex items-center gap-1.5"
+                              >
+                                <span className="material-symbols-outlined text-[18px]">done</span>
+                                Confirm Pickup
+                              </button>
+                            </div>
+                          )
                         ) : (
                           <div className="flex flex-col gap-4 p-5 bg-yellow-500/5 dark:bg-yellow-500/10 rounded-xl border border-yellow-500/20 mt-1 animate-fade-in">
                             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -1082,18 +1140,48 @@ function MarketplaceApp({ onLogout }) {
                               <button
                                 type="button"
                                 disabled={ratingStars === 0}
-                                onClick={() => {
-                                  // Submit Rating & Clear Active Claim
-                                  const updatedReqs = customRequests.map((r) =>
-                                    r.id === activeClaim.id ? { ...r, status: "Delivered" } : r
-                                  );
-                                  setCustomRequests(updatedReqs);
-                                  setActiveClaim(null); // Hide active claims panel!
-                                  setRatingStars(0);
-                                  setToast({
-                                    message: `Thank you! Order has been successfully completed and rated ${ratingStars} stars.`,
-                                    type: "success"
-                                  });
+                                onClick={async () => {
+                                  try {
+                                    // Update status to 'Completed' in database
+                                    const { error } = await supabase
+                                      .from('requests')
+                                      .update({ 
+                                        status: 'Completed',
+                                        completed_at: new Date().toISOString()
+                                      })
+                                      .eq('id', activeClaim.id);
+
+                                    if (error) {
+                                      console.error("Failed to complete request:", error);
+                                      setToast({ message: "Failed to complete request in database: " + error.message, type: "error" });
+                                      return;
+                                    }
+
+                                    // Insert review if rating exists
+                                    if (ratingStars > 0) {
+                                      await supabase.from('reviews').insert([{
+                                        name: activeClaim.donorName,
+                                        role: 'donor',
+                                        type: 'donor',
+                                        rating: ratingStars,
+                                        text: `Rated ${ratingStars} stars by recipient.`
+                                      }]);
+                                    }
+
+                                    const updatedReqs = customRequests.map((r) =>
+                                      r.id === activeClaim.id ? { ...r, status: "Completed" } : r
+                                    );
+                                    setCustomRequests(updatedReqs);
+                                    setActiveClaim(null); // Hide active claims panel!
+                                    setRatingStars(0);
+                                    setToast({
+                                      message: `Thank you! Order has been successfully completed and rated ${ratingStars} stars.`,
+                                      type: "success"
+                                    });
+                                  } catch (err) {
+                                    console.error("Failed to complete request:", err);
+                                    setToast({ message: "Connection failed.", type: "error" });
+                                  }
                                 }}
                                 className={`font-label-md text-label-md px-6 py-2.5 rounded-full font-semibold transition-all shadow-md active:scale-95 flex items-center gap-1.5 ${
                                   ratingStars === 0

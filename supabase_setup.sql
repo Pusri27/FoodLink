@@ -376,6 +376,19 @@ CREATE POLICY "Donors can manage own listings" ON public.donor_listings
   USING (donor_id = auth.uid() OR public.is_admin())
   WITH CHECK (donor_id = auth.uid());
 
+-- Allow all authenticated users (recipients) to view listings
+DROP POLICY IF EXISTS "Anyone can view listings" ON public.donor_listings;
+CREATE POLICY "Anyone can view listings" ON public.donor_listings
+  FOR SELECT TO authenticated
+  USING (true);
+
+-- Allow all authenticated users to update listings status (e.g. set to 'Pending Pickup' when claiming)
+DROP POLICY IF EXISTS "Anyone can update listings" ON public.donor_listings;
+CREATE POLICY "Anyone can update listings" ON public.donor_listings
+  FOR UPDATE TO authenticated
+  USING (true)
+  WITH CHECK (true);
+
 -- Add donor_listings to realtime
 DO $$
 BEGIN
@@ -398,6 +411,8 @@ END $$;
 CREATE TABLE IF NOT EXISTS public.requests (
   id TEXT PRIMARY KEY,
   donor_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
+  recipient_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
+  listing_id TEXT REFERENCES public.donor_listings(id) ON DELETE SET NULL,
   -- Requester info
   organization TEXT NOT NULL,
   location TEXT,
@@ -419,11 +434,24 @@ CREATE TABLE IF NOT EXISTS public.requests (
 
 ALTER TABLE public.requests ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS "Donors can manage own requests" ON public.requests;
-CREATE POLICY "Donors can manage own requests" ON public.requests
+-- Allow donors to manage requests submitted to them
+DROP POLICY IF EXISTS "Donors can view and update own requests" ON public.requests;
+CREATE POLICY "Donors can view and update own requests" ON public.requests
   FOR ALL TO authenticated
   USING (donor_id = auth.uid() OR public.is_admin())
-  WITH CHECK (donor_id = auth.uid());
+  WITH CHECK (donor_id = auth.uid() OR public.is_admin());
+
+-- Allow recipients to view their own requests
+DROP POLICY IF EXISTS "Recipients can view own requests" ON public.requests;
+CREATE POLICY "Recipients can view own requests" ON public.requests
+  FOR SELECT TO authenticated
+  USING (recipient_id = auth.uid() OR public.is_admin());
+
+-- Allow recipients to insert requests
+DROP POLICY IF EXISTS "Recipients can insert requests" ON public.requests;
+CREATE POLICY "Recipients can insert requests" ON public.requests
+  FOR INSERT TO authenticated
+  WITH CHECK (recipient_id = auth.uid());
 
 -- Add requests to realtime publication
 DO $$
