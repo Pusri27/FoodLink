@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { supabase } from '../../supabaseClient';
+import Footer from '../../components/Footer';
 
 const mapDBListingToState = (dbListing) => ({
   id: dbListing.id.startsWith('#') ? dbListing.id : `#${dbListing.id}`,
@@ -3012,16 +3013,7 @@ function DonorApp({ onLogout }) {
         </main>
 
         {/* Global Enterprise Footer */}
-        <footer className="w-full py-12 px-margin-desktop flex flex-col md:flex-row justify-between items-center gap-base bg-inverse-surface mt-auto relative z-10 font-body-md text-body-md text-surface-variant">
-          <div className="font-headline-lg text-headline-lg font-bold text-on-primary">FoodLink</div>
-          <div className="flex flex-wrap items-center gap-6">
-            <a className="text-surface-variant hover:text-primary-fixed transition-colors" href="#">Privacy Policy</a>
-            <a className="text-surface-variant hover:text-primary-fixed transition-colors" href="#">Terms of Service</a>
-            <a className="text-surface-variant hover:text-primary-fixed transition-colors" href="#">Sustainability Report</a>
-            <a className="text-surface-variant hover:text-primary-fixed transition-colors" href="#">Contact Us</a>
-          </div>
-          <div className="text-surface-variant">© 2024 FoodLink. Empowering zero-waste logistics.</div>
-        </footer>
+        <Footer />
 
       </div>
 

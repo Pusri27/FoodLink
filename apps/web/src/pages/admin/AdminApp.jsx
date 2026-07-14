@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../../supabaseClient';
+import Footer from '../../components/Footer';
 import { createClient } from '@supabase/supabase-js';
 
 
@@ -2737,17 +2738,7 @@ JSON schema:
 
             </div>
 
-            <footer className="mt-12 border-t border-outline-variant dark:border-zinc-800 pt-6 flex flex-col md:flex-row justify-between items-center text-xs text-on-surface-variant dark:text-zinc-500 gap-4">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-primary dark:text-emerald-400">FoodLink Inc</span>
-                <span>• © 2026 Admin Panel v4.2.1</span>
-              </div>
-              <div className="flex gap-4">
-                <a className="hover:underline" href="#help">Documentation</a>
-                <a className="hover:underline" href="#privacy">Privacy Terms</a>
-                <a className="hover:underline" href="#contact">Contact Support</a>
-              </div>
-            </footer>
+            <Footer />
           </div>
         )}
 

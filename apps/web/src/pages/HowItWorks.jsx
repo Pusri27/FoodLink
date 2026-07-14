@@ -123,10 +123,10 @@ export default function HowItWorksPage({ setCurrentPage }) {
               Read our detailed API documentation or contact our support team for enterprise integration.
             </p>
             <button 
-              onClick={() => setCurrentPage("resources")}
+              onClick={() => setCurrentPage("contact-us")}
               className="inline-flex items-center font-label-md text-label-md text-primary hover:text-emerald-700 font-semibold cursor-pointer"
             >
-              View Documentation <span className="material-symbols-outlined ml-1 text-[18px]">arrow_forward</span>
+              Contact Us <span className="material-symbols-outlined ml-1 text-[18px]">arrow_forward</span>
             </button>
           </div>
           {/* Decorative background elements */}

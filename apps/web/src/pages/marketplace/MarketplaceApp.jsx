@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { MarketplaceSidebar, MarketplaceMobileNav } from "./components/MarketplaceNav";
 import { supabase } from "../../supabaseClient";
+import Footer from "../../components/Footer";
 
 import { BentoCards } from "./components/BentoCards";
 import { SurplusCard } from "./components/SurplusCard";
@@ -1102,6 +1103,7 @@ function MarketplaceApp({ onLogout }) {
           )}
 
         </div>
+        <Footer />
       </main>
 
       {/* Request Pickup dialog Modal */}

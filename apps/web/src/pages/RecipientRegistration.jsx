@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { supabase } from "../supabaseClient";
 import recipientRegIllustration from "../recipient_reg_illustration.png";
+import Footer from "../components/Footer";
 const ALL_COUNTRY_CODES = [
   { code: "+62", flag: "🇮🇩", name: "Indonesia" },
   { code: "+1", flag: "🇺🇸", name: "United States/Canada" },
@@ -600,38 +601,7 @@ const RecipientRegistrationPage = ({ setCurrentPage }) => {
       </main>
 
       {/* Footer */}
-      <footer className="w-full py-12 bg-surface-container-lowest border-t border-outline-variant mt-20">
-        <div className="flex flex-col md:flex-row justify-between items-center px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto gap-8">
-          <div className="text-center md:text-left">
-            <div className="font-headline-xl text-headline-xl font-bold text-primary mb-2">
-              FoodLink
-            </div>
-            <p className="text-on-surface-variant text-body-md">
-              © 2026 FoodLink. Connecting communities, preventing waste.
-            </p>
-          </div>
-          <div className="flex flex-wrap justify-center gap-6">
-            <a
-              href="#"
-              className="text-on-surface-variant hover:text-primary transition-colors text-body-md"
-            >
-              Privacy Policy
-            </a>
-            <a
-              href="#"
-              className="text-on-surface-variant hover:text-primary transition-colors text-body-md"
-            >
-              Terms of Service
-            </a>
-            <a
-              href="#"
-              className="text-on-surface-variant hover:text-primary transition-colors text-body-md"
-            >
-              Contact Support
-            </a>
-          </div>
-        </div>
-      </footer>
+      <Footer />
 
       {/* Custom Toast Notification Component */}
       {toast.show && (

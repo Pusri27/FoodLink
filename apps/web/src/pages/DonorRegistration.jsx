@@ -1,6 +1,7 @@
 import React, { useState, useRef } from "react";
 import { supabase } from "../supabaseClient";
 import donorRegIllustration from "../donor_reg_illustration.png";
+import Footer from "../components/Footer";
 
 const DonorRegistrationPage = ({ setCurrentPage }) => {
   const [currentStep, setCurrentStep] = useState(1);
@@ -882,44 +883,7 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
       </main>
 
       {/* Footer */}
-      <footer className="w-full py-12 bg-surface-container-lowest border-t border-outline-variant">
-        <div className="flex flex-col md:flex-row justify-between items-center px-margin-mobile md:px-margin-desktop max-w-container-max mx-auto gap-8">
-          <div className="flex flex-col items-center md:items-start gap-2">
-            <span className="font-headline-xl text-headline-xl font-bold text-primary">
-              FoodLink
-            </span>
-            <p className="font-body-md text-body-md text-on-surface-variant">
-              © 2024 FoodLink. Delivering dignity through logistics.
-            </p>
-          </div>
-          <div className="flex flex-wrap justify-center gap-6">
-            <a
-              href="#"
-              className="font-body-md text-body-md text-on-surface-variant hover:text-primary transition-colors"
-            >
-              Privacy Policy
-            </a>
-            <a
-              href="#"
-              className="font-body-md text-body-md text-on-surface-variant hover:text-primary transition-colors"
-            >
-              Terms of Service
-            </a>
-            <a
-              href="#"
-              className="font-body-md text-body-md text-on-surface-variant hover:text-primary transition-colors"
-            >
-              CSR Report
-            </a>
-            <a
-              href="#"
-              className="font-body-md text-body-md text-on-surface-variant hover:text-primary transition-colors"
-            >
-              Contact Support
-            </a>
-          </div>
-        </div>
-      </footer>
+      <Footer />
 
       {/* Custom Toast Notification Component */}
       {toast.show && (
