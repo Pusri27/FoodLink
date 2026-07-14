@@ -756,8 +756,8 @@ export default function ImpactPage({ setCurrentPage }) {
               <span className="material-symbols-outlined text-sm">arrow_forward</span>
             </button>
             <button 
-              onClick={() => setCurrentPage("resources")}
-              className="bg-transparent border border-on-primary/30 text-on-primary font-label-md py-3 px-8 rounded-full hover:bg-white/10 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.95] transition-all duration-200 font-semibold cursor-pointer"
+              disabled
+              className="bg-transparent border border-on-primary/30 text-on-primary font-label-md py-3 px-8 rounded-full opacity-50 cursor-not-allowed font-semibold"
             >
               View Detailed Report
             </button>

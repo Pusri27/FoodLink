@@ -27,11 +27,6 @@ export default function AboutUsPage() {
               className="object-cover w-full h-full absolute inset-0 opacity-40 mix-blend-luminosity" 
               src={aboutIllustration}
             />
-            <div className="relative z-10 text-center">
-              <span className="material-symbols-outlined text-[64px] text-primary" style={{ fontVariationSettings: "'FILL' 0" }}>
-                local_shipping
-              </span>
-            </div>
           </div>
         </div>
       </section>

@@ -263,7 +263,7 @@ export default function App() {
       )}
 
       {/* Footer hanya di halaman publik */}
-      {showHeader && !isDashboard && <Footer />}
+      {showHeader && !isDashboard && <Footer setCurrentPage={setCurrentPage} />}
     </>
   );
 }

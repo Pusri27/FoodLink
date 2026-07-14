@@ -196,7 +196,7 @@ export default function ResourcesPage() {
   const [activeFilter, setActiveFilter] = useState("All");
   const [email, setEmail] = useState("");
   const [isSubscribed, setIsSubscribed] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(4);
+  const [showAllArticles, setShowAllArticles] = useState(false);
   const [selectedArticle, setSelectedArticle] = useState(null);
   const [sortBy, setSortBy] = useState("newest");
 
@@ -544,8 +544,9 @@ export default function ResourcesPage() {
     }
   });
 
-  // If filter is "All Topics", show the full list ("buatkan agar penuh"). Otherwise slice by pagination count.
-  const displayedArticles = activeFilter === "All" ? sortedArticles : sortedArticles.slice(0, visibleCount);
+  // Slice articles based on showAllArticles toggle state
+  const limit = showAllArticles ? sortedArticles.length : 6;
+  const displayedArticles = sortedArticles.slice(0, limit);
 
   // Detail View of a single selected article
   if (selectedArticle) {
@@ -689,7 +690,7 @@ export default function ResourcesPage() {
                   className={`px-4 py-1.5 rounded-full font-label-sm text-label-sm border border-outline-variant hover:bg-surface-variant transition-colors flex items-center gap-1.5 cursor-pointer ${activeFilter === f.key ? "bg-surface-container-high text-primary font-semibold border-primary/20" : "bg-surface text-on-surface-variant"}`}
                   onClick={() => {
                     setActiveFilter(f.key);
-                    setVisibleCount(4);
+                    setShowAllArticles(false);
                   }}
                 >
                   {f.icon && (
@@ -731,10 +732,10 @@ export default function ResourcesPage() {
                 <article
                   key={article.id || article.title}
                   onClick={() => handleArticleClick(article)}
-                  className={`${article.colSpan} bg-white rounded-2xl border border-outline-variant shadow-level-2 overflow-hidden hover:-translate-y-1 transition-transform group cursor-pointer flex flex-col h-full`}
+                  className="lg:col-span-4 bg-white rounded-2xl border border-outline-variant shadow-level-2 overflow-hidden hover:-translate-y-1 transition-all duration-300 group cursor-pointer flex flex-col h-full"
                 >
-                  <div className="p-6 md:p-8 flex flex-col h-full justify-between">
-                    <div className="mb-6">
+                  <div className="p-6 md:p-8 flex flex-col flex-grow justify-between">
+                    <div>
                       <div
                         className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-label-sm text-label-sm mb-4 ${article.tagClass}`}
                       >
@@ -743,14 +744,14 @@ export default function ResourcesPage() {
                         </span>{" "}
                         {article.category}
                       </div>
-                      <h3 className="font-headline-lg text-headline-lg text-on-surface mb-3 group-hover:text-primary transition-colors">
+                      <h3 className="font-headline-sm text-headline-sm text-on-surface mb-3 group-hover:text-primary transition-colors font-bold line-clamp-2">
                         {article.title}
                       </h3>
-                      <p className="font-body-md text-body-md text-on-surface-variant">
+                      <p className="font-body-sm text-body-sm text-on-surface-variant line-clamp-3">
                         {article.description}
                       </p>
                     </div>
-                    <div className="flex items-center justify-between mt-auto pt-4 border-t border-outline-variant">
+                    <div className="flex items-center justify-between mt-6 pt-4 border-t border-outline-variant">
                       <div className="flex items-center gap-3 font-label-sm text-label-sm text-on-surface-variant">
                         <span className="flex items-center gap-1">
                           <span className="material-symbols-outlined text-[14px]">visibility</span>
@@ -770,28 +771,30 @@ export default function ResourcesPage() {
                 <article
                   key={article.id || article.title}
                   onClick={() => handleArticleClick(article)}
-                  className={`${article.colSpan} bg-surface-container-low rounded-2xl border border-outline-variant shadow-level-2 overflow-hidden hover:-translate-y-1 transition-transform group cursor-pointer flex flex-col sm:flex-row h-full`}
+                  className="lg:col-span-4 bg-surface-container-low rounded-2xl border border-outline-variant shadow-level-2 overflow-hidden hover:-translate-y-1 transition-all duration-300 group cursor-pointer flex flex-col h-full"
                 >
-                  <div className="sm:w-2/5 h-48 sm:h-auto overflow-hidden bg-primary/10 relative flex items-center justify-center">
-                    <span className="material-symbols-outlined text-[80px] text-primary opacity-50 group-hover:scale-110 transition-transform duration-500">
+                  <div className="w-full h-48 overflow-hidden bg-primary/10 relative flex items-center justify-center">
+                    <span className="material-symbols-outlined text-[64px] text-primary opacity-50 group-hover:scale-110 transition-transform duration-500">
                       restaurant
                     </span>
-                  </div>
-                  <div className="sm:w-3/5 p-6 md:p-8 flex flex-col justify-center">
                     <div
-                      className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-label-sm text-label-sm mb-4 w-fit ${article.tagClass}`}
+                      className={`absolute top-4 left-4 backdrop-blur px-3 py-1 rounded-full font-label-sm text-label-sm flex items-center gap-1 ${article.tagClass}`}
                     >
                       <span className="material-symbols-outlined text-[14px]">
                         {article.tagIcon}
                       </span>{" "}
-                      {article.tagLabel}
+                      {article.tagLabel || article.category}
                     </div>
-                    <h3 className="font-headline-lg text-headline-lg text-on-surface mb-3 group-hover:text-primary transition-colors">
-                      {article.title}
-                    </h3>
-                    <p className="font-body-md text-body-md text-on-surface-variant mb-6 flex-grow">
-                      {article.description}
-                    </p>
+                  </div>
+                  <div className="p-6 flex flex-col flex-grow justify-between">
+                    <div>
+                      <h3 className="font-headline-sm text-headline-sm text-on-surface mb-3 group-hover:text-primary transition-colors font-bold line-clamp-2">
+                        {article.title}
+                      </h3>
+                      <p className="font-body-sm text-body-sm text-on-surface-variant mb-6 line-clamp-3">
+                        {article.description}
+                      </p>
+                    </div>
                     <div className="flex items-center justify-between mt-auto pt-4 border-t border-outline-variant">
                       <div className="flex items-center gap-3 font-label-sm text-label-sm text-on-surface-variant">
                         <span className="flex items-center gap-1">
@@ -811,9 +814,9 @@ export default function ResourcesPage() {
               <article
                 key={article.id || article.title}
                 onClick={() => handleArticleClick(article)}
-                className={`${article.colSpan} bg-white rounded-2xl border border-outline-variant shadow-level-2 overflow-hidden hover:-translate-y-1 transition-transform group cursor-pointer flex flex-col sm:flex-row h-full`}
+                className="lg:col-span-4 bg-white rounded-2xl border border-outline-variant shadow-level-2 overflow-hidden hover:-translate-y-1 transition-all duration-300 group cursor-pointer flex flex-col h-full"
               >
-                <div className="sm:w-1/2 h-48 sm:h-auto overflow-hidden bg-surface-container-low relative">
+                <div className="w-full h-48 overflow-hidden bg-surface-container-low relative">
                   <img
                     alt={article.title}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -828,13 +831,15 @@ export default function ResourcesPage() {
                     {article.category}
                   </div>
                 </div>
-                <div className="sm:w-1/2 p-6 md:p-8 flex flex-col justify-center bg-white">
-                  <h3 className="font-headline-lg text-headline-lg text-on-surface mb-3 group-hover:text-primary transition-colors">
-                    {article.title}
-                  </h3>
-                  <p className="font-body-md text-body-md text-on-surface-variant mb-6 flex-grow">
-                    {article.description}
-                  </p>
+                <div className="p-6 flex flex-col flex-grow justify-between">
+                  <div>
+                    <h3 className="font-headline-sm text-headline-sm text-on-surface mb-3 group-hover:text-primary transition-colors font-bold line-clamp-2">
+                      {article.title}
+                    </h3>
+                    <p className="font-body-sm text-body-sm text-on-surface-variant mb-6 line-clamp-3">
+                      {article.description}
+                    </p>
+                  </div>
                   <div className="flex items-center justify-between mt-auto pt-4 border-t border-outline-variant">
                     <div className="flex items-center gap-3 font-label-sm text-label-sm text-on-surface-variant">
                       <span className="flex items-center gap-1">
@@ -852,14 +857,23 @@ export default function ResourcesPage() {
           })}
         </div>
 
-        {activeFilter !== "All" && visibleCount < filteredArticles.length && (
+        {sortedArticles.length > 6 && (
           <div className="mt-12 flex justify-center">
             <button 
-              onClick={() => setVisibleCount(prev => prev + 4)}
-              className="font-label-md text-label-md px-6 py-3 rounded-full border-2 border-primary text-primary hover:bg-primary/5 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center gap-2 cursor-pointer"
+              onClick={() => setShowAllArticles(prev => !prev)}
+              className="font-label-md text-label-md px-6 py-3 rounded-full border-2 border-primary text-primary hover:bg-primary/5 hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center gap-2 cursor-pointer font-semibold shadow-sm"
             >
-              Load More Articles{" "}
-              <span className="material-symbols-outlined">expand_more</span>
+              {showAllArticles ? (
+                <>
+                  See Less Articles{" "}
+                  <span className="material-symbols-outlined">expand_less</span>
+                </>
+              ) : (
+                <>
+                  See More Articles{" "}
+                  <span className="material-symbols-outlined">expand_more</span>
+                </>
+              )}
             </button>
           </div>
         )}
