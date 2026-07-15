@@ -17,6 +17,8 @@ import LoginPage from "./pages/Login";
 import RegisterPage from "./pages/Register";
 import DonorRegistrationPage from "./pages/DonorRegistration";
 import RecipientRegistrationPage from "./pages/RecipientRegistration";
+import ForgotPasswordPage from "./pages/ForgotPassword";
+import ResetPasswordPage from "./pages/ResetPassword";
 import DonorApp from "./pages/donor/DonorApp";
 import MarketplaceApp from "./pages/marketplace/MarketplaceApp";
 import AdminApp from "./pages/admin/AdminApp";
@@ -24,7 +26,18 @@ import PendingVerificationPage from "./pages/PendingVerification";
 import SkeletonDashboard from "./components/Skeleton";
 
 // Pages yang tidak perlu Header/Footer
-const FULL_PAGE_ROUTES = ["login", "register", "register-donor", "register-recipient", "donor-dashboard", "marketplace-dashboard", "admin-dashboard", "pending-verification"];
+const FULL_PAGE_ROUTES = [
+  "login",
+  "register",
+  "register-donor",
+  "register-recipient",
+  "forgot-password",
+  "reset-password",
+  "donor-dashboard",
+  "marketplace-dashboard",
+  "admin-dashboard",
+  "pending-verification"
+];
 
 
 export default function App() {
@@ -62,6 +75,9 @@ export default function App() {
     // Check active session on mount
     const checkSession = async () => {
       try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const isResetFlow = urlParams.get("reset") === "true" || window.location.hash.includes("type=recovery") || urlParams.get("type") === "recovery";
+
         const { data: { session } } = await supabase.auth.getSession();
         if (session?.user) {
           const { data: profile, error } = await supabase
@@ -88,7 +104,10 @@ export default function App() {
             };
             setCurrentUser(user);
             localStorage.setItem("foodlink_user_role", profile.role);
-            if (profile.status === "Pending Verification") {
+            
+            if (isResetFlow) {
+              setCurrentPage("reset-password");
+            } else if (profile.status === "Pending Verification") {
               setCurrentPage("pending-verification");
             } else if (profile.role === "donor") {
               setCurrentPage("donor-dashboard");
@@ -105,10 +124,14 @@ export default function App() {
             setCurrentPage("home");
           }
         } else {
-          // No active auth session, clear role and redirect to home
+          // No active auth session, clear role and redirect
           localStorage.removeItem("foodlink_user_role");
           setCurrentUser(null);
-          setCurrentPage("home");
+          if (isResetFlow) {
+            setCurrentPage("reset-password");
+          } else {
+            setCurrentPage("home");
+          }
         }
       } catch (err) {
         console.error("Error checking session:", err);
@@ -117,6 +140,15 @@ export default function App() {
       }
     };
     checkSession();
+  }, []);
+
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setCurrentPage("reset-password");
+      }
+    });
+    return () => subscription.unsubscribe();
   }, []);
 
   // Scroll to top of the page on route/page change
@@ -232,6 +264,12 @@ export default function App() {
       )}
       {currentPage === "register-recipient" && (
         <RecipientRegistrationPage setCurrentPage={setCurrentPage} onLogin={handleLogin} />
+      )}
+      {currentPage === "forgot-password" && (
+        <ForgotPasswordPage setCurrentPage={setCurrentPage} />
+      )}
+      {currentPage === "reset-password" && (
+        <ResetPasswordPage setCurrentPage={setCurrentPage} />
       )}
 
       {/* ── DASHBOARDS ── */}

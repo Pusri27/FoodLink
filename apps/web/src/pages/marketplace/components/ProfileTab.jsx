@@ -160,11 +160,15 @@ export function ProfileTab({ currentProfile, setCurrentProfile, currentUser, set
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Left Side: Avatar Panel */}
         <div className="bg-surface dark:bg-inverse-surface/10 shadow-level-2 border border-outline-variant dark:border-outline/30 rounded-xl p-8 flex flex-col items-center justify-center text-center">
-          <div className="relative group w-32 h-32 rounded-full overflow-hidden border-2 border-primary dark:border-primary-fixed-dim bg-white mb-6">
+          <div className={`relative group w-32 h-32 rounded-full overflow-hidden flex items-center justify-center mb-6 ${
+            avatarPreview === "/src/logo.png" 
+              ? "border-0 bg-transparent" 
+              : "border-2 border-primary dark:border-primary-fixed-dim bg-white"
+          }`}>
             <img
               src={avatarPreview}
               alt="Profile Avatar"
-              className="w-full h-full object-cover"
+              className={avatarPreview === "/src/logo.png" ? "w-28 h-28 object-contain" : "w-full h-full object-cover"}
             />
             <label className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex flex-col items-center justify-center cursor-pointer text-white">
               <span className="material-symbols-outlined text-2xl mb-1">photo_camera</span>

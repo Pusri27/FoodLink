@@ -111,6 +111,40 @@ const DEFAULT_REVIEWS = [
   }
 ];
 
+const cleanReviewText = (text, rating) => {
+  if (!text) return "";
+  let cleaned = text.replace(/\[[^\]]+\]/g, "").trim();
+  if (/rated pickup experience/i.test(cleaned)) {
+    if (rating <= 2) {
+      cleaned = `Reported issues with the food rescue pickup coordination (rated ${rating} star${rating === 1 ? '' : 's'}).`;
+    } else {
+      cleaned = `Completed the food rescue pickup and rated the logistics experience ${rating} stars.`;
+    }
+  } else if (/rated \d+ stars by recipient/i.test(cleaned)) {
+    if (rating <= 2) {
+      cleaned = `Delivery completed, but rated ${rating} star${rating === 1 ? '' : 's'} by the recipient.`;
+    } else {
+      cleaned = `Successfully completed the delivery. The recipient rated the experience ${rating} stars.`;
+    }
+  }
+  return cleaned || "Great platform! Very smooth logistics and delivery coordination.";
+};
+
+const getReviewerType = (rev) => {
+  const roleLower = (rev.role || "").toLowerCase();
+  if (
+    roleLower.includes("recipient") || 
+    roleLower.includes("shelter") || 
+    roleLower.includes("kitchen") || 
+    roleLower.includes("community") ||
+    roleLower.includes("panti") ||
+    roleLower.includes("yayasan")
+  ) {
+    return "recipient";
+  }
+  return (rev.type || "").toLowerCase() === "recipient" ? "recipient" : "donor";
+};
+
 export default function ImpactPage({ setCurrentPage }) {
   const [reviews, setReviews] = useState(DEFAULT_REVIEWS);
   const [showAllReviews, setShowAllReviews] = useState(false);
@@ -281,7 +315,7 @@ export default function ImpactPage({ setCurrentPage }) {
       try {
         const map = window.L.map('leaflet-map', {
           zoomControl: true,
-          attributionControl: true
+          attributionControl: false
         }).setView([20, 0], 2);
 
         window.L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
@@ -695,20 +729,24 @@ export default function ImpactPage({ setCurrentPage }) {
                     ))}
                   </div>
                   <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
-                    rev.type === 'donor' 
+                    getReviewerType(rev) === 'donor' 
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' 
                       : 'bg-sky-50 text-sky-700 border border-sky-100'
                   }`}>
-                    {rev.type === 'donor' ? 'Donor' : 'Recipient'}
+                    {getReviewerType(rev) === 'donor' ? 'Donor' : 'Recipient'}
                   </span>
                 </div>
-                <p className="text-sm text-on-surface-variant mb-6 italic">
-                  "{rev.text}"
+                <p className="text-sm text-on-surface-variant mb-6 italic break-words">
+                  "{cleanReviewText(rev.text, rev.rating)}"
                 </p>
               </div>
 
               <div className="flex items-center gap-3 border-t border-slate-50 pt-4 mt-auto">
-                <div className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center text-primary-fixed-dim">
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center border ${
+                  getReviewerType(rev) === 'donor'
+                    ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
+                    : 'bg-sky-50 text-sky-600 border-sky-100'
+                }`}>
                   <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>
                     account_circle
                   </span>
@@ -722,24 +760,34 @@ export default function ImpactPage({ setCurrentPage }) {
           ))}
         </div>
 
-        {reviews.length > 6 && !showAllReviews && (
+        {reviews.length > 6 && (
           <div className="flex justify-center mt-10">
-            <button 
-              onClick={() => setShowAllReviews(true)}
-              className="font-label-md text-label-md bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white px-6 py-3 rounded-full hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 ease-out flex items-center justify-center gap-2 shadow-sm hover:shadow-md cursor-pointer font-semibold"
-            >
-              <span className="material-symbols-outlined text-[18px]">expand_more</span>
-              See More Reviews and Feedback
-            </button>
+            {showAllReviews ? (
+              <button 
+                onClick={() => setShowAllReviews(false)}
+                className="font-label-md text-label-md bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white px-6 py-3 rounded-full hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 ease-out flex items-center justify-center gap-2 shadow-sm hover:shadow-md cursor-pointer font-semibold"
+              >
+                <span className="material-symbols-outlined text-[18px]">expand_less</span>
+                See Less Reviews and Feedback
+              </button>
+            ) : (
+              <button 
+                onClick={() => setShowAllReviews(true)}
+                className="font-label-md text-label-md bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white px-6 py-3 rounded-full hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 ease-out flex items-center justify-center gap-2 shadow-sm hover:shadow-md cursor-pointer font-semibold"
+              >
+                <span className="material-symbols-outlined text-[18px]">expand_more</span>
+                See More Reviews and Feedback
+              </button>
+            )}
           </div>
         )}
       </section>
 
       {/* CTA Section */}
-      <section className="bg-primary rounded-2xl p-12 text-center text-on-primary relative overflow-hidden shadow-level-2">
+      <section className="bg-primary rounded-2xl p-12 text-center text-on-primary relative overflow-hidden shadow-level-2 hover:-translate-y-1 hover:shadow-xl transition-all duration-300 group">
         {/* Decorative background elements */}
-        <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/4"></div>
-        <div className="absolute bottom-0 left-0 w-48 h-48 bg-primary-container/20 rounded-full blur-2xl translate-y-1/3 -translate-x-1/4"></div>
+        <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/4 group-hover:scale-110 transition-transform duration-700"></div>
+        <div className="absolute bottom-0 left-0 w-48 h-48 bg-primary-container/20 rounded-full blur-2xl translate-y-1/3 -translate-x-1/4 group-hover:scale-110 transition-transform duration-700"></div>
         <div className="relative z-10 max-w-2xl mx-auto">
           <h2 className="font-display-lg-mobile md:font-headline-xl text-headline-xl mb-4 text-on-primary">
             Ready to multiply your impact?
@@ -756,8 +804,7 @@ export default function ImpactPage({ setCurrentPage }) {
               <span className="material-symbols-outlined text-sm">arrow_forward</span>
             </button>
             <button 
-              disabled
-              className="bg-transparent border border-on-primary/30 text-on-primary font-label-md py-3 px-8 rounded-full opacity-50 cursor-not-allowed font-semibold"
+              className="bg-transparent border border-white hover:bg-white/10 text-white font-label-md py-3 px-8 rounded-full transition-all duration-200 font-semibold cursor-pointer"
             >
               View Detailed Report
             </button>

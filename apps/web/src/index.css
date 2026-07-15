@@ -43,7 +43,7 @@
 .line-art {
   stroke-dasharray: 1000;
   stroke-dashoffset: 1000;
-  animation: drawLine 3s ease-out forwards;
+  animation: drawLine 5.5s ease-out forwards;
 }
 
 /* Hover lift transition */
@@ -125,3 +125,94 @@ input::-ms-reveal,
 input::-ms-clear {
   display: none !important;
 }
+
+/* Slow rotating spin for card hover background glows */
+@keyframes slow-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+.animate-slow-spin {
+  animation: slow-spin 12s linear infinite;
+}
+
+/* Sequential highlight animation for partner logos */
+@keyframes highlight-partner {
+  0% {
+    opacity: 0.4;
+    filter: grayscale(100%);
+  }
+  5% {
+    opacity: 0.95;
+    filter: grayscale(0%);
+  }
+  25% {
+    opacity: 0.95;
+    filter: grayscale(0%);
+  }
+  30% {
+    opacity: 0.4;
+    filter: grayscale(100%);
+  }
+  100% {
+    opacity: 0.4;
+    filter: grayscale(100%);
+  }
+}
+
+.partner-animate {
+  animation: highlight-partner 8s infinite ease-in-out;
+}
+
+.partner-animate-0 { animation-delay: 0s; }
+.partner-animate-1 { animation-delay: 2s; }
+.partner-animate-2 { animation-delay: 4s; }
+.partner-animate-3 { animation-delay: 6s; }
+
+/* Pause sequential animation when container is hovered and reset all items */
+.partners-container:hover .partner-animate {
+  animation-play-state: paused;
+  opacity: 0.4 !important;
+  filter: grayscale(100%) !important;
+}
+
+/* Permit hover on specific logo to override pause */
+.partners-container .partner-animate:hover {
+  opacity: 0.95 !important;
+  filter: grayscale(0%) !important;
+}
+
+/* Color shifting text gradient for "Social Impact" */
+@keyframes gradient-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+.text-gradient-animate {
+  background: linear-gradient(to right, #059669, #f59e0b, #3b82f6, #8b5cf6, #059669);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: gradient-flow 8s linear infinite;
+}
+
+.text-gradient-soft-animate {
+  background: linear-gradient(to right, #047857, #10b981, #f59e0b, #059669, #047857);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: gradient-flow 8s linear infinite;
+}
+
+

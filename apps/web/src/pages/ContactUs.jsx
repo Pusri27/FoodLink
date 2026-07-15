@@ -149,7 +149,7 @@ export default function ContactUsPage() {
         const jababekaLatLng = [-6.2856, 107.1706];
         mapInstance = window.L.map('contact-map', {
           zoomControl: true,
-          attributionControl: true
+          attributionControl: false
         }).setView(jababekaLatLng, 15);
 
         // Sleek light maps style
@@ -277,8 +277,8 @@ export default function ContactUsPage() {
           <span className="material-symbols-outlined text-[16px]">contact_support</span>
           Get in Touch
         </span>
-        <h1 className="font-display-lg-mobile md:font-display-lg text-display-lg-mobile md:text-display-lg text-primary mb-6 leading-tight tracking-tight">
-          We're Here to <span className="bg-gradient-to-r from-primary via-emerald-600 to-primary bg-clip-text text-transparent">Help You Grow</span>
+        <h1 className="font-display-lg-mobile md:font-display-lg text-display-lg-mobile md:text-display-lg mb-6 leading-tight tracking-tight text-gradient-soft-animate">
+          We're Here to Help You Grow
         </h1>
         <p className="font-body-lg text-body-lg text-on-surface-variant leading-relaxed">
           Have questions about our logistics network, need technical support, or want to become a FoodLink partner? Reach out and our team will get back to you shortly.

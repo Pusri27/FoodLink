@@ -1947,7 +1947,7 @@ JSON schema:
             </div>
             <img 
               alt="FoodLink Admin Profile" 
-              className="w-10 h-10 rounded-full border-2 border-primary-fixed object-contain bg-slate-100 p-1" 
+              className="w-10 h-10 object-contain" 
               src={logoImg} 
             />
           </div>

@@ -1,8 +1,17 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import heroIllustration from '../hero_illustration.png';
 
 export default function Hero({ setCurrentPage }) {
   const userRole = localStorage.getItem("foodlink_user_role");
+  const [animKey, setAnimKey] = useState(0);
+
+  useEffect(() => {
+    const handleTrigger = () => {
+      setAnimKey((prev) => prev + 1);
+    };
+    window.addEventListener("trigger-logo-animation", handleTrigger);
+    return () => window.removeEventListener("trigger-logo-animation", handleTrigger);
+  }, []);
   
   const getBadgeText = () => {
     switch (userRole) {
@@ -38,9 +47,9 @@ export default function Hero({ setCurrentPage }) {
           </div>
 
           <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-on-surface leading-[1.1] text-balance">
-            Turn Surplus Food Into <span className="text-primary relative inline-block">Social Impact
-              <svg className="absolute -bottom-2 left-0 w-full h-3 text-emerald-500/30" preserveAspectRatio="none" viewBox="0 0 100 10">
-                <path d="M0 5 Q 50 10 100 5" fill="transparent" stroke="currentColor" strokeWidth="4"></path>
+            Turn Surplus Food Into <span className="text-gradient-animate relative inline-block">Social Impact
+              <svg className="absolute -bottom-2 left-0 w-full h-3 text-emerald-500/40" preserveAspectRatio="none" viewBox="0 0 100 10">
+                <path key={animKey} className="line-art" d="M0 5 Q 50 10 100 5" fill="transparent" stroke="currentColor" strokeWidth="4"></path>
               </svg>
             </span>
           </h1>

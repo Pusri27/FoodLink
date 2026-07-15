@@ -188,7 +188,7 @@ export default function LoginPage({ setCurrentPage, onLogin }) {
           </div>
 
           <div className="text-center mb-8">
-            <h1 className="font-headline-xl text-headline-xl text-on-surface mb-2">
+            <h1 className="font-headline-xl text-headline-xl mb-2 text-gradient-soft-animate">
               Welcome Back
             </h1>
             <p className="font-body-md text-body-md text-on-surface-variant">
@@ -233,12 +233,13 @@ export default function LoginPage({ setCurrentPage, onLogin }) {
                 >
                   Password
                 </label>
-                <a
-                  className="font-label-sm text-label-sm text-primary hover:text-primary-container transition-colors"
-                  href="#"
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage("forgot-password")}
+                  className="font-label-sm text-label-sm text-primary hover:text-primary-container transition-colors cursor-pointer"
                 >
                   Forgot password?
-                </a>
+                </button>
               </div>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -275,24 +276,6 @@ export default function LoginPage({ setCurrentPage, onLogin }) {
                 {error}
               </div>
             )}
-
-            {/* Remember Me Checkbox */}
-            <div className="flex items-center">
-              <input
-                className="h-4 w-4 text-primary focus:ring-primary border-outline-variant rounded bg-surface"
-                id="remember-me"
-                name="rememberMe"
-                type="checkbox"
-                checked={formData.rememberMe}
-                onChange={handleInputChange}
-              />
-              <label
-                className="ml-2 block font-body-md text-body-md text-on-surface-variant"
-                htmlFor="remember-me"
-              >
-                Remember me for 30 days
-              </label>
-            </div>
 
             {/* Log In Button */}
             <button

@@ -1,3 +1,5 @@
+import React from 'react';
+
 export default function HowItWorks() {
   const steps = [
     {
@@ -5,6 +7,8 @@ export default function HowItWorks() {
       title: "Log Surplus",
       icon: "inventory_2",
       color: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-400",
+      glowGradient: "from-emerald-500/20 via-green-400/15 to-transparent",
+      gradient: "from-emerald-500 to-green-400",
       desc: "Enterprises log surplus inventory into our secure, automated manifest system in real-time."
     },
     {
@@ -12,6 +16,8 @@ export default function HowItWorks() {
       title: "Smart Matching",
       icon: "model_training",
       color: "text-teal-600 bg-teal-50 dark:bg-teal-950/40 dark:text-teal-400",
+      glowGradient: "from-teal-500/20 via-cyan-400/15 to-transparent",
+      gradient: "from-teal-500 to-cyan-400",
       desc: "Our routing algorithms instantly pair the resource with localized verified recipient needs."
     },
     {
@@ -19,6 +25,8 @@ export default function HowItWorks() {
       title: "Optimized Transit",
       icon: "local_shipping",
       color: "text-sky-600 bg-sky-50 dark:bg-sky-950/40 dark:text-sky-400",
+      glowGradient: "from-sky-500/20 via-blue-400/15 to-transparent",
+      gradient: "from-sky-500 to-blue-400",
       desc: "Automated dispatch coordinates transit logistics with real-time ETA tracking."
     },
     {
@@ -26,6 +34,8 @@ export default function HowItWorks() {
       title: "Verifiable Delivery",
       icon: "celebration",
       color: "text-rose-600 bg-rose-50 dark:bg-rose-950/40 dark:text-rose-400",
+      glowGradient: "from-rose-500/20 via-pink-400/15 to-transparent",
+      gradient: "from-rose-500 to-pink-400",
       desc: "Instant ledger updates confirm food reaches recipients with complete transparent logging."
     }
   ];
@@ -48,8 +58,11 @@ export default function HowItWorks() {
         {steps.map((step, idx) => (
           <div 
             key={idx}
-            className="bg-white dark:bg-zinc-900/60 backdrop-blur-sm p-8 rounded-3xl border border-slate-100 dark:border-zinc-800/80 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative group flex flex-col justify-between"
+            className="relative z-10 bg-white dark:bg-zinc-900/60 backdrop-blur-sm p-8 rounded-3xl border border-slate-100 dark:border-zinc-800/80 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 group flex flex-col justify-between"
           >
+            {/* Hover Background Glow */}
+            <div className={`absolute inset-0 bg-gradient-to-tr ${step.glowGradient} rounded-[24px] opacity-0 group-hover:opacity-100 blur-2xl transition-all duration-700 group-hover:scale-110 -z-10 animate-slow-spin`}></div>
+
             <div>
               {/* Step indicator */}
               <div className="absolute top-6 right-6 text-sm font-extrabold text-slate-200 dark:text-zinc-800 tracking-wider">
@@ -71,8 +84,10 @@ export default function HowItWorks() {
               </p>
             </div>
             
-            {/* Subtle line at bottom of each card */}
-            <div className="w-8 h-1 bg-slate-100 dark:bg-zinc-800 rounded-full mt-8 group-hover:w-full transition-all duration-300"></div>
+            {/* Colorful animated bottom line */}
+            <div className="w-full h-1 bg-slate-100 dark:bg-zinc-850 rounded-full mt-8 overflow-hidden">
+              <div className={`h-full bg-gradient-to-r ${step.gradient} rounded-full w-8 group-hover:w-full transition-all duration-500 ease-out`}></div>
+            </div>
           </div>
         ))}
       </div>

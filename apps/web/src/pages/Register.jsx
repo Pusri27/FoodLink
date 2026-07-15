@@ -64,7 +64,7 @@ const RegisterPage = ({ setCurrentPage }) => {
         <div className="w-full max-w-container-max mx-auto relative z-10 flex flex-col items-center">
           {/* Header Text */}
           <div className="text-center max-w-3xl mb-16">
-            <h1 className="font-display-lg-mobile text-display-lg-mobile md:font-display-lg md:text-display-lg text-primary mb-4">
+            <h1 className="font-display-lg-mobile text-display-lg-mobile md:font-display-lg md:text-display-lg mb-4 text-gradient-soft-animate">
               Join the Network
             </h1>
             <p className="font-body-lg text-body-lg text-on-surface-variant">

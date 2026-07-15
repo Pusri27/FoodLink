@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import logoImg from "../logo.png";
 
-export default function Header({ currentPage, setCurrentPage }) {
+export default function Header({ currentPage, setCurrentPage, currentUser, onLogout }) {
   const [isScrolled, setIsScrolled] = useState(false);
 
   useEffect(() => {
@@ -16,6 +16,27 @@ export default function Header({ currentPage, setCurrentPage }) {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
+  const handleLogoClick = (e) => {
+    e.preventDefault();
+    window.dispatchEvent(new CustomEvent("trigger-logo-animation"));
+    if (currentPage === "home") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    if (currentUser) {
+      if (currentUser.role === "admin") {
+        setCurrentPage("admin-dashboard");
+      } else if (currentUser.role === "donor") {
+        setCurrentPage("donor-dashboard");
+      } else if (currentUser.role === "recipient") {
+        setCurrentPage("marketplace-dashboard");
+      } else {
+        setCurrentPage("home");
+      }
+    } else {
+      setCurrentPage("home");
+    }
+  };
+
   return (
     <header
       className={`fixed top-0 w-full z-50 bg-surface/80 dark:bg-surface-dim/80 backdrop-blur-md border-b border-outline-variant transition-all duration-300 ${
@@ -27,10 +48,7 @@ export default function Header({ currentPage, setCurrentPage }) {
         <a
           className="font-headline-lg text-headline-lg font-bold text-primary dark:text-primary-fixed flex items-center gap-2 hover:scale-[1.02] active:scale-[0.95] transition-transform cursor-pointer"
           href="#"
-          onClick={(e) => {
-            e.preventDefault();
-            setCurrentPage("home");
-          }}
+          onClick={handleLogoClick}
         >
           <img
             src={logoImg}
@@ -47,10 +65,7 @@ export default function Header({ currentPage, setCurrentPage }) {
                 : "text-on-surface-variant dark:text-on-surface hover:text-primary dark:hover:text-primary-fixed hover:opacity-90"
             }`}
             href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              setCurrentPage("home");
-            }}
+            onClick={handleLogoClick}
           >
             Platform
           </a>
@@ -126,18 +141,37 @@ export default function Header({ currentPage, setCurrentPage }) {
           </a>
         </nav>
         <div className="flex items-center gap-4">
-          <button
-            onClick={() => setCurrentPage("login")}
-            className="font-label-md text-label-md px-5 py-2 rounded-full border border-outline/30 text-on-surface hover:bg-surface-variant/40 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.95] transition-all duration-200 cursor-pointer hidden sm:block font-medium"
-          >
-            Log In
-          </button>
-          <button
-            onClick={() => setCurrentPage("register")}
-            className="font-label-md text-label-md bg-primary text-white px-6 py-2 rounded-full hover:bg-emerald-700 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.95] transition-all duration-200 ease-out flex items-center gap-2 shadow-sm hover:shadow-md cursor-pointer font-semibold"
-          >
-            Get Started
-          </button>
+          {currentUser ? (
+            <>
+              <button
+                onClick={handleLogoClick}
+                className="font-label-md text-label-md px-5 py-2 rounded-full border border-outline/30 text-on-surface hover:bg-surface-variant/40 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.95] transition-all duration-200 cursor-pointer hidden sm:block font-medium"
+              >
+                Dashboard
+              </button>
+              <button
+                onClick={onLogout}
+                className="font-label-md text-label-md bg-error text-white px-6 py-2 rounded-full hover:bg-red-700 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.95] transition-all duration-200 ease-out flex items-center gap-2 shadow-sm hover:shadow-md cursor-pointer font-semibold"
+              >
+                Log Out
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={() => setCurrentPage("login")}
+                className="font-label-md text-label-md px-5 py-2 rounded-full border border-outline/30 text-on-surface hover:bg-surface-variant/40 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.95] transition-all duration-200 cursor-pointer hidden sm:block font-medium"
+              >
+                Log In
+              </button>
+              <button
+                onClick={() => setCurrentPage("register")}
+                className="font-label-md text-label-md bg-primary text-white px-6 py-2 rounded-full hover:bg-emerald-700 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.95] transition-all duration-200 ease-out flex items-center gap-2 shadow-sm hover:shadow-md cursor-pointer font-semibold"
+              >
+                Get Started
+              </button>
+            </>
+          )}
         </div>
       </div>
     </header>

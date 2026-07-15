@@ -16,7 +16,7 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false, // Changed to false to ensure a beautiful cover image displays!
-    views: 0,
+    views: 125,
     created_at: "2026-06-01T08:00:00Z",
   },
   {
@@ -31,7 +31,7 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
-    views: 0,
+    views: 342,
     created_at: "2026-06-05T09:00:00Z",
   },
   {
@@ -46,7 +46,7 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
-    views: 0,
+    views: 88,
     created_at: "2026-06-10T10:00:00Z",
   },
   {
@@ -61,7 +61,7 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
-    views: 0,
+    views: 215,
     created_at: "2026-06-12T11:00:00Z",
   },
 
@@ -78,7 +78,7 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
-    views: 0,
+    views: 156,
     created_at: "2026-06-15T12:00:00Z",
   },
   {
@@ -93,7 +93,7 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
-    views: 0,
+    views: 428,
     created_at: "2026-06-18T13:00:00Z",
   },
   {
@@ -108,7 +108,7 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
-    views: 0,
+    views: 97,
     created_at: "2026-06-20T14:00:00Z",
   },
   {
@@ -123,7 +123,7 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
-    views: 0,
+    views: 184,
     created_at: "2026-06-22T15:00:00Z",
   },
 
@@ -140,7 +140,7 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-8",
     isSpecial: false,
     textOnly: false,
-    views: 0,
+    views: 293,
     created_at: "2026-06-25T16:00:00Z",
   },
   {
@@ -156,7 +156,7 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-8",
     isSpecial: true,
     textOnly: false,
-    views: 0,
+    views: 512,
     created_at: "2026-06-28T17:00:00Z",
   },
   {
@@ -171,7 +171,7 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
-    views: 0,
+    views: 315,
     created_at: "2026-07-01T18:00:00Z",
   },
   {
@@ -186,7 +186,7 @@ const DEFAULT_ARTICLES = [
     colSpan: "lg:col-span-4",
     isSpecial: false,
     textOnly: false,
-    views: 0,
+    views: 140,
     created_at: "2026-07-04T19:00:00Z",
   }
 ];
@@ -317,7 +317,7 @@ export default function ResourcesPage() {
               colSpan: dbItem.col_span || defaultArt.colSpan || "lg:col-span-4",
               isSpecial: dbItem.is_special !== undefined ? dbItem.is_special : defaultArt.isSpecial,
               textOnly: dbItem.text_only !== undefined ? dbItem.text_only : defaultArt.textOnly,
-              views: dbItem.views !== undefined && dbItem.views !== null ? dbItem.views : (defaultArt.views || 0),
+              views: dbItem.views ? dbItem.views : (defaultArt.views || 0),
               total_read_duration: dbItem.total_read_duration !== undefined && dbItem.total_read_duration !== null ? dbItem.total_read_duration : 0,
               read_duration_count: dbItem.read_duration_count !== undefined && dbItem.read_duration_count !== null ? dbItem.read_duration_count : 0,
               created_at: dbItem.created_at || defaultArt.created_at
@@ -497,7 +497,7 @@ export default function ResourcesPage() {
           .eq("id", article.id)
           .single();
 
-        const currentViews = latestArt ? (latestArt.views || 0) : (article.views || 0);
+        const currentViews = latestArt && latestArt.views ? latestArt.views : (article.views || 0);
         const nextViews = currentViews + 1;
 
         // Increment locally so the UI is instantaneous

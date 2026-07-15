@@ -37,6 +37,40 @@ const DEFAULT_REVIEWS = [
   }
 ];
 
+const cleanReviewText = (text, rating) => {
+  if (!text) return "";
+  let cleaned = text.replace(/\[[^\]]+\]/g, "").trim();
+  if (/rated pickup experience/i.test(cleaned)) {
+    if (rating <= 2) {
+      cleaned = `Reported issues with the food rescue pickup coordination (rated ${rating} star${rating === 1 ? '' : 's'}).`;
+    } else {
+      cleaned = `Completed the food rescue pickup and rated the logistics experience ${rating} stars.`;
+    }
+  } else if (/rated \d+ stars by recipient/i.test(cleaned)) {
+    if (rating <= 2) {
+      cleaned = `Delivery completed, but rated ${rating} star${rating === 1 ? '' : 's'} by the recipient.`;
+    } else {
+      cleaned = `Successfully completed the delivery. The recipient rated the experience ${rating} stars.`;
+    }
+  }
+  return cleaned || "Great platform! Very smooth logistics and delivery coordination.";
+};
+
+const getReviewerType = (rev) => {
+  const roleLower = (rev.role || "").toLowerCase();
+  if (
+    roleLower.includes("recipient") || 
+    roleLower.includes("shelter") || 
+    roleLower.includes("kitchen") || 
+    roleLower.includes("community") ||
+    roleLower.includes("panti") ||
+    roleLower.includes("yayasan")
+  ) {
+    return "recipient";
+  }
+  return (rev.type || "").toLowerCase() === "recipient" ? "recipient" : "donor";
+};
+
 export default function Testimonials({ setCurrentPage }) {
   const [reviews, setReviews] = useState(DEFAULT_REVIEWS);
   const [loading, setLoading] = useState(true);
@@ -248,21 +282,25 @@ export default function Testimonials({ setCurrentPage }) {
 
                       {/* Badge Type */}
                       <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
-                        rev.type === 'donor' 
+                        getReviewerType(rev) === 'donor' 
                           ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' 
                           : 'bg-sky-50 text-sky-700 border border-sky-100'
                       }`}>
-                        {rev.type === 'donor' ? 'Donor' : 'Recipient'}
+                        {getReviewerType(rev) === 'donor' ? 'Donor' : 'Recipient'}
                       </span>
                     </div>
 
-                    <p className="font-body-md text-body-md text-on-surface-variant mb-6 italic select-none">
-                      "{rev.text}"
+                    <p className="font-body-md text-body-md text-on-surface-variant mb-6 italic select-none break-words line-clamp-4 min-h-[96px]">
+                      "{cleanReviewText(rev.text, rev.rating)}"
                     </p>
                   </div>
 
                   <div className="flex items-center gap-4 border-t border-slate-50 pt-4 mt-auto">
-                    <div className="w-10 h-10 rounded-full bg-surface-container flex items-center justify-center text-primary-fixed-dim border border-slate-100">
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center border ${
+                      getReviewerType(rev) === 'donor'
+                        ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
+                        : 'bg-sky-50 text-sky-600 border-sky-100'
+                    }`}>
                       <span className="material-symbols-outlined text-[22px]" style={{ fontVariationSettings: "'FILL' 1" }}>
                         account_circle
                       </span>

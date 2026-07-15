@@ -18,7 +18,10 @@ export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, isLo
         <img 
           src={profileAvatar || "/src/logo.png"} 
           alt="Profile Avatar" 
-          className="w-10 h-10 rounded-full object-cover border border-outline dark:border-outline-variant bg-white shrink-0"
+          className={profileAvatar 
+            ? "w-10 h-10 rounded-full object-cover border border-outline dark:border-outline-variant bg-white shrink-0" 
+            : "w-10 h-10 object-contain shrink-0"
+          }
         />
         <div className="overflow-hidden">
           <h1 className="font-headline-sm font-bold text-primary dark:text-primary-fixed-dim truncate">
@@ -61,7 +64,10 @@ export const MarketplaceMobileNav = ({ activeTab, setActiveTab, onNewRequest, is
             src={profileAvatar || "/src/logo.png"} 
             alt="Profile" 
             onClick={() => setActiveTab("Profile")}
-            className="w-8 h-8 rounded-full object-cover border border-outline bg-white cursor-pointer"
+            className={profileAvatar 
+              ? "w-8 h-8 rounded-full object-cover border border-outline bg-white cursor-pointer" 
+              : "w-8 h-8 object-contain cursor-pointer"
+            }
           />
           <span className="font-headline-lg font-bold text-primary">FoodLink</span>
         </div>

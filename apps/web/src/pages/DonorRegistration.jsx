@@ -169,7 +169,15 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
           return;
         }
         if (formData.password.length < 6) {
-          showToast("Password must be at least 6 characters.", "error");
+          showToast("Password must be at least 6 characters long.", "error");
+          return;
+        }
+        if (!/[A-Z]/.test(formData.password)) {
+          showToast("Password must contain at least one uppercase letter (A-Z).", "error");
+          return;
+        }
+        if (!/[^A-Za-z0-9]/.test(formData.password)) {
+          showToast("Password must contain at least one symbol (e.g. !, @, #).", "error");
           return;
         }
       } else if (currentStep === 2) {
