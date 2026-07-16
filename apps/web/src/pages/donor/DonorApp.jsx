@@ -238,7 +238,6 @@ function DonorApp({ onLogout }) {
   }, [weeklyData]);
 
   const hasVolumeData = useMemo(() => weeklyData.some(d => d.volume > 0), [weeklyData]);
-
   const averageVolume = useMemo(() => {
     const totalVolume = weeklyData.reduce((sum, d) => sum + d.volume, 0);
     if (totalVolume === 0) return 0;
@@ -283,85 +282,86 @@ function DonorApp({ onLogout }) {
     }
   }, []);
 
-  useEffect(() => {
-    async function loadData() {
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError || !user) {
-        setIsLoading(false);
-        return;
+  const loadData = async () => {
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) {
+      setIsLoading(false);
+      return;
+    }
+    setCurrentUserId(user.id);
+
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (profile) {
+      setCurrentUserProfile(profile);
+      if (profile.avatar) setOrgLogo(profile.avatar);
+      if (profile.name) setOrgName(profile.name);
+      if (profile.business_category) {
+        const capitalized = profile.business_category.charAt(0).toUpperCase() + profile.business_category.slice(1);
+        setOrgType(capitalized);
+      } else {
+        setOrgType('Food Donor');
       }
-      setCurrentUserId(user.id);
-
-      const { data: profile, error: profileError } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', user.id)
-        .maybeSingle();
-
-      if (profile) {
-        setCurrentUserProfile(profile);
-        if (profile.avatar) setOrgLogo(profile.avatar);
-        if (profile.name) setOrgName(profile.name);
-        if (profile.business_category) {
-          const capitalized = profile.business_category.charAt(0).toUpperCase() + profile.business_category.slice(1);
-          setOrgType(capitalized);
-        } else {
-          setOrgType('Food Donor');
-        }
-        if (profile.tax_id) {
-          setTaxId(profile.tax_id);
-          setHasInitialTaxId(true);
-        }
-        if (profile.mission_statement) setMission(profile.mission_statement);
-        if (profile.contact_name) setContactName(profile.contact_name);
-        if (profile.contact_phone) setContactPhone(profile.contact_phone);
-        if (profile.contact_email) setContactEmail(profile.contact_email);
-        else setContactEmail(user.email || '');
-        if (profile.pickup_addresses && profile.pickup_addresses.length > 0) setAddresses(profile.pickup_addresses);
-        if (profile.team_members && profile.team_members.length > 0) setTeam(profile.team_members);
-        if (profile.notification_settings) {
-          setNotifs(profile.notification_settings);
-          if (profile.notification_settings.twoFactorEnabled !== undefined) {
-            setTwoFactorEnabled(profile.notification_settings.twoFactorEnabled);
-          }
+      if (profile.tax_id) {
+        setTaxId(profile.tax_id);
+        setHasInitialTaxId(true);
+      }
+      if (profile.mission_statement) setMission(profile.mission_statement);
+      if (profile.contact_name) setContactName(profile.contact_name);
+      if (profile.contact_phone) setContactPhone(profile.contact_phone);
+      if (profile.contact_email) setContactEmail(profile.contact_email);
+      else setContactEmail(user.email || '');
+      if (profile.pickup_addresses && profile.pickup_addresses.length > 0) setAddresses(profile.pickup_addresses);
+      if (profile.team_members && profile.team_members.length > 0) setTeam(profile.team_members);
+      if (profile.notification_settings) {
+        setNotifs(profile.notification_settings);
+        if (profile.notification_settings.twoFactorEnabled !== undefined) {
+          setTwoFactorEnabled(profile.notification_settings.twoFactorEnabled);
         }
       }
+    }
 
-      const { data: dbListings, error: listingsError } = await supabase
-        .from('donor_listings')
+    const { data: dbListings, error: listingsError } = await supabase
+      .from('donor_listings')
+      .select('*')
+      .eq('donor_id', user.id)
+      .order('created_at', { ascending: false });
+
+    if (dbListings) {
+      setListings(dbListings.map(mapDBListingToState));
+    }
+
+    // Fetch all orders (requests) — all statuses
+    try {
+      const { data: dbOrders, error: ordersError } = await supabase
+        .from('requests')
         .select('*')
         .eq('donor_id', user.id)
         .order('created_at', { ascending: false });
 
-      if (dbListings) {
-        setListings(dbListings.map(mapDBListingToState));
-      }
-
-      // Fetch all orders (requests) — all statuses
-      try {
-        const { data: dbOrders, error: ordersError } = await supabase
-          .from('requests')
-          .select('*')
-          .eq('donor_id', user.id)
-          .order('created_at', { ascending: false });
-
-        if (ordersError) {
-          console.warn('Requests fetch error:', ordersError.message);
-          setOrders([]);
-        } else {
-          setOrders((dbOrders || []).map(mapDBRequestToState));
-        }
-      } catch (e) {
-        console.error('Orders fetch failed:', e);
+      if (ordersError) {
+        console.warn('Requests fetch error:', ordersError.message);
         setOrders([]);
+      } else {
+        setOrders((dbOrders || []).map(mapDBRequestToState));
       }
-
-      // Fetch reviews for this donor
-      await fetchReviews(user.id);
-
-      setIsLoading(false);
-      setLastSyncTime(new Date());
+    } catch (e) {
+      console.error('Orders fetch failed:', e);
+      setOrders([]);
     }
+
+    // Fetch reviews for this donor
+    await fetchReviews(user.id);
+
+    setIsLoading(false);
+    setLastSyncTime(new Date());
+  };
+
+  useEffect(() => {
     loadData();
   }, []);
 

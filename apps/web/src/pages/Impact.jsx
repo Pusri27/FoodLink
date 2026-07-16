@@ -551,7 +551,7 @@ export default function ImpactPage({ setCurrentPage }) {
       </section>
 
       {/* Key Metrics Bento Grid */}
-      <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter mb-16">
+      <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter mb-16">
         {/* Metric 1: Meals Saved */}
         <div className="bg-surface-container-lowest rounded-xl p-8 shadow-level-2 border border-outline-variant hover-lift flex flex-col items-center text-center">
           <div className="w-16 h-16 rounded-full bg-primary-container/20 flex items-center justify-center mb-4 text-primary">
@@ -616,31 +616,6 @@ export default function ImpactPage({ setCurrentPage }) {
           <div className="mt-2 text-sm text-tertiary-container flex items-center gap-1">
             <span className="material-symbols-outlined text-sm">add_circle</span>
             <span>45 new this week</span>
-          </div>
-        </div>
-
-        {/* Metric 4: CO2 Reduced */}
-        <div className="bg-surface-container-lowest rounded-xl p-8 shadow-level-2 border border-outline-variant hover-lift flex flex-col items-center text-center">
-          <div className="w-16 h-16 rounded-full bg-inverse-primary/20 flex items-center justify-center mb-4 text-primary-fixed-dim">
-            <span className="material-symbols-outlined text-3xl" style={{ fontVariationSettings: "'FILL' 1" }}>
-              co2
-            </span>
-          </div>
-          <h3 className="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider mb-2">CO2 Reduced (Tons)</h3>
-          <div 
-            className="font-display-lg text-display-lg counter-value font-bold" 
-            id="counter-co2" 
-            style={{ 
-              background: 'linear-gradient(135deg, #7fda8e, #005322)', 
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent'
-            }}
-          >
-            <AnimatedCounter end={45.8} duration={2200} suffix="K" decimals={1} />
-          </div>
-          <div className="mt-2 text-sm text-primary-fixed-dim flex items-center gap-1">
-            <span className="material-symbols-outlined text-sm">park</span>
-            <span>Eq. to 2M trees</span>
           </div>
         </div>
       </section>
