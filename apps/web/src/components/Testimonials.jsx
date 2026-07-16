@@ -1,39 +1,165 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { supabase } from '../supabaseClient';
-import Toast from './Toast';
+import React, { useState, useRef } from 'react';
 
 const DEFAULT_REVIEWS = [
   {
     id: 1,
-    name: "Sarah Jenkins",
-    role: "Supply Chain Dir, FreshCorp",
-    type: "donor",
+    name: "Emily Watson",
+    role: "Director of Operations, Hope Food Pantry",
+    type: "recipient",
     rating: 5,
-    text: "FoodLink integrated seamlessly with our existing inventory software. It turned what used to be a logistical headache into a streamlined CSR initiative."
+    text: "FoodLink has revolutionized how we receive donations. The real-time tracking and coordinate pickup systems ensure we get fresh food safely and on time."
   },
   {
     id: 2,
-    name: "Marcus Thorne",
-    role: "Manager, City Hope Shelter",
-    type: "recipient",
+    name: "Arthur Pendelton",
+    role: "CSR Manager, GreenLife Organics",
+    type: "donor",
     rating: 5,
-    text: "The precision delivery scheduling allows us to prep meals without worrying about supply gaps. A truly professional service."
+    text: "The easiest way to donate excess inventory! What used to end up in landfills is now helping families. The app is incredibly simple to use and navigate."
   },
   {
     id: 3,
-    name: "David Chen",
-    role: "Operations Lead, GreenGrocer",
-    type: "donor",
+    name: "Sophia Martinez",
+    role: "Community Coordinator, Share and Care",
+    type: "recipient",
     rating: 5,
-    text: "Being able to log our surplus produce and have it picked up within hours has reduced our waste to near zero. Exceptional coordination!"
+    text: "Thanks to FoodLink, we've increased our food supply variety. Our kitchen serves healthier meals, and the coordination with local donors has been absolutely stellar."
   },
   {
     id: 4,
-    name: "Maria Santos",
-    role: "Director, Community Kitchen",
+    name: "Jonathan Vance",
+    role: "Store Manager, Harvest Delight Bakery",
+    type: "donor",
+    rating: 5,
+    text: "Setting up pick-ups is fully automated and stress-free. Local distribution centers collect our surplus bread within hours of posting."
+  },
+  {
+    id: 5,
+    name: "Claire Beaumont",
+    role: "Volunteer Coordinator, Beacon Hill Shelter",
     type: "recipient",
     rating: 5,
-    text: "The quality of fresh food we receive is incredible. It allows us to serve healthy, nutritious meals to hundreds of families daily."
+    text: "A game-changing app for community organizations. We can view what food is available nearby and claim it instantly. Transparent, fast, and reliable."
+  },
+  {
+    id: 6,
+    name: "David Sterling",
+    role: "Sustainability Lead, Grand Buffet Group",
+    type: "donor",
+    rating: 5,
+    text: "An excellent tool for corporate sustainability. We receive real-time carbon reduction reports and see the direct social impact of our surplus food."
+  },
+  {
+    id: 7,
+    name: "Linda Rossi",
+    role: "Operations Director, Safe Haven Kitchen",
+    type: "recipient",
+    rating: 5,
+    text: "The quality of produce we receive is outstanding. We are now able to offer nutritious daily salads and fresh fruits, which was previously a luxury."
+  },
+  {
+    id: 8,
+    name: "Marcus Aurelius",
+    role: "Owner, The Daily Bread Café",
+    type: "donor",
+    rating: 5,
+    text: "As a small business, we hate seeing unsold pastries go to waste. FoodLink connects us with local youth shelters who appreciate the day's bake."
+  },
+  {
+    id: 9,
+    name: "Chloe Jenkins",
+    role: "Program Manager, Urban Youth Table",
+    type: "recipient",
+    rating: 5,
+    text: "Outstanding logistics! The pickup schedules align perfectly with our volunteer shifts. Zero coordination hassle and reliable drop-offs."
+  },
+  {
+    id: 10,
+    name: "Robert Vance",
+    role: "Manager, Fresh Foods Market",
+    type: "donor",
+    rating: 5,
+    text: "The tax reporting and CO2 tracking features are exceptionally useful. It shows exactly how our corporate social responsibility translates into real numbers."
+  },
+  {
+    id: 11,
+    name: "Fiona Gallagher",
+    role: "Director, Southside Community Kitchen",
+    type: "recipient",
+    rating: 5,
+    text: "Our community kitchen has managed to double the number of weekly hot meals we serve. FoodLink is now our most trusted resource partner."
+  },
+  {
+    id: 12,
+    name: "Samuel Lee",
+    role: "General Manager, Plaza Palace Hotel",
+    type: "donor",
+    rating: 5,
+    text: "Catering large banquets often results in food surplus. Having a professional way to quickly donate high-quality gourmet food is exactly what we needed."
+  },
+  {
+    id: 13,
+    name: "Elena Rostova",
+    role: "Director, New Start Foundation",
+    type: "recipient",
+    rating: 5,
+    text: "Setting up claims takes just a few clicks. The UI is straightforward, intuitive, and accessible for all our staff and volunteers."
+  },
+  {
+    id: 14,
+    name: "Thomas Wright",
+    role: "Supply Chain Lead, Organic Harvest Co.",
+    type: "donor",
+    rating: 5,
+    text: "We donate surplus pallets from our distribution hub. FoodLink coordinates with larger regional food banks to handle bulk pickup seamlessly."
+  },
+  {
+    id: 15,
+    name: "Samantha Peterson",
+    role: "Operations Manager, Daily Grace Food Bank",
+    type: "recipient",
+    rating: 5,
+    text: "The system alerts us when high-quantity donations are logged. We've optimized our entire distribution route using the platform."
+  },
+  {
+    id: 16,
+    name: "Hiroshi Tanaka",
+    role: "Manager, Sakura Catering Service",
+    type: "donor",
+    rating: 5,
+    text: "FoodLink has completely transformed our kitchen operations. Unclaimed bento boxes are picked up and delivered to nearby shelters within two hours."
+  },
+  {
+    id: 17,
+    name: "Maria Gonzalez",
+    role: "Director, Casa de Esperanza",
+    type: "recipient",
+    rating: 5,
+    text: "The warmth and support we receive from the donors on this platform is heartwarming. The food is always handled with care and respect."
+  },
+  {
+    id: 18,
+    name: "Alan Turing",
+    role: "Logistics Coordinator, Smart Grocers Ltd.",
+    type: "donor",
+    rating: 5,
+    text: "The platform's dispatch matching algorithm is highly efficient. Couriers arrive on time, and the transit communication is completely transparent."
+  },
+  {
+    id: 19,
+    name: "Nina Simone",
+    role: "Volunteer Lead, Harmony House",
+    type: "recipient",
+    rating: 5,
+    text: "We operate on a tight budget, so food donations are vital. FoodLink connects us to local restaurants we couldn't otherwise reach."
+  },
+  {
+    id: 20,
+    name: "George Harrison",
+    role: "Owner, Apple Orchard Co.",
+    type: "donor",
+    rating: 5,
+    text: "During harvest season, we have tonnes of surplus organic apples. FoodLink helps us distribute them to dozens of local food charities rapidly."
   }
 ];
 
@@ -72,45 +198,9 @@ const getReviewerType = (rev) => {
 };
 
 export default function Testimonials({ setCurrentPage }) {
-  const [reviews, setReviews] = useState(DEFAULT_REVIEWS);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchReviews = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('reviews')
-          .select('*')
-          .order('created_at', { ascending: false });
-
-        if (error) throw error;
-        
-        if (data && data.length > 0) {
-          setReviews(data);
-        } else {
-          setReviews(DEFAULT_REVIEWS);
-        }
-      } catch (err) {
-        console.warn("Failed to fetch reviews from Supabase. Falling back to default reviews.", err);
-        setReviews(DEFAULT_REVIEWS);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchReviews();
-  }, []);
+  const [reviews] = useState(DEFAULT_REVIEWS.slice(0, 8));
 
   const sliderRef = useRef(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [hoverRating, setHoverRating] = useState(0);
-  const [toast, setToast] = useState(null);
-  const [newReview, setNewReview] = useState({
-    name: "",
-    role: "",
-    type: "donor",
-    rating: 5,
-    text: ""
-  });
 
   const nextSlide = () => {
     if (sliderRef.current) {
@@ -148,49 +238,6 @@ export default function Testimonials({ setCurrentPage }) {
     }
   };
 
-  const handleReviewSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      const { data, error } = await supabase
-        .from('reviews')
-        .insert([
-          {
-            name: newReview.name,
-            role: newReview.role,
-            type: newReview.type,
-            rating: newReview.rating,
-            text: newReview.text
-          }
-        ])
-        .select();
-
-      if (error) throw error;
-
-      const reviewToAdd = (data && data[0]) ? data[0] : {
-        id: Date.now(),
-        ...newReview
-      };
-
-      setReviews((prev) => [reviewToAdd, ...prev]);
-      
-      // Reset form
-      setNewReview({
-        name: "",
-        role: "",
-        type: "donor",
-        rating: 5,
-        text: ""
-      });
-      setIsModalOpen(false);
-      
-      // Show success toast
-      setToast({ message: "Ulasan berhasil dikirim! Terima kasih.", type: "success" });
-    } catch (err) {
-      console.error("Error saving review to Supabase:", err);
-      setToast({ message: "Gagal mengirim ulasan ke database. Silakan coba lagi.", type: "error" });
-    }
-  };
-
   const stars = Array(5).fill(0);
 
   return (
@@ -223,14 +270,7 @@ export default function Testimonials({ setCurrentPage }) {
               </button>
             </div>
             
-            {/* Write a Review Button */}
-            <button 
-              onClick={() => setIsModalOpen(true)}
-              className="font-label-md text-label-md bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white px-5 py-2.5 rounded-full hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 ease-out flex items-center justify-center gap-2 shadow-sm hover:shadow-md cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[18px]">rate_review</span>
-              Write a Review
-            </button>
+
           </div>
 
           <button 
@@ -316,134 +356,6 @@ export default function Testimonials({ setCurrentPage }) {
           </div>
         </div>
       </div>
-
-      {/* Review Submission Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-100 overflow-hidden transform scale-100 transition-all animate-scale-up">
-            {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
-              <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                <span className="material-symbols-outlined text-emerald-600">rate_review</span>
-                Write Platform Review
-              </h3>
-              <button 
-                onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full p-1.5 transition-colors flex items-center justify-center cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[20px]">close</span>
-              </button>
-            </div>
-
-            {/* Modal Form */}
-            <form onSubmit={handleReviewSubmit} className="p-6 space-y-4">
-              {/* Name & Organization */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Full Name</label>
-                  <input 
-                    type="text" 
-                    required
-                    value={newReview.name}
-                    onChange={(e) => setNewReview({...newReview, name: e.target.value})}
-                    className="w-full px-3.5 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm transition-all"
-                    placeholder="e.g. Jane Doe"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Organization / Role</label>
-                  <input 
-                    type="text" 
-                    required
-                    value={newReview.role}
-                    onChange={(e) => setNewReview({...newReview, role: e.target.value})}
-                    className="w-full px-3.5 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm transition-all"
-                    placeholder="e.g. CEO, FoodBank"
-                  />
-                </div>
-              </div>
-
-              {/* Role Type Dropdown */}
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Your Role</label>
-                <select 
-                  value={newReview.type}
-                  onChange={(e) => setNewReview({...newReview, type: e.target.value})}
-                  className="w-full px-3.5 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm transition-all bg-white"
-                >
-                  <option value="donor">Donor (Food Provider)</option>
-                  <option value="recipient">Recipient (Beneficiary)</option>
-                </select>
-              </div>
-
-              {/* Star Rating Selector */}
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Your Rating</label>
-                <div className="flex gap-1.5">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      type="button"
-                      onClick={() => setNewReview({...newReview, rating: star})}
-                      onMouseEnter={() => setHoverRating(star)}
-                      onMouseLeave={() => setHoverRating(0)}
-                      className="text-slate-300 hover:scale-110 active:scale-95 transition-all focus:outline-none cursor-pointer"
-                    >
-                      <span 
-                        className="material-symbols-outlined text-3xl"
-                        style={{ 
-                          fontVariationSettings: "'FILL' 1",
-                          color: star <= (hoverRating || newReview.rating) ? "#d97706" : "#cbd5e1"
-                        }}
-                      >
-                        star
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Message */}
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Your Review</label>
-                <textarea
-                  required
-                  rows="3"
-                  value={newReview.text}
-                  onChange={(e) => setNewReview({...newReview, text: e.target.value})}
-                  className="w-full px-3.5 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm transition-all resize-none"
-                  placeholder="Share your experience using the FoodLink platform..."
-                ></textarea>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="pt-2 flex justify-end gap-3">
-                <button 
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 text-sm font-semibold transition-all cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button 
-                  type="submit"
-                  className="px-5 py-2 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white rounded-lg text-sm font-semibold transition-all hover:shadow-md active:scale-95 flex items-center gap-1.5 cursor-pointer"
-                >
-                  <span>Submit Review</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {toast && (
-        <Toast
-          message={toast.message}
-          type={toast.type}
-          onClose={() => setToast(null)}
-        />
-      )}
     </section>
   );
 }

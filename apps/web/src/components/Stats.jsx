@@ -43,8 +43,7 @@ export default function Stats() {
           
           {/* Stat 1: Meals */}
           <div className="relative z-10 bg-white dark:bg-zinc-900/60 backdrop-blur-sm p-8 rounded-3xl border border-slate-100 dark:border-zinc-800/80 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
-            {/* Hover Background Glow */}
-            <div className="absolute inset-0 bg-gradient-to-tr from-emerald-500/20 via-green-400/25 to-transparent rounded-[24px] opacity-0 group-hover:opacity-100 blur-2xl transition-all duration-700 group-hover:scale-110 -z-10 animate-slow-spin"></div>
+
             
             <div>
               <div className="flex justify-between items-start mb-6">
@@ -76,8 +75,7 @@ export default function Stats() {
 
           {/* Stat 2: Carbon/Waste */}
           <div className="relative z-10 bg-white dark:bg-zinc-900/60 backdrop-blur-sm p-8 rounded-3xl border border-slate-100 dark:border-zinc-800/80 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
-            {/* Hover Background Glow */}
-            <div className="absolute inset-0 bg-gradient-to-tr from-teal-500/20 via-cyan-400/25 to-transparent rounded-[24px] opacity-0 group-hover:opacity-100 blur-2xl transition-all duration-700 group-hover:scale-110 -z-10 animate-slow-spin"></div>
+
             
             <div>
               <div className="flex justify-between items-start mb-6">
@@ -109,17 +107,16 @@ export default function Stats() {
 
           {/* Stat 3: Partners */}
           <div className="relative z-10 bg-white dark:bg-zinc-900/60 backdrop-blur-sm p-8 rounded-3xl border border-slate-100 dark:border-zinc-800/80 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between group">
-            {/* Hover Background Glow */}
-            <div className="absolute inset-0 bg-gradient-to-tr from-sky-500/20 via-indigo-400/25 to-transparent rounded-[24px] opacity-0 group-hover:opacity-100 blur-2xl transition-all duration-700 group-hover:scale-110 -z-10 animate-slow-spin"></div>
+
             
             <div>
               <div className="flex justify-between items-start mb-6">
-                <div className="bg-sky-50 dark:bg-sky-950/30 p-3.5 rounded-2xl group-hover:bg-sky-100 dark:group-hover:bg-sky-900/40 transition-colors">
-                  <span className="material-symbols-outlined text-[28px] text-sky-600 dark:text-sky-400 block" style={{ fontVariationSettings: "'FILL' 1" }}>
+                <div className="bg-green-50 dark:bg-emerald-950/30 p-3.5 rounded-2xl group-hover:bg-green-100 dark:group-hover:bg-emerald-900/40 transition-colors">
+                  <span className="material-symbols-outlined text-[28px] text-green-600 dark:text-emerald-400 block" style={{ fontVariationSettings: "'FILL' 1" }}>
                     groups
                   </span>
                 </div>
-                <span className="text-[11px] font-bold text-sky-600 bg-sky-50 dark:bg-sky-950/40 dark:text-sky-400 px-2.5 py-1 rounded-full border border-sky-100 dark:border-sky-900/30 flex items-center gap-1">
+                <span className="text-[11px] font-bold text-green-600 bg-green-50 dark:bg-emerald-950/40 dark:text-emerald-400 px-2.5 py-1 rounded-full border border-green-100 dark:border-emerald-900/30 flex items-center gap-1">
                   <span className="material-symbols-outlined text-[12px] font-bold">verified</span>
                   Verified Centers
                 </span>
@@ -134,7 +131,7 @@ export default function Stats() {
             {/* Progress line container: left-to-right drawing, duration-[2500ms] to slow it down */}
             <div className="w-full h-1 bg-slate-100 dark:bg-zinc-800 rounded-full mt-6 overflow-hidden">
               <div 
-                className="h-full bg-sky-500 rounded-full transition-all duration-[2500ms] ease-out"
+                className="h-full bg-green-500 rounded-full transition-all duration-[2500ms] ease-out"
                 style={{ width: isVisible ? '85%' : '0%' }}
               ></div>
             </div>

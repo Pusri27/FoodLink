@@ -79,35 +79,163 @@ const getCoordinates = (region, id) => {
 const DEFAULT_REVIEWS = [
   {
     id: 1,
-    name: "Sarah Jenkins",
-    role: "Supply Chain Dir, FreshCorp",
-    type: "donor",
+    name: "Emily Watson",
+    role: "Director of Operations, Hope Food Pantry",
+    type: "recipient",
     rating: 5,
-    text: "FoodLink integrated seamlessly with our existing inventory software. It turned what used to be a logistical headache into a streamlined CSR initiative."
+    text: "FoodLink has revolutionized how we receive donations. The real-time tracking and coordinate pickup systems ensure we get fresh food safely and on time."
   },
   {
     id: 2,
-    name: "Marcus Thorne",
-    role: "Manager, City Hope Shelter",
-    type: "recipient",
+    name: "Arthur Pendelton",
+    role: "CSR Manager, GreenLife Organics",
+    type: "donor",
     rating: 5,
-    text: "The precision delivery scheduling allows us to prep meals without worrying about supply gaps. A truly professional service."
+    text: "The easiest way to donate excess inventory! What used to end up in landfills is now helping families. The app is incredibly simple to use and navigate."
   },
   {
     id: 3,
-    name: "David Chen",
-    role: "Operations Lead, GreenGrocer",
-    type: "donor",
+    name: "Sophia Martinez",
+    role: "Community Coordinator, Share and Care",
+    type: "recipient",
     rating: 5,
-    text: "Being able to log our surplus produce and have it picked up within hours has reduced our waste to near zero. Exceptional coordination!"
+    text: "Thanks to FoodLink, we've increased our food supply variety. Our kitchen serves healthier meals, and the coordination with local donors has been absolutely stellar."
   },
   {
     id: 4,
-    name: "Maria Santos",
-    role: "Director, Community Kitchen",
+    name: "Jonathan Vance",
+    role: "Store Manager, Harvest Delight Bakery",
+    type: "donor",
+    rating: 5,
+    text: "Setting up pick-ups is fully automated and stress-free. Local distribution centers collect our surplus bread within hours of posting."
+  },
+  {
+    id: 5,
+    name: "Claire Beaumont",
+    role: "Volunteer Coordinator, Beacon Hill Shelter",
     type: "recipient",
     rating: 5,
-    text: "The quality of fresh food we receive is incredible. It allows us to serve healthy, nutritious meals to hundreds of families daily."
+    text: "A game-changing app for community organizations. We can view what food is available nearby and claim it instantly. Transparent, fast, and reliable."
+  },
+  {
+    id: 6,
+    name: "David Sterling",
+    role: "Sustainability Lead, Grand Buffet Group",
+    type: "donor",
+    rating: 5,
+    text: "An excellent tool for corporate sustainability. We receive real-time carbon reduction reports and see the direct social impact of our surplus food."
+  },
+  {
+    id: 7,
+    name: "Linda Rossi",
+    role: "Operations Director, Safe Haven Kitchen",
+    type: "recipient",
+    rating: 5,
+    text: "The quality of produce we receive is outstanding. We are now able to offer nutritious daily salads and fresh fruits, which was previously a luxury."
+  },
+  {
+    id: 8,
+    name: "Marcus Aurelius",
+    role: "Owner, The Daily Bread Café",
+    type: "donor",
+    rating: 5,
+    text: "As a small business, we hate seeing unsold pastries go to waste. FoodLink connects us with local youth shelters who appreciate the day's bake."
+  },
+  {
+    id: 9,
+    name: "Chloe Jenkins",
+    role: "Program Manager, Urban Youth Table",
+    type: "recipient",
+    rating: 5,
+    text: "Outstanding logistics! The pickup schedules align perfectly with our volunteer shifts. Zero coordination hassle and reliable drop-offs."
+  },
+  {
+    id: 10,
+    name: "Robert Vance",
+    role: "Manager, Fresh Foods Market",
+    type: "donor",
+    rating: 5,
+    text: "The tax reporting and CO2 tracking features are exceptionally useful. It shows exactly how our corporate social responsibility translates into real numbers."
+  },
+  {
+    id: 11,
+    name: "Fiona Gallagher",
+    role: "Director, Southside Community Kitchen",
+    type: "recipient",
+    rating: 5,
+    text: "Our community kitchen has managed to double the number of weekly hot meals we serve. FoodLink is now our most trusted resource partner."
+  },
+  {
+    id: 12,
+    name: "Samuel Lee",
+    role: "General Manager, Plaza Palace Hotel",
+    type: "donor",
+    rating: 5,
+    text: "Catering large banquets often results in food surplus. Having a professional way to quickly donate high-quality gourmet food is exactly what we needed."
+  },
+  {
+    id: 13,
+    name: "Elena Rostova",
+    role: "Director, New Start Foundation",
+    type: "recipient",
+    rating: 5,
+    text: "Setting up claims takes just a few clicks. The UI is straightforward, intuitive, and accessible for all our staff and volunteers."
+  },
+  {
+    id: 14,
+    name: "Thomas Wright",
+    role: "Supply Chain Lead, Organic Harvest Co.",
+    type: "donor",
+    rating: 5,
+    text: "We donate surplus pallets from our distribution hub. FoodLink coordinates with larger regional food banks to handle bulk pickup seamlessly."
+  },
+  {
+    id: 15,
+    name: "Samantha Peterson",
+    role: "Operations Manager, Daily Grace Food Bank",
+    type: "recipient",
+    rating: 5,
+    text: "The system alerts us when high-quantity donations are logged. We've optimized our entire distribution route using the platform."
+  },
+  {
+    id: 16,
+    name: "Hiroshi Tanaka",
+    role: "Manager, Sakura Catering Service",
+    type: "donor",
+    rating: 5,
+    text: "FoodLink has completely transformed our kitchen operations. Unclaimed bento boxes are picked up and delivered to nearby shelters within two hours."
+  },
+  {
+    id: 17,
+    name: "Maria Gonzalez",
+    role: "Director, Casa de Esperanza",
+    type: "recipient",
+    rating: 5,
+    text: "The warmth and support we receive from the donors on this platform is heartwarming. The food is always handled with care and respect."
+  },
+  {
+    id: 18,
+    name: "Alan Turing",
+    role: "Logistics Coordinator, Smart Grocers Ltd.",
+    type: "donor",
+    rating: 5,
+    text: "The platform's dispatch matching algorithm is highly efficient. Couriers arrive on time, and the transit communication is completely transparent."
+  },
+  {
+    id: 19,
+    name: "Nina Simone",
+    role: "Volunteer Lead, Harmony House",
+    type: "recipient",
+    rating: 5,
+    text: "We operate on a tight budget, so food donations are vital. FoodLink connects us to local restaurants we couldn't otherwise reach."
+  },
+  {
+    id: 20,
+    name: "George Harrison",
+    role: "Owner, Apple Orchard Co.",
+    type: "donor",
+    rating: 5,
+    text: "During harvest season, we have tonnes of surplus organic apples. FoodLink helps us distribute them to dozens of local food charities rapidly."
   }
 ];
 
@@ -146,7 +274,7 @@ const getReviewerType = (rev) => {
 };
 
 export default function ImpactPage({ setCurrentPage }) {
-  const [reviews, setReviews] = useState(DEFAULT_REVIEWS);
+  const [reviews] = useState(DEFAULT_REVIEWS);
   const [showAllReviews, setShowAllReviews] = useState(false);
 
   const [locations, setLocations] = useState([]);
@@ -154,29 +282,6 @@ export default function ImpactPage({ setCurrentPage }) {
   const [activeRegionsList, setActiveRegionsList] = useState([]);
   const mapInstanceRef = useRef(null);
   const markersGroupRef = useRef(null);
-
-  useEffect(() => {
-    const fetchReviews = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('reviews')
-          .select('*')
-          .order('created_at', { ascending: false });
-
-        if (error) throw error;
-        
-        if (data && data.length > 0) {
-          setReviews(data);
-        } else {
-          setReviews(DEFAULT_REVIEWS);
-        }
-      } catch (err) {
-        console.warn("Failed to fetch reviews on Impact page. Falling back to defaults.", err);
-        setReviews(DEFAULT_REVIEWS);
-      }
-    };
-    fetchReviews();
-  }, []);
 
   useEffect(() => {
     const fetchProfiles = async () => {

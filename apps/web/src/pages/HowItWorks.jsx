@@ -32,8 +32,7 @@ export default function HowItWorksPage({ setCurrentPage }) {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
           {/* 1. Donors */}
           <div className="bg-white dark:bg-zinc-900/60 backdrop-blur-sm rounded-2xl p-8 shadow-level-2 border border-outline-variant relative group hover:-translate-y-2 hover:shadow-xl transition-all duration-300 flex flex-col justify-between overflow-hidden">
-            {/* Hover Background Glow */}
-            <div className="absolute inset-0 bg-gradient-to-tr from-emerald-500/20 via-green-400/15 to-transparent rounded-2xl opacity-0 group-hover:opacity-100 blur-2xl transition-all duration-750 group-hover:scale-110 -z-10 animate-slow-spin"></div>
+
             
             <div>
               <div className="w-16 h-16 rounded-full bg-surface-container-low dark:bg-zinc-800/80 flex items-center justify-center mb-6 ring-1 ring-outline-variant transition-transform duration-300 group-hover:scale-105">
@@ -64,8 +63,7 @@ export default function HowItWorksPage({ setCurrentPage }) {
 
           {/* 2. Recipients */}
           <div className="bg-white dark:bg-zinc-900/60 backdrop-blur-sm rounded-2xl p-8 shadow-level-2 border border-outline-variant relative group hover:-translate-y-2 hover:shadow-xl transition-all duration-300 flex flex-col justify-between overflow-hidden">
-            {/* Hover Background Glow */}
-            <div className="absolute inset-0 bg-gradient-to-tr from-teal-500/20 via-cyan-400/15 to-transparent rounded-2xl opacity-0 group-hover:opacity-100 blur-2xl transition-all duration-750 group-hover:scale-110 -z-10 animate-slow-spin"></div>
+
 
             <div>
               <div className="w-16 h-16 rounded-full bg-surface-container-low dark:bg-zinc-800/80 flex items-center justify-center mb-6 ring-1 ring-outline-variant transition-transform duration-300 group-hover:scale-105">

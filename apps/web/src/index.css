@@ -41,9 +41,9 @@
 }
 
 .line-art {
-  stroke-dasharray: 1000;
-  stroke-dashoffset: 1000;
-  animation: drawLine 5.5s ease-out forwards;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: drawLine 3.5s ease-in-out forwards;
 }
 
 /* Hover lift transition */
@@ -196,7 +196,7 @@ input::-ms-clear {
 }
 
 .text-gradient-animate {
-  background: linear-gradient(to right, #059669, #f59e0b, #3b82f6, #8b5cf6, #059669);
+  background: linear-gradient(to right, #059669, #10b981, #34d399, #047857, #059669);
   background-size: 200% auto;
   -webkit-background-clip: text;
   background-clip: text;
@@ -206,13 +206,38 @@ input::-ms-clear {
 }
 
 .text-gradient-soft-animate {
-  background: linear-gradient(to right, #047857, #10b981, #f59e0b, #059669, #047857);
+  background: linear-gradient(to right, #047857, #065f46, #10b981, #059669, #047857);
   background-size: 200% auto;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
   animation: gradient-flow 8s linear infinite;
+}
+
+/* Infinite marquee scroll animation */
+@keyframes marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee 40s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+.mask-gradient-marquee {
+  mask-image: linear-gradient(to right, transparent, black 15%, black 85%, transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, black 15%, black 85%, transparent);
 }
 
 

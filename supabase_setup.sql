@@ -109,24 +109,6 @@ CREATE TRIGGER on_profile_deleted
   FOR EACH ROW EXECUTE FUNCTION public.handle_profile_deleted();
 
 
--- 2. Create reviews table
-CREATE TABLE IF NOT EXISTS public.reviews (
-  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
-  name text NOT NULL,
-  role text NOT NULL,
-  type text NOT NULL CHECK (type IN ('donor', 'recipient')),
-  rating integer NOT NULL CHECK (rating >= 1 AND rating <= 5),
-  text text NOT NULL,
-  created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL
-);
-
-ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "Reviews are viewable by everyone." ON public.reviews;
-CREATE POLICY "Reviews are viewable by everyone." ON public.reviews FOR SELECT USING (true);
-DROP POLICY IF EXISTS "Anyone can insert a review." ON public.reviews;
-CREATE POLICY "Anyone can insert a review." ON public.reviews FOR INSERT WITH CHECK (true);
-
-
 -- 3. Create articles table
 CREATE TABLE IF NOT EXISTS public.articles (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,

@@ -1157,18 +1157,6 @@ function MarketplaceApp({ onLogout }) {
                                       setToast({ message: "Failed to complete request in database: " + error.message, type: "error" });
                                       return;
                                     }
-
-                                    // Insert review if rating exists
-                                    if (ratingStars > 0) {
-                                      await supabase.from('reviews').insert([{
-                                        name: activeClaim.donorName,
-                                        role: 'donor',
-                                        type: 'donor',
-                                        rating: ratingStars,
-                                        text: `Rated ${ratingStars} stars by recipient.`
-                                      }]);
-                                    }
-
                                     const updatedReqs = customRequests.map((r) =>
                                       r.id === activeClaim.id ? { ...r, status: "Completed" } : r
                                     );

@@ -41,27 +41,6 @@ create policy "Anyone can insert a profile." on public.profiles
 create policy "Users can update their own profile." on public.profiles
   for update using (auth.uid() = id);
 
--- Create a table for user-submitted reviews
-create table public.reviews (
-  id uuid default gen_random_uuid() primary key,
-  name text not null,
-  role text not null,
-  type text not null check (type in ('donor', 'recipient')),
-  rating integer not null check (rating >= 1 and rating <= 5),
-  text text not null,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
--- Enable Row Level Security (RLS)
-alter table public.reviews enable row level security;
-
--- Create policies so that anyone can read reviews, and anyone can write reviews
-create policy "Reviews are viewable by everyone." on public.reviews
-  for select using (true);
-
-create policy "Anyone can insert a review." on public.reviews
-  for insert with check (true);
-
 -- Create a table for articles
 create table public.articles (
   id uuid default gen_random_uuid() primary key,
