@@ -119,22 +119,120 @@ function MarketplaceApp({ onLogout }) {
   const [isUploadingEditProof, setIsUploadingEditProof] = useState(false);
 
   const loadDonorRatings = async () => {
-    return { claimReviewMap: {}, finalRatings: {} };
+    try {
+      const { data: dbReviews } = await supabase
+        .from('reviews')
+        .select('id, rating, text')
+        .eq('role', 'recipient')
+        .eq('type', 'donor');
+      
+      const ratingMap = {};
+      const claimReviewMap = {};
+      if (dbReviews) {
+        dbReviews.forEach(rev => {
+          const donorMatch = rev.text.match(/\[DONOR_ID:([^\]]+)\]/);
+          if (donorMatch) {
+            const dId = donorMatch[1];
+            if (!ratingMap[dId]) ratingMap[dId] = { total: 0, count: 0 };
+            ratingMap[dId].total += rev.rating;
+            ratingMap[dId].count += 1;
+          }
+          
+          const requestMatch = rev.text.match(/\[REQUEST_ID:([^\]]+)\]/);
+          if (requestMatch) {
+            const reqId = requestMatch[1];
+            claimReviewMap[reqId] = {
+              id: rev.id,
+              rating: rev.rating,
+              text: rev.text
+            };
+          }
+        });
+      }
+      
+      const finalRatings = {};
+      Object.keys(ratingMap).forEach(dId => {
+        finalRatings[dId] = {
+          rating: parseFloat((ratingMap[dId].total / ratingMap[dId].count).toFixed(1)),
+          count: ratingMap[dId].count
+        };
+      });
+      setDonorRatings(finalRatings);
+      return { claimReviewMap, finalRatings };
+    } catch (err) {
+      console.error("Error loading donor ratings:", err);
+      return { claimReviewMap: {}, finalRatings: {} };
+    }
   };
 
   const findReviewByRequestId = async (requestId) => {
-    return null;
+    try {
+      const { data } = await supabase
+        .from('reviews')
+        .select('id, text')
+        .eq('role', 'recipient')
+        .eq('type', 'donor');
+      if (!data) return null;
+      return data.find(r => {
+        const match = r.text.match(/\[REQUEST_ID:([^\]]+)\]/);
+        return match && match[1] === String(requestId);
+      }) || null;
+    } catch (e) {
+      console.error("Error finding review:", e);
+      return null;
+    }
   };
 
   const handleSaveEditRatingClick = async () => {
     if (!editingRequest) return;
     setIsSavingEditRating(true);
     try {
+      let reviewIdToUpdate = editingRequest.reviewId;
+      
+      if (!reviewIdToUpdate) {
+        const existingRev = await findReviewByRequestId(editingRequest.id);
+        if (existingRev) {
+          reviewIdToUpdate = existingRev.id;
+        }
+      }
+
+      const updatedText = `[DONOR_ID:${editingRequest.donorId || ''}][REQUEST_ID:${editingRequest.id}] Rated pickup experience ${editRatingStars} stars.`;
+
+      if (reviewIdToUpdate) {
+        const { error } = await supabase
+          .from('reviews')
+          .update({
+            rating: editRatingStars,
+            text: updatedText
+          })
+          .eq('id', reviewIdToUpdate);
+        
+        if (error) throw error;
+      } else {
+        const { data: newRev, error } = await supabase
+          .from('reviews')
+          .insert([{
+            name: currentProfile?.name || currentUser.email.split('@')[0],
+            role: 'recipient',
+            type: 'donor',
+            rating: editRatingStars,
+            text: updatedText
+          }])
+          .select();
+        
+        if (error) throw error;
+        if (newRev && newRev[0]) {
+          reviewIdToUpdate = newRev[0].id;
+        }
+      }
+
       setCustomRequests(prev => prev.map(r => 
         r.id === editingRequest.id 
-          ? { ...r, rating: editRatingStars } 
+          ? { ...r, rating: editRatingStars, reviewId: reviewIdToUpdate } 
           : r
       ));
+
+      await loadDonorRatings();
 
       setToast({ message: "Rating updated successfully!", type: "success" });
       setIsEditRatingModalOpen(false);
@@ -183,6 +281,37 @@ function MarketplaceApp({ onLogout }) {
       return;
     }
     try {
+      let reviewIdToUpdate = req.reviewId;
+      if (!reviewIdToUpdate) {
+        const existingRev = await findReviewByRequestId(req.id);
+        if (existingRev) {
+          reviewIdToUpdate = existingRev.id;
+        }
+      }
+
+      const proofTag = editReviewUrls.length > 0 ? `[PROOF_URL:${editReviewUrls.join(",")}]` : "";
+      const reviewText = `[DONOR_ID:${req.donorId || ''}][REQUEST_ID:${req.id}]${proofTag}${editReviewText}`;
+      const reviewData = {
+        name: currentProfile?.name || currentUser.email.split('@')[0],
+        role: 'recipient',
+        type: 'donor',
+        rating: editReviewStars,
+        text: reviewText
+      };
+
+      if (reviewIdToUpdate) {
+        const { error } = await supabase
+          .from('reviews')
+          .update(reviewData)
+          .eq('id', reviewIdToUpdate);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from('reviews')
+          .insert([reviewData]);
+        if (error) throw error;
+      }
+
       await supabase.from('requests').update({ status: 'Completed' }).eq('id', req.id);
       if (req.listingId) {
         const { data: listing } = await supabase
@@ -2023,10 +2152,15 @@ function ActiveClaimCard({
   const handleSubmitRatingClick = async () => {
     if (ratingStars === 0) return;
     try {
-      await supabase
+      const { error } = await supabase
         .from('requests')
         .update({ status: 'Completed' })
         .eq('id', claim.id);
+
+      if (error) {
+        setToast({ message: "Failed to submit rating: " + error.message, type: "error" });
+        return;
+      }
 
       if (claim.listingId) {
         const { data: listing } = await supabase
@@ -2051,12 +2185,58 @@ function ActiveClaimCard({
         }
       }
 
+      let existingReviewId = null;
+      try {
+        const existingRev = await findReviewByRequestId(claim.id);
+        if (existingRev) {
+          existingReviewId = existingRev.id;
+        }
+      } catch (err) {
+        console.error("Error checking existing review:", err);
+      }
+
+       let reviewIdToUpdate = existingReviewId;
+      try {
+        const reviewText = `[DONOR_ID:${claim.donorId || ''}][REQUEST_ID:${claim.id}]${proofFileUrl ? `[PROOF_URL:${proofFileUrl}]` : ''} ${ratingComment.trim() || `Rated pickup experience ${ratingStars} stars.`}`;
+        const reviewData = {
+          name: currentProfile?.name || currentUser.email.split('@')[0],
+          role: 'recipient',
+          type: 'donor',
+          rating: ratingStars,
+          text: reviewText
+        };
+
+        if (existingReviewId) {
+          await supabase
+            .from('reviews')
+            .update(reviewData)
+            .eq('id', existingReviewId);
+        } else {
+          const { data: newRev } = await supabase
+            .from('reviews')
+            .insert([reviewData])
+            .select();
+          if (newRev && newRev[0]) {
+            reviewIdToUpdate = newRev[0].id;
+          }
+        }
+      } catch (err) {
+        console.error(err);
+      }
+
+      let claimReviewMap = {};
+      if (typeof loadDonorRatings === 'function') {
+        ({ claimReviewMap } = await loadDonorRatings());
+      }
+
       setCustomRequests(prev => prev.map(r => {
         if (r.id === claim.id) {
+          const revInfo = claimReviewMap[claim.id];
           return { 
             ...r, 
             status: 'Completed',
-            rating: ratingStars
+            rating: ratingStars,
+            reviewId: revInfo ? revInfo.id : (reviewIdToUpdate || r.reviewId)
           };
         }
         return r;
