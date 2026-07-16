@@ -89,22 +89,17 @@ export default function AboutUsPage() {
           </p>
         </div>
         <div className="bento-grid">
-          <div className="col-span-12 sm:col-span-6 md:col-span-3 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-level-2 text-center hover-lift">
+          <div className="col-span-12 sm:col-span-6 md:col-span-4 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-level-2 text-center hover-lift">
             <span className="material-symbols-outlined text-4xl text-secondary mb-4">scale</span>
             <div className="font-display-lg-mobile text-display-lg-mobile text-primary mb-2">2M+</div>
             <div className="font-label-md text-label-md text-on-surface-variant uppercase tracking-wide">Pounds Diverted</div>
           </div>
-          <div className="col-span-12 sm:col-span-6 md:col-span-3 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-level-2 text-center hover-lift">
+          <div className="col-span-12 sm:col-span-6 md:col-span-4 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-level-2 text-center hover-lift">
             <span className="material-symbols-outlined text-4xl text-secondary mb-4">restaurant</span>
             <div className="font-display-lg-mobile text-display-lg-mobile text-primary mb-2">1.5M</div>
             <div className="font-label-md text-label-md text-on-surface-variant uppercase tracking-wide">Meals Delivered</div>
           </div>
-          <div className="col-span-12 sm:col-span-6 md:col-span-3 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-level-2 text-center hover-lift">
-            <span className="material-symbols-outlined text-4xl text-secondary mb-4">co2</span>
-            <div className="font-display-lg-mobile text-display-lg-mobile text-primary mb-2">450k</div>
-            <div className="font-label-md text-label-md text-on-surface-variant uppercase tracking-wide">Lbs CO2 Prevented</div>
-          </div>
-          <div className="col-span-12 sm:col-span-6 md:col-span-3 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-level-2 text-center hover-lift">
+          <div className="col-span-12 sm:col-span-6 md:col-span-4 bg-surface-container-lowest p-6 rounded-xl border border-outline-variant shadow-level-2 text-center hover-lift">
             <span className="material-symbols-outlined text-4xl text-secondary mb-4">volunteer_activism</span>
             <div className="font-display-lg-mobile text-display-lg-mobile text-primary mb-2">300+</div>
             <div className="font-label-md text-label-md text-on-surface-variant uppercase tracking-wide">Community Partners</div>
