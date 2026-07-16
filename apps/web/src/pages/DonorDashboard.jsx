@@ -340,7 +340,7 @@ function App({ onLogout }) {
           return {
             ...item,
             contents: foodName,
-            quantity: `${quantity} ${category === 'produce' ? 'kg' : 'units'}`,
+            quantity: `${quantity} portions`,
             weight: parseFloat(quantity),
             category: category,
             expiration: expiration,
@@ -360,7 +360,7 @@ function App({ onLogout }) {
       const newListingItem = {
         id: `#FL-${randomIdNumber}`,
         contents: foodName,
-        quantity: `${quantity} ${category === 'produce' ? 'kg' : 'units'}`,
+        quantity: `${quantity} portions`,
         weight: parseFloat(quantity),
         status: statusOption,
         category: category,
@@ -388,6 +388,158 @@ function App({ onLogout }) {
 
   const handleSaveDraft = () => {
     handleSubmitListing('Pending Pickup');
+  };
+
+  const handleGenerateDummyListings = async () => {
+    if (!currentUserId) {
+      triggerAlert('Session invalid. Please log in again.');
+      return;
+    }
+    const dummyItems = [
+      {
+        contents: "Premium Organic Avocado Bag",
+        category: "produce",
+        quantityVal: 15,
+        quantityStr: "15 portions",
+        weightPerQty: 1.0,
+        location: "6333 W 3rd St, Los Angeles, CA 90036",
+        image: "https://images.unsplash.com/photo-1601004890684-d8cbf643f5f2?w=600"
+      },
+      {
+        contents: "Assorted Croissants & Danishes",
+        category: "bakery",
+        quantityVal: 30,
+        quantityStr: "30 portions",
+        weightPerQty: 0.15,
+        location: "189 The Grove Dr, Los Angeles, CA 90036",
+        image: "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=600"
+      },
+      {
+        contents: "Vegetarian Pasta Bowls",
+        category: "meals",
+        quantityVal: 20,
+        quantityStr: "20 portions",
+        weightPerQty: 0.4,
+        location: "700 W 7th St, Los Angeles, CA 90017",
+        image: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600"
+      },
+      {
+        contents: "Greek Yogurt & Milk Packs",
+        category: "dairy",
+        quantityVal: 25,
+        quantityStr: "25 portions",
+        weightPerQty: 0.3,
+        location: "8500 Beverly Blvd, Los Angeles, CA 90048",
+        image: "https://images.unsplash.com/photo-1563636619-e9143da7973b?w=600"
+      },
+      {
+        contents: "Canned Soups & Beans",
+        category: "pantry",
+        quantityVal: 40,
+        quantityStr: "40 portions",
+        weightPerQty: 0.5,
+        location: "10250 Santa Monica Blvd, Los Angeles, CA 90067",
+        image: "https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?w=600"
+      },
+      {
+        contents: "Fresh Romaine Lettuce & Spinach",
+        category: "produce",
+        quantityVal: 12,
+        quantityStr: "12 portions",
+        weightPerQty: 1.0,
+        location: "6801 Hollywood Blvd, Los Angeles, CA 90028",
+        image: "https://images.unsplash.com/photo-1576045057995-568f588f82fb?w=600"
+      },
+      {
+        contents: "Sourdough Bread Boules",
+        category: "bakery",
+        quantityVal: 15,
+        quantityStr: "15 portions",
+        weightPerQty: 0.6,
+        location: "350 S Grand Ave, Los Angeles, CA 90071",
+        image: "https://images.unsplash.com/photo-1585478259715-876acc5be8eb?w=600"
+      },
+      {
+        contents: "Grilled Chicken & Rice Boxes",
+        category: "meals",
+        quantityVal: 18,
+        quantityStr: "18 portions",
+        weightPerQty: 0.5,
+        location: "1200 S Figueroa St, Los Angeles, CA 90015",
+        image: "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=600"
+      },
+      {
+        contents: "Organic Whole Milk Gallons",
+        category: "dairy",
+        quantityVal: 10,
+        quantityStr: "10 portions",
+        weightPerQty: 3.8,
+        location: "1111 S Figueroa St, Los Angeles, CA 90015",
+        image: "https://images.unsplash.com/photo-1550583724-b2692b85b150?w=600"
+      },
+      {
+        contents: "Peanut Butter & Oats Jars",
+        category: "pantry",
+        quantityVal: 15,
+        quantityStr: "15 portions",
+        weightPerQty: 0.8,
+        location: "100 Universal City Plaza, Universal City, CA 91608",
+        image: "https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=600"
+      }
+    ];
+
+    try {
+      const now = new Date();
+      const inserts = dummyItems.map((item, index) => {
+        const newId = `FL-${Math.floor(1000 + Math.random() * 9000)}-${index}`;
+        const pickupTimeStr = new Date(now.getTime() + 60 * 60 * 1000).toISOString(); 
+        const expirationStr = new Date(now.getTime() + (24 + index * 4) * 60 * 60 * 1000).toISOString(); 
+        const expiryTextVal = JSON.stringify({
+          pickupTime: pickupTimeStr,
+          expiryText: item.category === 'bakery' ? 'Expires in 12h' : 'Expires in 24h',
+          weightPerQty: item.weightPerQty
+        });
+
+        return {
+          id: newId,
+          donor_id: currentUserId,
+          contents: item.contents,
+          quantity: item.quantityStr,
+          weight: item.quantityVal * item.weightPerQty,
+          status: 'Pending Pickup',
+          category: item.category,
+          date: now.toISOString().split('T')[0],
+          expiration: expirationStr,
+          expiry_text: expiryTextVal,
+          location: item.location,
+          image: item.image
+        };
+      });
+
+      const { error } = await supabase.from('donor_listings').insert(inserts);
+      if (error) {
+        triggerAlert(`Failed to generate dummy listings: ${error.message}`);
+        return;
+      }
+
+      const activitiesInserts = dummyItems.map((item) => ({
+        type: 'collection',
+        icon: 'local_mall',
+        title: orgName || 'A Donor',
+        text: `listed ${item.quantityStr} of ${item.contents} (Dummy).`,
+        location: item.location,
+        time: 'Just now'
+      }));
+
+      await supabase.from('activities').insert(activitiesInserts).catch(err => console.error(err));
+
+      triggerAlert("Successfully generated 10 LA dummy listings!");
+      await loadData();
+      setActiveTab('Listings');
+    } catch (err) {
+      console.error("Error generating dummy data:", err);
+      triggerAlert(`Error: ${err.message}`);
+    }
   };
 
   // Handle Cancel Listing (status becomes expired or cancel alert)
@@ -1225,12 +1377,12 @@ function App({ onLogout }) {
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <div>
-                          <label className="block font-label-md text-label-md text-on-surface mb-1.5" htmlFor="category">
+                          <label className="block font-label-md text-xs lg:text-label-md text-on-surface mb-1.5 whitespace-nowrap" htmlFor="category">
                             Category <span className="text-error">*</span>
                           </label>
                           <div className="relative">
                             <select 
-                              className="w-full appearance-none bg-surface-bright border border-outline-variant rounded-lg px-4 py-3 pr-10 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-shadow cursor-pointer text-sm" 
+                              className="w-full appearance-none bg-surface-bright border border-outline-variant rounded-lg px-4 py-3 pr-10 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-shadow cursor-pointer text-sm bg-none" 
                               id="category"
                               value={category}
                               onChange={(e) => setCategory(e.target.value)}
@@ -1248,12 +1400,12 @@ function App({ onLogout }) {
                         </div>
 
                         <div>
-                          <label className="block font-label-md text-label-md text-on-surface mb-1.5" htmlFor="quantity">
+                          <label className="block font-label-md text-xs lg:text-label-md text-on-surface mb-1.5 whitespace-nowrap" htmlFor="quantity">
                             Est. Quantity / Portions <span className="text-error">*</span>
                           </label>
                           <div className="relative">
                             <input 
-                              className="w-full bg-surface-bright border border-outline-variant rounded-lg px-4 py-3 pl-12 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-shadow text-sm" 
+                              className="w-full bg-surface-bright border border-outline-variant rounded-lg px-4 py-3 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-shadow text-sm" 
                               id="quantity" 
                               value={quantity}
                               onChange={(e) => setQuantity(e.target.value)}
@@ -1262,7 +1414,6 @@ function App({ onLogout }) {
                               min="1"
                               required
                             />
-                            <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant">scale</span>
                           </div>
                         </div>
                       </div>
@@ -1398,6 +1549,24 @@ function App({ onLogout }) {
                         </>
                       )}
                     </div>
+
+                    <div className="mt-4 pt-4 border-t border-outline-variant/30">
+                      <label className="block text-xs font-semibold text-on-surface-variant mb-1" htmlFor="image_url_dummy_dashboard">
+                        Or enter image URL (Temporary Testing):
+                      </label>
+                      <input
+                        id="image_url_dummy_dashboard"
+                        type="text"
+                        placeholder="https://images.unsplash.com/... or any URL"
+                        value={uploadedImage && !uploadedImage.startsWith('data:') ? uploadedImage : ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setUploadedImage(val || null);
+                          setUploadedImageName(val ? 'URL Image' : '');
+                        }}
+                        className="w-full bg-surface-bright border border-outline-variant rounded-lg px-3 py-2 text-xs font-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-shadow"
+                      />
+                    </div>
                   </div>
 
                   {/* Actions card */}
@@ -1419,6 +1588,14 @@ function App({ onLogout }) {
                       >
                         <span className="material-symbols-outlined text-[20px]">save</span>
                         Save Draft
+                      </button>
+                      <button 
+                        type="button"
+                        onClick={handleGenerateDummyListings}
+                        className="w-full flex items-center justify-center gap-2 bg-secondary/10 text-secondary py-3 px-6 rounded-full font-label-md text-label-md border border-secondary/20 hover:bg-secondary/20 transition-colors active:scale-95 font-semibold text-sm"
+                      >
+                        <span className="material-symbols-outlined text-[20px]">dataset</span>
+                        Generate 10 Dummy Listings
                       </button>
                     </div>
 

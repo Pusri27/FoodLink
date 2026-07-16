@@ -5,7 +5,7 @@ export const NewRequestModal = ({ isOpen, onClose, onSubmit }) => {
   const [category, setCategory] = useState("Produce");
   const [urgency, setUrgency] = useState("Medium");
   const [quantity, setQuantity] = useState(10);
-  const [quantityUnit, setQuantityUnit] = useState("lbs");
+  const [quantityUnit, setQuantityUnit] = useState("portions");
   const [instructions, setInstructions] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("GoPay");
 
@@ -16,7 +16,7 @@ export const NewRequestModal = ({ isOpen, onClose, onSubmit }) => {
     if (!itemName.trim()) return;
     onSubmit({ itemName, category, urgency, quantity, quantityUnit, instructions, paymentMethod });
     setItemName(""); setCategory("Produce"); setUrgency("Medium");
-    setQuantity(10); setQuantityUnit("lbs"); setInstructions(""); setPaymentMethod("GoPay");
+    setQuantity(10); setQuantityUnit("portions"); setInstructions(""); setPaymentMethod("GoPay");
   };
 
   const payments = [

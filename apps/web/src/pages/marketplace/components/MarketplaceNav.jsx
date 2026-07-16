@@ -1,6 +1,6 @@
 import React from "react";
 
-export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, isLocked, onLogout, profileName, profileAvatar }) => {
+export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, isLocked, onLogout, profileName, profileAvatar, onHelpCenterClick }) => {
   const links = [
     { id: "Overview", label: "Overview", icon: "dashboard" },
     { id: "Marketplace", label: "Marketplace", icon: "storefront" },
@@ -45,6 +45,11 @@ export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, isLo
         })}
       </div>
       <div className="mt-4 pt-4 border-t border-outline-variant dark:border-outline/30 flex flex-col gap-2">
+        <button onClick={onHelpCenterClick}
+          className="flex items-center gap-3 px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors w-full text-left">
+          <span className="material-symbols-outlined">help</span>
+          <span className="font-label-md">Help Center</span>
+        </button>
         <button onClick={onLogout}
           className="flex items-center gap-3 px-4 py-2 rounded-lg text-error hover:bg-error-container/30 transition-colors w-full text-left">
           <span className="material-symbols-outlined">logout</span>
@@ -55,7 +60,7 @@ export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, isLo
   );
 };
 
-export const MarketplaceMobileNav = ({ activeTab, setActiveTab, onNewRequest, isLocked, onLogout, profileAvatar }) => {
+export const MarketplaceMobileNav = ({ activeTab, setActiveTab, onNewRequest, isLocked, onLogout, profileAvatar, onHelpCenterClick }) => {
   return (
     <>
       <header className="md:hidden flex justify-between items-center h-16 px-4 bg-surface/80 backdrop-blur-md border-b border-outline-variant sticky top-0 z-50">
@@ -71,6 +76,10 @@ export const MarketplaceMobileNav = ({ activeTab, setActiveTab, onNewRequest, is
           />
           <span className="font-headline-lg font-bold text-primary">FoodLink</span>
         </div>
+        <button onClick={onHelpCenterClick}
+          className="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors">
+          <span className="material-symbols-outlined">help</span>
+        </button>
       </header>
       <nav className="md:hidden fixed bottom-0 w-full bg-surface/85 backdrop-blur-md border-t border-outline-variant z-50 px-4 py-2 flex justify-around items-center shadow-lg">
         {[{ id: "Overview", icon: "dashboard" }, { id: "Marketplace", icon: "storefront" }, { id: "My Requests", icon: "list_alt" }, { id: "History & Impact", icon: "analytics" }].map((item) => (

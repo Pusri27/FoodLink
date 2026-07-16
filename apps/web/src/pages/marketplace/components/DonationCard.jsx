@@ -12,89 +12,128 @@ const getCategoryIcon = (category) => {
 
 const getCategoryClasses = (category) => {
   switch (category) {
-    case "Bakery": return "bg-secondary-container/20 text-secondary dark:text-secondary-fixed";
-    case "Produce": return "bg-primary-container/20 text-primary dark:text-primary-fixed-dim";
-    case "Prepared Meals": return "bg-tertiary-container/20 text-tertiary dark:text-tertiary-fixed-dim";
-    case "Dairy": return "bg-surface-tint/20 text-surface-tint dark:text-primary-fixed";
-    default: return "bg-surface-variant text-on-surface-variant";
+    case "Bakery": return "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border border-amber-200/55 dark:border-amber-900/30";
+    case "Produce": return "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200/55 dark:border-emerald-900/30";
+    case "Prepared Meals": return "bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border border-rose-200/55 dark:border-rose-900/30";
+    case "Dairy": return "bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 border border-blue-200/55 dark:border-blue-900/30";
+    default: return "bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border border-slate-200/50 dark:border-zinc-700/50";
   }
 };
 
 const getExpiryClasses = (minutes) => {
-  if (minutes <= 120) return "bg-error text-on-error";
-  if (minutes <= 480) return "bg-secondary-container text-on-secondary-container dark:text-on-secondary-fixed";
-  return "bg-surface-tint text-on-primary dark:bg-primary-container dark:text-on-primary-fixed";
+  if (minutes <= 120) return "bg-rose-500/90 text-white backdrop-blur-md";
+  if (minutes <= 480) return "bg-amber-500/90 text-white backdrop-blur-md";
+  return "bg-slate-900/80 dark:bg-zinc-950/80 text-white backdrop-blur-md";
 };
 
 export const DonationCard = ({ donation, onRequestPickup, isRequested, disabled }) => {
   return (
-    <article className="bg-surface dark:bg-inverse-surface/10 rounded-lg shadow-level-2 border border-outline-variant dark:border-outline/30 overflow-hidden flex flex-col hover:-translate-y-1 transition-all duration-300 group">
-      <div className="h-48 relative overflow-hidden bg-surface-container-high dark:bg-inverse-surface/30">
-        <img src={donation.image} alt={donation.title}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" />
-        <div className={`absolute top-3 left-3 font-label-sm text-label-sm px-2 py-1 rounded-DEFAULT flex items-center gap-1 shadow-sm ${getExpiryClasses(donation.expiresInMinutes)}`}>
-          <span className="material-symbols-outlined text-[14px]">timer</span>
-          {donation.expiresLabel}
+    <article className="bg-white dark:bg-zinc-900/60 backdrop-blur-sm rounded-2xl shadow-sm hover:shadow-xl hover:shadow-primary/5 border border-slate-100 dark:border-zinc-800/80 overflow-hidden flex flex-col hover:-translate-y-1.5 transition-all duration-300 group">
+      {/* Image Header */}
+      <div className="h-48 relative overflow-hidden bg-slate-100 dark:bg-zinc-850">
+        <img 
+          src={donation.image} 
+          alt={donation.title}
+          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" 
+          loading="lazy" 
+        />
+        
+        {/* Absolute Badges */}
+        <div className="absolute top-3.5 left-3.5 right-3.5 flex justify-between items-start gap-2 pointer-events-none">
+          <div className={`font-label-sm text-xs font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-sm pointer-events-auto shrink-1 min-w-0 ${getExpiryClasses(donation.expiresInMinutes)}`}>
+            <span className="material-symbols-outlined text-[15px] shrink-0">timer</span>
+            <span className="truncate">{donation.expiresLabel}</span>
+          </div>
+          {donation.status === 'Active' ? (
+            <div className="font-label-sm text-xs px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-sm bg-blue-600 text-white font-bold pointer-events-auto shrink-0">
+              <span className="material-symbols-outlined text-[15px]">schedule</span>
+              Scheduled
+            </div>
+          ) : (
+            <div className="font-label-sm text-xs px-2.5 py-1 rounded-lg flex items-center gap-1 shadow-sm bg-emerald-600 text-white font-bold animate-pulse pointer-events-auto shrink-0">
+              <span className="material-symbols-outlined text-[15px]">check_circle</span>
+              Ready now
+            </div>
+          )}
         </div>
-        {donation.status === 'Active' ? (
-          <div className="absolute top-3 right-3 font-label-sm text-label-sm px-2 py-1 rounded-DEFAULT flex items-center gap-1 shadow-sm bg-tertiary text-white font-semibold">
-            <span className="material-symbols-outlined text-[14px]">schedule</span>
-            Scheduled
-          </div>
-        ) : (
-          <div className="absolute top-3 right-3 font-label-sm text-label-sm px-2 py-1 rounded-DEFAULT flex items-center gap-1 shadow-sm bg-emerald-600 text-white font-semibold animate-pulse">
-            <span className="material-symbols-outlined text-[14px]">check_circle</span>
-            Ready now
-          </div>
-        )}
       </div>
-      <div className="p-6 flex flex-col flex-grow">
-        <div className="flex justify-between items-start mb-2 gap-2">
-          <div>
-            <h3 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface leading-tight font-semibold">{donation.title}</h3>
-            <p className="text-xs font-semibold text-primary dark:text-primary-fixed-dim mt-1.5 flex items-center gap-1">
-              <span className="material-symbols-outlined text-[14px] text-yellow-500" style={{ fontVariationSettings: "'FILL' 1", color: '#eab308' }}>star</span>
-              <span>{donation.donorName || 'Food Donor'}</span>
-              <span className="text-on-surface-variant/70 font-normal">
-                ({donation.donorRating ? `${donation.donorRating} ★` : '5.0'} · {donation.donorReviewCount || 0} reviews)
+
+      {/* Content */}
+      <div className="p-5 flex flex-col flex-grow">
+        {/* Meta Info & Title */}
+        <div className="flex justify-between items-start mb-3 gap-2">
+          <div className="flex-grow">
+            <h3 className="text-base font-bold text-slate-800 dark:text-white leading-snug tracking-tight group-hover:text-primary dark:group-hover:text-primary-fixed-dim transition-colors duration-200 line-clamp-1">
+              {donation.title}
+            </h3>
+            
+            <div className="text-xs font-medium text-slate-500 dark:text-zinc-400 mt-1 flex items-center gap-1">
+              <span className="material-symbols-outlined text-[14px] text-amber-500" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+              <span className="font-semibold text-slate-700 dark:text-zinc-300 truncate max-w-[120px]">{donation.donorName || 'Food Donor'}</span>
+              <span className="text-slate-400 dark:text-zinc-500">
+                ({donation.donorRating ? `${donation.donorRating} ★` : '5.0'} · {donation.donorReviewCount || 0})
               </span>
-            </p>
+            </div>
           </div>
-          <span className={`font-label-sm text-label-sm px-2 py-1 rounded-full flex items-center gap-1 shrink-0 ${getCategoryClasses(donation.category)}`}>
-            <span className="material-symbols-outlined text-[14px]">{getCategoryIcon(donation.category)}</span>
+          <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0 ${getCategoryClasses(donation.category)}`}>
+            <span className="material-symbols-outlined text-[13px]">{getCategoryIcon(donation.category)}</span>
             {donation.category}
           </span>
         </div>
-        <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline-variant mb-4 flex-grow line-clamp-3">{donation.description}</p>
-        <div className="grid grid-cols-2 gap-2 mb-6">
-          <div className="bg-surface-container-lowest dark:bg-inverse-surface/30 p-2 rounded-DEFAULT border border-surface-variant dark:border-outline/20 flex flex-col items-center justify-center">
-            <span className="font-label-sm text-label-sm text-outline dark:text-outline-variant mb-1">Distance</span>
-            <span className="text-body-lg text-primary dark:text-primary-fixed-dim font-bold">{donation.distance} km</span>
+
+        {/* Description */}
+        <p className="text-xs text-slate-500 dark:text-zinc-400 mb-4 flex-grow line-clamp-2 leading-relaxed">
+          {donation.description}
+        </p>
+
+        {/* Info Grid (Specs) */}
+        <div className="grid grid-cols-2 gap-2 mb-4">
+          <div className="bg-slate-50 dark:bg-zinc-800/30 p-2.5 rounded-xl border border-slate-100 dark:border-zinc-800/40 flex flex-col items-center justify-center">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 dark:text-zinc-500 mb-0.5">Distance</span>
+            <span className="text-sm text-slate-700 dark:text-zinc-200 font-bold flex items-center gap-0.5">
+              <span className="material-symbols-outlined text-[15px] text-primary">distance</span>
+              {donation.distance} km
+            </span>
           </div>
-          <div className="bg-surface-container-lowest dark:bg-inverse-surface/30 p-2 rounded-DEFAULT border border-surface-variant dark:border-outline/20 flex flex-col items-center justify-center">
-            <span className="font-label-sm text-label-sm text-outline dark:text-outline-variant mb-1">Quantity</span>
-            <span className="text-body-lg text-primary dark:text-primary-fixed-dim font-bold text-center">
+          <div className="bg-slate-50 dark:bg-zinc-800/30 p-2.5 rounded-xl border border-slate-100 dark:border-zinc-800/40 flex flex-col items-center justify-center">
+            <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 dark:text-zinc-500 mb-0.5">Quantity</span>
+            <span className="text-sm text-slate-700 dark:text-zinc-200 font-bold text-center">
               {donation.quantity} {donation.quantityUnit}
-              {donation.quantityUnit !== 'kg' && donation.weightPerUnit > 0 && (
-                <span className="block text-[10px] text-on-surface-variant/80 font-normal mt-0.5">
+              {donation.weightPerUnit > 0 && (
+                <span className="block text-[9px] text-slate-400 dark:text-zinc-500 font-normal">
                   ({donation.weightPerUnit} kg/unit)
                 </span>
               )}
             </span>
           </div>
         </div>
+
+        {/* Button */}
         {isRequested ? (
-          <div className="w-full text-center py-3 bg-surface-container-low dark:bg-inverse-surface/50 border border-primary/30 text-primary dark:text-primary-fixed-dim rounded-full flex items-center justify-center gap-2 font-medium">
-            <span className="material-symbols-outlined">check_circle</span> Food Claimed
-          </div>
-        ) : (
-          <button onClick={() => onRequestPickup(donation)} disabled={disabled}
-            className={`w-full font-label-md text-label-md px-4 py-3 rounded-full ring-1 ring-inset ring-black/10 transition-all active:scale-95 flex items-center justify-center gap-2 font-semibold shadow-sm ${
+          <button 
+            onClick={() => onRequestPickup(donation)} 
+            disabled={disabled}
+            className={`w-full text-xs py-2.5 rounded-xl transition-all duration-200 active:scale-95 flex items-center justify-center gap-1.5 font-bold shadow-md shadow-emerald-500/10 cursor-pointer ${
               disabled
-                ? "bg-outline-variant/20 dark:bg-outline/20 text-on-surface-variant/40 dark:text-outline-variant/40 cursor-not-allowed active:scale-100 shadow-none"
-                : "bg-primary-container text-on-primary dark:bg-primary-fixed-dim dark:text-on-primary-fixed hover:bg-primary-container/90 dark:hover:bg-primary-fixed-dim/90"
-            }`}>
-            <span className="material-symbols-outlined">shopping_bag</span> Claim Food
+                ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 cursor-not-allowed opacity-65"
+                : "bg-emerald-600 hover:bg-emerald-700 text-white"
+            }`}
+          >
+            <span className="material-symbols-outlined text-[16px]">check_circle</span> 
+            Claimed (Claim Again)
+          </button>
+        ) : (
+          <button 
+            onClick={() => onRequestPickup(donation)} 
+            disabled={disabled}
+            className={`w-full text-xs py-2.5 rounded-xl transition-all duration-200 active:scale-95 flex items-center justify-center gap-1.5 font-bold shadow-md shadow-primary/10 cursor-pointer ${
+              disabled
+                ? "bg-slate-100 dark:bg-zinc-800 text-slate-400 dark:text-zinc-600 cursor-not-allowed"
+                : "bg-primary hover:bg-primary/95 text-white dark:bg-primary-fixed dark:text-on-primary-fixed dark:hover:bg-primary-fixed/90"
+            }`}
+          >
+            <span className="material-symbols-outlined text-[16px]">shopping_bag</span> 
+            Claim Food
           </button>
         )}
       </div>

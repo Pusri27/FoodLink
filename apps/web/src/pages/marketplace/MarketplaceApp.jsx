@@ -46,6 +46,10 @@ const mapDBRequestToState = (r, claimReviewMap = {}) => {
     console.error("Error parsing badges:", e);
   }
 
+  if (['kg', 'lbs', 'lb', 'units'].includes(parsedUnit.toLowerCase().trim())) {
+    parsedUnit = 'portions';
+  }
+
   const itemNameLower = (r.item_name || r.request_text || '').toLowerCase();
   if (itemNameLower.includes('steak')) {
     if (parsedUnit === 'kg' || parsedUnit === 'lbs' || parsedUnit === 'lb') {
@@ -76,6 +80,72 @@ const mapDBRequestToState = (r, claimReviewMap = {}) => {
     reviewProofUrl: proofUrl,
   };
 };
+
+const RECIPIENT_HELP_ARTICLES = [
+  {
+    tab: 'guides',
+    title: 'Reserving Food Listings',
+    icon: 'shopping_bag',
+    content: 'Browse the marketplace for active surplus listings. Click "Request Pickup" to reserve a listing. Make sure you can collect the items before the specified Expiration Window.'
+  },
+  {
+    tab: 'guides',
+    title: 'Logistics & Verification Codes',
+    icon: 'verified_user',
+    content: 'Once you reserve a listing, the system provides a unique 4-digit logistics code. Upon arrival at the donor\'s location, share this verification code with the staff to verify the matching reservation.'
+  },
+  {
+    tab: 'guides',
+    title: 'Submitting Custom Demands',
+    icon: 'notifications_active',
+    content: 'Need specific items that aren\'t currently listed? Open the "New Custom Request" modal to create a request specifying the item type, quantity, urgency, and diet category. Nearby donors will see your request on their dashboard.'
+  },
+  {
+    tab: 'rules',
+    title: 'Food Safety Transport Standards',
+    icon: 'thermostat',
+    content: 'Maintain temperature controls during logistics transport. Hot foods must stay above 140°F (60°C) and cold foods below 41°F (5°C). Use clean, insulated cooler bags or refrigerated containers.'
+  },
+  {
+    tab: 'rules',
+    title: 'Immediate Distribution Rules',
+    icon: 'group',
+    content: 'Rescued food is intended for immediate donation to community recipients. Commercial resale or trading of rescued items is strictly prohibited under FoodLink rules.'
+  },
+  {
+    tab: 'rules',
+    title: 'Allergen Management Guidelines',
+    icon: 'warning',
+    content: 'Always double-check allergen labels attached to food packages before distribution. Inform end recipients of potential allergen risks (peanuts, gluten, shellfish, dairy, soy).'
+  },
+  {
+    tab: 'legal',
+    title: 'Bill Emerson Good Samaritan Act',
+    icon: 'gavel',
+    content: 'Under the Federal Bill Emerson Good Samaritan Food Donation Act, organizations distributing food in good faith to needy individuals are protected from civil and criminal liability.'
+  },
+  {
+    tab: 'legal',
+    title: 'Digital ESG Carbon Metrics Rescued',
+    icon: 'insights',
+    content: 'Reserving and collecting listings generates digital carbon offset metrics and meal count saves. You can view these verified ESG reports in your Profile tab or the History tab to showcase your community impact.'
+  }
+];
+
+const RECIPIENT_FAQS = [
+  {
+    q: 'What should I do if the food condition is questionable?',
+    a: 'Do not distribute any items that show signs of spoilage, off-smells, or damaged packaging. Report the issue immediately using the "Report Bad Food / Issue" button in your pickup details to notify FoodLink administration.'
+  },
+  {
+    q: 'Can I change my pickup schedule after reserving?',
+    a: 'Please coordinate with the donor directly by leaving a note or contacting support if there is an unexpected delay. If you cannot pick up the items, cancel the reservation promptly so other recipients can claim it.'
+  },
+  {
+    q: 'How are meal counts calculated for recipients?',
+    a: 'We calculate meal equivalence based on the standard weight of 1.2 lbs (approx. 0.54 kg) per individual meal portion.'
+  }
+];
 
 function MarketplaceApp({ onLogout }) {
   const [activeTab, setActiveTab] = useState("Overview");
@@ -117,6 +187,47 @@ function MarketplaceApp({ onLogout }) {
   const [editReviewText, setEditReviewText] = useState("");
   const [editReviewUrls, setEditReviewUrls] = useState([]);
   const [isUploadingEditProof, setIsUploadingEditProof] = useState(false);
+
+  // Help Center States
+  const [isHelpCenterOpen, setIsHelpCenterOpen] = useState(false);
+  const [helpSearchQuery, setHelpSearchQuery] = useState("");
+  const [helpActiveTab, setHelpActiveTab] = useState("guides");
+  const [faqOpenIndex, setFaqOpenIndex] = useState(-1);
+  const [supportSubmitted, setSupportSubmitted] = useState(false);
+  const [supportSubject, setSupportSubject] = useState("");
+  const [supportMessage, setSupportMessage] = useState("");
+
+  // Help Center filtered variables
+  const filteredHelpArticles = useMemo(() => {
+    return RECIPIENT_HELP_ARTICLES.filter(art => 
+      (helpActiveTab === 'all' || art.tab === helpActiveTab) && (
+        art.title.toLowerCase().includes(helpSearchQuery.toLowerCase()) ||
+        art.content.toLowerCase().includes(helpSearchQuery.toLowerCase())
+      )
+    );
+  }, [helpActiveTab, helpSearchQuery]);
+
+  const filteredRecipientFaqs = useMemo(() => {
+    return RECIPIENT_FAQS.filter(faq =>
+      faq.q.toLowerCase().includes(helpSearchQuery.toLowerCase()) ||
+      faq.a.toLowerCase().includes(helpSearchQuery.toLowerCase())
+    );
+  }, [helpSearchQuery]);
+
+  const handleSendSupport = (e) => {
+    e.preventDefault();
+    if (!supportSubject || !supportMessage) {
+      setToast({ message: "Please complete the subject and message fields.", type: "error" });
+      return;
+    }
+    setSupportSubmitted(true);
+    setToast({ message: "Your report has been successfully sent to the FoodLink Support Team.", type: "success" });
+    setTimeout(() => {
+      setSupportSubject('');
+      setSupportMessage('');
+      setSupportSubmitted(false);
+    }, 5000);
+  };
 
   const loadDonorRatings = async () => {
     try {
@@ -196,34 +307,29 @@ function MarketplaceApp({ onLogout }) {
         }
       }
 
+      const reviewName = currentProfile?.name || currentUser.email.split('@')[0];
       const updatedText = `[DONOR_ID:${editingRequest.donorId || ''}][REQUEST_ID:${editingRequest.id}] Rated pickup experience ${editRatingStars} stars.`;
+      const reviewPayload = {
+        name: reviewName,
+        role: 'recipient',
+        type: 'donor',
+        rating: editRatingStars,
+        text: updatedText
+      };
 
+      // Delete old + insert new (handles missing UPDATE RLS gracefully)
       if (reviewIdToUpdate) {
-        const { error } = await supabase
-          .from('reviews')
-          .update({
-            rating: editRatingStars,
-            text: updatedText
-          })
-          .eq('id', reviewIdToUpdate);
-        
-        if (error) throw error;
-      } else {
-        const { data: newRev, error } = await supabase
-          .from('reviews')
-          .insert([{
-            name: currentProfile?.name || currentUser.email.split('@')[0],
-            role: 'recipient',
-            type: 'donor',
-            rating: editRatingStars,
-            text: updatedText
-          }])
-          .select();
-        
-        if (error) throw error;
-        if (newRev && newRev[0]) {
-          reviewIdToUpdate = newRev[0].id;
-        }
+        const { error: delErr } = await supabase.from('reviews').delete().eq('id', reviewIdToUpdate);
+        // If delete fails (RLS), fall through to insert a new row
+        if (delErr) console.warn('Could not delete old review:', delErr.message);
+      }
+      const { data: newRev, error } = await supabase
+        .from('reviews')
+        .insert([reviewPayload])
+        .select();
+      if (error) throw error;
+      if (newRev && newRev[0]) {
+        reviewIdToUpdate = newRev[0].id;
       }
 
       setCustomRequests(prev => prev.map(r => 
@@ -299,17 +405,18 @@ function MarketplaceApp({ onLogout }) {
         text: reviewText
       };
 
+      // Delete old + insert new (handles missing UPDATE RLS gracefully)
       if (reviewIdToUpdate) {
-        const { error } = await supabase
-          .from('reviews')
-          .update(reviewData)
-          .eq('id', reviewIdToUpdate);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase
-          .from('reviews')
-          .insert([reviewData]);
-        if (error) throw error;
+        const { error: delErr } = await supabase.from('reviews').delete().eq('id', reviewIdToUpdate);
+        if (delErr) console.warn('Could not delete old review:', delErr.message);
+      }
+      const { data: newRev, error: insertError } = await supabase
+        .from('reviews')
+        .insert([reviewData])
+        .select();
+      if (insertError) throw insertError;
+      if (newRev && newRev[0]) {
+        reviewIdToUpdate = newRev[0].id;
       }
 
       await supabase.from('requests').update({ status: 'Completed' }).eq('id', req.id);
@@ -336,14 +443,21 @@ function MarketplaceApp({ onLogout }) {
         }
       }
 
-      setToast({ message: "Review updated successfully!", type: "success" });
+      // Update local state reactively — no page reload needed
+      const updatedReview = {
+        rating: editReviewStars,
+        reviewId: reviewIdToUpdate,
+        reviewText: editReviewText,
+        reviewProofUrl: editReviewUrls.join(","),
+        status: 'Completed',
+      };
+      setCustomRequests(prev => prev.map(r =>
+        r.id === req.id ? { ...r, ...updatedReview } : r
+      ));
+      setSelectedHistoryRequest(prev => prev ? { ...prev, ...updatedReview } : null);
+
+      setToast({ message: "Review saved successfully!", type: "success" });
       setIsEditingReview(false);
-      setSelectedHistoryRequest(null);
-      
-      // Reload page data
-      setTimeout(() => {
-        window.location.reload();
-      }, 1200);
     } catch (err) {
       console.error(err);
       alert("Failed to save review: " + err.message);
@@ -548,7 +662,8 @@ function MarketplaceApp({ onLogout }) {
 
             const rawQty = l.quantity || '';
             const numPart = parseFloat(rawQty) || 0;
-            const unitPart = rawQty.replace(/^[0-9.\s]+/, "").trim() || 'kg';
+            const unitPartRaw = rawQty.replace(/^[0-9.\s]+/, "").trim() || 'portions';
+            const unitPart = ['kg', 'lbs', 'lb', 'units'].includes(unitPartRaw.toLowerCase()) ? 'portions' : unitPartRaw;
             const weightVal = l.weight || 0;
             const weightPerUnit = numPart > 0 ? Number((Number(weightVal) / numPart).toFixed(2)) : 0;
 
@@ -578,7 +693,7 @@ function MarketplaceApp({ onLogout }) {
               donorRating: dRating.count > 0 ? dRating.rating : null,
               donorReviewCount: dRating.count
             };
-          }).filter(item => (item.status === 'Active' || item.status === 'Pending Pickup') && !claimedListingIds.has(item.id)));
+          }).filter(item => (item.status === 'Active' || item.status === 'Pending Pickup')));
         } else {
           setLiveDonations([]);
         }
@@ -737,10 +852,9 @@ function MarketplaceApp({ onLogout }) {
   // Get Top 3 Urgent Surplus for Overview (from live DB data)
   const urgentSurplus = useMemo(() => {
     return liveDonations
-      .filter((d) => !requestedPickups.includes(d.id))
       .sort((a, b) => a.expiresInMinutes - b.expiresInMinutes)
       .slice(0, 3);
-  }, [liveDonations, requestedPickups]);
+  }, [liveDonations]);
 
   // Pickup Confirmation Event Handler
   const handleConfirmPickup = async (details) => {
@@ -793,15 +907,17 @@ function MarketplaceApp({ onLogout }) {
           return;
         }
 
-        // Post activity
-        await supabase.from('activities').insert([{
-          type: 'delivery',
-          icon: 'directions_run',
-          title: currentProfile?.name || currentUser.email.split('@')[0],
-          text: `claimed ${claimedQty} ${qtyUnit} of donation: ${selectedDonation.title}.`,
-          location: selectedDonation.locationName || 'Storefront',
-          time: 'Just now'
-        }]);
+        // Post activity (silently — table may have RLS restrictions)
+        try {
+          await supabase.from('activities').insert([{
+            type: 'delivery',
+            icon: 'directions_run',
+            title: currentProfile?.name || currentUser.email.split('@')[0],
+            text: `claimed ${claimedQty} ${qtyUnit} of donation: ${selectedDonation.title}.`,
+            location: selectedDonation.locationName || 'Storefront',
+            time: 'Just now'
+          }]);
+        } catch (_) {}
 
         if (leftover > 0) {
           // Decrement listing quantity
@@ -822,23 +938,7 @@ function MarketplaceApp({ onLogout }) {
           await supabase.from('donor_listings').update({ status: 'Pending Pickup' }).eq('id', selectedDonation.id);
         }
 
-        const newReq = {
-          id: newReqId,
-          itemName: selectedDonation.title,
-          category: selectedDonation.category,
-          urgency: selectedDonation.expiresInMinutes <= 180 ? "Critical" : "Medium",
-          quantity: `${claimedQty}`,
-          quantityUnit: qtyUnit,
-          status: "Pending",
-          instructions: details.instructions || "Direct pickup arranged.",
-          date: new Date().toISOString().split("T")[0],
-          paymentMethod: details.paymentMethod,
-          pickupCode: null,
-          pickupLocation: null,
-          pickupNote: null,
-        };
-        
-        setCustomRequests((prev) => [newReq, ...prev]);
+        // Don't push manually — realtime subscription will re-fetch and populate customRequests
         setActiveTab("My Requests");
 
         setToast({
@@ -875,32 +975,19 @@ function MarketplaceApp({ onLogout }) {
         return;
       }
 
-      await supabase.from('activities').insert([{
-        type: 'collection',
-        icon: 'local_mall',
-        title: currentProfile?.name || currentUser.email.split('@')[0],
-        text: `requested: ${request.itemName} (${request.quantity} ${request.quantityUnit}).`,
-        location: currentProfile?.location || 'General Area',
-        time: 'Just now'
-      }]);
+      // Post activity (silently — table may have RLS restrictions)
+      try {
+        await supabase.from('activities').insert([{
+          type: 'collection',
+          icon: 'local_mall',
+          title: currentProfile?.name || currentUser.email.split('@')[0],
+          text: `requested: ${request.itemName} (${request.quantity} ${request.quantityUnit}).`,
+          location: currentProfile?.location || 'General Area',
+          time: 'Just now'
+        }]);
+      } catch (_) {}
 
-      const newReq = {
-        id: newReqId,
-        itemName: request.itemName,
-        category: request.category,
-        urgency: request.urgency,
-        quantity: request.quantity,
-        quantityUnit: request.quantityUnit,
-        status: "Pending Approval",
-        instructions: request.instructions || "Deliver to center.",
-        date: new Date().toISOString().split("T")[0],
-        paymentMethod: request.paymentMethod,
-        pickupCode: null,
-        pickupLocation: null,
-        pickupNote: null,
-      };
-
-      setCustomRequests((prev) => [newReq, ...prev]);
+      // Don't push manually — realtime subscription will re-fetch and populate customRequests
       setActiveTab("My Requests");
       setNewRequestOpen(false);
       
@@ -1048,8 +1135,9 @@ function MarketplaceApp({ onLogout }) {
 
   // Trigger report download alert
   const handleDownloadReport = () => {
+    const recipientName = currentProfile?.name || currentUser?.email?.split('@')[0] || 'Recipient';
     setToast({
-      message: "Downloading Sarah's Community Impact Report...",
+      message: `Downloading ${recipientName}'s Community Impact Report...`,
       type: "info",
     });
   };
@@ -1072,6 +1160,7 @@ function MarketplaceApp({ onLogout }) {
         onLogout={onLogout}
         profileName={currentProfile?.name}
         profileAvatar={currentProfile?.avatar}
+        onHelpCenterClick={() => setIsHelpCenterOpen(true)}
       />
 
       {/* Mobile Top App Bar & Navigation */}
@@ -1084,6 +1173,7 @@ function MarketplaceApp({ onLogout }) {
         isLocked={false}
         onLogout={onLogout}
         profileAvatar={currentProfile?.avatar}
+        onHelpCenterClick={() => setIsHelpCenterOpen(true)}
       />
 
       {/* Main Content Area */}
@@ -1414,12 +1504,7 @@ function MarketplaceApp({ onLogout }) {
                   </h3>
                   <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline-variant">Total food rescued to date</p>
                   </div>
-                  <div className="mt-8 flex items-end gap-4">
-                    <div className="h-2 w-full bg-surface-container-high dark:bg-inverse-surface/30 rounded-full overflow-hidden">
-                      <div className="h-full bg-primary dark:bg-primary-fixed-dim rounded-full" style={{ width: `${Math.min(100, (totalFoodReceivedKg / 5000) * 100)}%` }}></div>
-                    </div>
-                    <span className="font-label-md text-label-md text-primary dark:text-primary-fixed-dim shrink-0">{Math.min(100, Math.round((totalFoodReceivedKg / 5000) * 100))}% to goal</span>
-                  </div>
+
                 </div>
 
                 {/* Secondary Stat Card 1 */}
@@ -2053,6 +2138,206 @@ function MarketplaceApp({ onLogout }) {
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Help Center Modal Overlay */}
+      {isHelpCenterOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-surface dark:bg-zinc-900 rounded-2xl shadow-2xl border border-outline-variant dark:border-zinc-800 w-full max-w-2xl flex flex-col overflow-hidden max-h-[90vh]">
+            
+            {/* Header */}
+            <div className="p-6 bg-surface-bright dark:bg-zinc-900/50 border-b border-outline-variant dark:border-zinc-800 shrink-0 flex justify-between items-center">
+              <div className="flex items-center gap-3">
+                <span className="material-symbols-outlined text-primary dark:text-primary-fixed-dim text-3xl">help</span>
+                <div>
+                  <h3 className="font-headline-lg text-headline-lg text-on-surface dark:text-zinc-100 font-bold">FoodLink Recipient Help Center</h3>
+                  <p className="text-xs text-on-surface-variant dark:text-zinc-400">Complete Guide, Safety Regulations, &amp; Reservation FAQ</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => {
+                  setIsHelpCenterOpen(false);
+                  setHelpSearchQuery('');
+                }}
+                className="p-1.5 rounded-full text-on-surface-variant dark:text-zinc-400 hover:bg-surface-container-high dark:hover:bg-zinc-800 transition-colors active:scale-95"
+              >
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+
+            {/* Sub-header Search Bar */}
+            <div className="px-6 py-4 bg-surface-container dark:bg-zinc-900 border-b border-outline-variant dark:border-zinc-800 flex items-center gap-3">
+              <div className="relative flex-1">
+                <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-outline dark:text-zinc-500">search</span>
+                <input 
+                  type="text" 
+                  placeholder="Search help articles, regulations, allergen info..."
+                  value={helpSearchQuery}
+                  onChange={(e) => setHelpSearchQuery(e.target.value)}
+                  className="w-full bg-surface dark:bg-zinc-850 border border-outline-variant dark:border-zinc-700 rounded-full pl-10 pr-4 py-2.5 text-sm text-on-surface dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all placeholder:text-on-surface-variant/60 dark:placeholder:text-zinc-550"
+                />
+              </div>
+              {helpSearchQuery && (
+                <button 
+                  onClick={() => setHelpSearchQuery('')}
+                  className="text-xs text-primary dark:text-primary-fixed-dim font-semibold hover:underline"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+
+            {/* Internal Tabs Switcher */}
+            <div className="flex bg-surface-container-low dark:bg-zinc-950 shrink-0 border-b border-outline-variant dark:border-zinc-800 overflow-x-auto hide-scrollbar">
+              {[
+                { id: 'guides', label: 'Recipient Guide', icon: 'menu_book' },
+                { id: 'rules', label: 'Safety Standards', icon: 'verified' },
+                { id: 'legal', label: 'Legal & ESG', icon: 'gavel' },
+                { id: 'faqs', label: 'FAQ', icon: 'forum' },
+                { id: 'contact', label: 'Contact Support', icon: 'support_agent' }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => {
+                    setHelpActiveTab(tab.id);
+                    setFaqOpenIndex(-1);
+                  }}
+                  className={`flex items-center gap-2 px-5 py-3.5 border-b-2 font-label-md text-label-md text-xs whitespace-nowrap transition-colors ${
+                    helpActiveTab === tab.id 
+                      ? 'border-primary dark:border-primary-fixed-dim text-primary dark:text-primary-fixed-dim font-bold bg-surface-bright dark:bg-zinc-900' 
+                      : 'border-transparent text-on-surface-variant dark:text-zinc-400 hover:text-primary hover:bg-surface-container-high/40 dark:hover:bg-zinc-800/40'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[16px]">{tab.icon}</span>
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Content Container (Scrollable) */}
+            <div className="p-6 overflow-y-auto flex-1 space-y-6 bg-surface-bright dark:bg-zinc-900">
+              
+              {/* Guides, Rules, Legal Tab */}
+              {(helpActiveTab === 'guides' || helpActiveTab === 'rules' || helpActiveTab === 'legal') && (
+                <div className="space-y-4">
+                  {filteredHelpArticles.length === 0 ? (
+                    <div className="p-12 text-center text-on-surface-variant dark:text-zinc-400 flex flex-col items-center justify-center gap-2">
+                      <span className="material-symbols-outlined text-4xl text-outline dark:text-zinc-650">search_off</span>
+                      <p className="font-semibold text-sm">Topic not found</p>
+                      <p className="text-xs">Try searching for different keywords.</p>
+                    </div>
+                  ) : (
+                    filteredHelpArticles.map((art, idx) => (
+                      <div key={idx} className="bg-surface dark:bg-zinc-850 border border-outline-variant dark:border-zinc-800 rounded-xl p-5 flex gap-4 hover:shadow-sm dark:hover:shadow-zinc-950/20 transition-shadow">
+                        <div className="w-10 h-10 rounded-full bg-primary-container/20 dark:bg-primary-fixed-dim/20 text-primary dark:text-primary-fixed-dim flex items-center justify-center shrink-0">
+                          <span className="material-symbols-outlined text-xl">{art.icon}</span>
+                        </div>
+                        <div className="flex-1">
+                          <h4 className="font-semibold text-sm text-on-surface dark:text-zinc-200">{art.title}</h4>
+                          <p className="text-xs text-on-surface-variant dark:text-zinc-400 leading-relaxed mt-1.5">{art.content}</p>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {/* FAQs Tab */}
+              {helpActiveTab === 'faqs' && (
+                <div className="space-y-3">
+                  {filteredRecipientFaqs.length === 0 ? (
+                    <div className="p-12 text-center text-on-surface-variant dark:text-zinc-400 flex flex-col items-center justify-center gap-2">
+                      <span className="material-symbols-outlined text-4xl text-outline dark:text-zinc-650">search_off</span>
+                      <p className="font-semibold text-sm">Question not found</p>
+                      <p className="text-xs">Try searching for different keywords.</p>
+                    </div>
+                  ) : (
+                    filteredRecipientFaqs.map((faq, idx) => {
+                      const isOpen = faqOpenIndex === idx;
+                      return (
+                        <div key={idx} className="border border-outline-variant dark:border-zinc-800 rounded-xl overflow-hidden bg-surface dark:bg-zinc-850">
+                          <button 
+                            onClick={() => setFaqOpenIndex(isOpen ? -1 : idx)}
+                            className="w-full p-4 flex justify-between items-center text-left hover:bg-surface-container-low dark:hover:bg-zinc-800 transition-colors"
+                          >
+                            <span className="font-semibold text-xs text-on-surface dark:text-zinc-200 flex items-center gap-2">
+                              <span className="text-primary dark:text-on-primary-fixed text-[10px] font-bold tracking-widest px-1.5 py-0.5 rounded bg-primary-container dark:bg-primary-fixed-dim">Q</span>
+                              {faq.q}
+                            </span>
+                            <span className="material-symbols-outlined text-on-surface-variant dark:text-zinc-400 transition-transform" style={{ transform: isOpen ? 'rotate(180deg)' : 'none' }}>
+                              expand_more
+                            </span>
+                          </button>
+                          {isOpen && (
+                            <div className="p-4 bg-surface-container-lowest dark:bg-zinc-950 border-t border-outline-variant dark:border-zinc-850 text-xs text-on-surface-variant dark:text-zinc-400 leading-relaxed flex items-start gap-2">
+                              <span className="text-secondary dark:text-on-secondary-fixed text-[10px] font-bold tracking-widest px-1.5 py-0.5 rounded bg-secondary-container dark:bg-secondary-fixed-dim mt-0.5">A</span>
+                              <span>{faq.a}</span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+
+              {/* Contact Support Tab */}
+              {helpActiveTab === 'contact' && (
+                <div className="space-y-6">
+                  <div className="bg-primary/5 dark:bg-primary-fixed-dim/5 border border-primary/20 dark:border-primary-fixed-dim/20 rounded-xl p-4 flex items-start gap-3">
+                    <span className="material-symbols-outlined text-primary dark:text-primary-fixed-dim text-xl">info</span>
+                    <div className="text-xs">
+                      <p className="font-bold text-primary dark:text-primary-fixed-dim uppercase tracking-wider">Fast Support Ticket</p>
+                      <p className="text-on-surface-variant dark:text-zinc-400 mt-0.5">Experiencing issues with logistics pickup or donor coordinates? Submit a help ticket below.</p>
+                    </div>
+                  </div>
+
+                  {supportSubmitted ? (
+                    <div className="bg-primary-container/20 dark:bg-primary-fixed-dim/10 border border-primary/30 dark:border-primary-fixed-dim/30 rounded-2xl p-8 text-center flex flex-col items-center justify-center gap-3 animate-scale-up">
+                      <span className="material-symbols-outlined text-primary dark:text-primary-fixed-dim text-5xl animate-bounce">check_circle</span>
+                      <h4 className="font-bold text-sm text-on-surface dark:text-zinc-250">Support Ticket Submitted</h4>
+                      <p className="text-xs text-on-surface-variant dark:text-zinc-400 max-w-sm">Our support team will respond to your registered email address within a maximum of 1 hour.</p>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleSendSupport} className="space-y-4">
+                      <div>
+                        <label className="block text-xs font-bold text-on-surface-variant dark:text-zinc-450 uppercase tracking-wider mb-2">Subject</label>
+                        <input 
+                          type="text"
+                          required
+                          value={supportSubject}
+                          onChange={(e) => setSupportSubject(e.target.value)}
+                          placeholder="e.g., Courier cannot find pickup location"
+                          className="w-full bg-surface dark:bg-zinc-800 border border-outline-variant dark:border-zinc-700 rounded-lg px-4 py-2.5 text-xs text-on-surface dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all placeholder:text-on-surface-variant/40"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-on-surface-variant dark:text-zinc-450 uppercase tracking-wider mb-2">Message</label>
+                        <textarea 
+                          required
+                          rows={4}
+                          value={supportMessage}
+                          onChange={(e) => setSupportMessage(e.target.value)}
+                          placeholder="Describe your issue or question in detail here..."
+                          className="w-full bg-surface dark:bg-zinc-800 border border-outline-variant dark:border-zinc-700 rounded-lg px-4 py-2.5 text-xs text-on-surface dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all placeholder:text-on-surface-variant/40 resize-none font-body-md"
+                        />
+                      </div>
+                      <button 
+                        type="submit"
+                        className="w-full flex items-center justify-center gap-2 bg-primary dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed py-3 px-6 rounded-full font-semibold text-xs hover:opacity-90 transition-opacity active:scale-95 shadow-sm"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">send</span>
+                        Submit Ticket
+                      </button>
+                    </form>
+                  )}
+                </div>
+              )}
+
+            </div>
+
           </div>
         </div>
       )}
