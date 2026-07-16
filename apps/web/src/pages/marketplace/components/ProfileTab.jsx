@@ -28,6 +28,61 @@ export function ProfileTab({ currentProfile, setCurrentProfile, currentUser, set
     }
   }, [currentProfile]);
 
+  const [savedCards, setSavedCards] = useState([]);
+  const [newCard, setNewCard] = useState({
+    number: "",
+    holder: "",
+    expiry: "",
+    cvv: "",
+    type: "Credit Card"
+  });
+  const [showAddCard, setShowAddCard] = useState(false);
+
+  useEffect(() => {
+    if (currentUser) {
+      const stored = localStorage.getItem(`foodlink_saved_cards_${currentUser.id}`);
+      if (stored) {
+        try {
+          setSavedCards(JSON.parse(stored));
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    }
+  }, [currentUser]);
+
+  const handleAddCard = (e) => {
+    e.preventDefault();
+    if (!newCard.number || !newCard.holder || !newCard.expiry || !newCard.cvv) {
+      setToast({ message: "Please fill in all card details.", type: "error" });
+      return;
+    }
+    const cardId = Date.now().toString();
+    const cleanNum = newCard.number.replace(/\s+/g, "");
+    const maskedNum = "**** **** **** " + cleanNum.slice(-4);
+    const cardObj = {
+      id: cardId,
+      number: maskedNum,
+      holder: newCard.holder,
+      expiry: newCard.expiry,
+      type: newCard.type
+    };
+
+    const updated = [...savedCards, cardObj];
+    setSavedCards(updated);
+    localStorage.setItem(`foodlink_saved_cards_${currentUser.id}`, JSON.stringify(updated));
+    setNewCard({ number: "", holder: "", expiry: "", cvv: "", type: "Credit Card" });
+    setShowAddCard(false);
+    setToast({ message: "Payment method saved successfully!", type: "success" });
+  };
+
+  const handleDeleteCard = (id) => {
+    const updated = savedCards.filter(c => c.id !== id);
+    setSavedCards(updated);
+    localStorage.setItem(`foodlink_saved_cards_${currentUser.id}`, JSON.stringify(updated));
+    setToast({ message: "Payment method deleted successfully.", type: "success" });
+  };
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -314,6 +369,157 @@ export function ProfileTab({ currentProfile, setCurrentProfile, currentUser, set
             </div>
           </form>
         </div>
+      </div>
+
+      {/* Saved Payment Methods Section */}
+      <div className="mt-8 bg-surface dark:bg-inverse-surface/10 shadow-level-2 border border-outline-variant dark:border-outline/30 rounded-xl p-8">
+        <div className="flex justify-between items-center mb-6">
+          <div>
+            <h3 className="font-headline-lg text-headline-lg font-bold text-primary dark:text-primary-fixed-dim">
+              Saved Payment Methods
+            </h3>
+            <p className="font-body-sm text-sm text-on-surface-variant dark:text-outline-variant mt-1">
+              Manage credit and debit cards for quick food donation claims.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAddCard(!showAddCard)}
+            className="bg-primary-container dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed font-label-md text-sm px-5 py-2.5 rounded-full hover:shadow-md transition-shadow flex items-center gap-1.5 font-bold cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[18px]">{showAddCard ? "close" : "add"}</span>
+            {showAddCard ? "Cancel" : "Add Card"}
+          </button>
+        </div>
+
+        {/* Add Card Form */}
+        {showAddCard && (
+          <form onSubmit={handleAddCard} className="mb-6 bg-surface-container-low dark:bg-inverse-surface/30 p-5 rounded-xl border border-outline-variant/40 dark:border-outline/20 space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-on-surface-variant dark:text-outline-variant mb-1.5">Card Type</label>
+                <select
+                  value={newCard.type}
+                  onChange={e => setNewCard({...newCard, type: e.target.value})}
+                  className="w-full bg-surface dark:bg-inverse-surface/40 border border-outline-variant dark:border-outline/50 rounded-lg py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  <option value="Credit Card">Credit Card</option>
+                  <option value="Debit Card">Debit Card</option>
+                </select>
+              </div>
+              <div className="md:col-span-2">
+                <label className="block text-xs font-bold text-on-surface-variant dark:text-outline-variant mb-1.5">Cardholder Name</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. John Doe"
+                  value={newCard.holder}
+                  onChange={e => setNewCard({...newCard, holder: e.target.value})}
+                  className="w-full bg-surface dark:bg-inverse-surface/40 border border-outline-variant dark:border-outline/50 rounded-lg py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="md:col-span-2">
+                <label className="block text-xs font-bold text-on-surface-variant dark:text-outline-variant mb-1.5">Card Number</label>
+                <input
+                  type="text"
+                  required
+                  maxLength="19"
+                  placeholder="1234 5678 1234 5678"
+                  value={newCard.number}
+                  onChange={e => {
+                    const val = e.target.value.replace(/\D/g, '').replace(/(.{4})/g, '$1 ').trim();
+                    setNewCard({...newCard, number: val});
+                  }}
+                  className="w-full bg-surface dark:bg-inverse-surface/40 border border-outline-variant dark:border-outline/50 rounded-lg py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary font-mono"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-bold text-on-surface-variant dark:text-outline-variant mb-1.5">Expiry Date</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength="5"
+                    placeholder="MM/YY"
+                    value={newCard.expiry}
+                    onChange={e => {
+                      let val = e.target.value.replace(/\D/g, '');
+                      if (val.length > 2) val = val.slice(0, 2) + '/' + val.slice(2, 4);
+                      setNewCard({...newCard, expiry: val});
+                    }}
+                    className="w-full bg-surface dark:bg-inverse-surface/40 border border-outline-variant dark:border-outline/50 rounded-lg py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-on-surface-variant dark:text-outline-variant mb-1.5">CVV</label>
+                  <input
+                    type="password"
+                    required
+                    maxLength="3"
+                    placeholder="***"
+                    value={newCard.cvv}
+                    onChange={e => setNewCard({...newCard, cvv: e.target.value.replace(/\D/g, '')})}
+                    className="w-full bg-surface dark:bg-inverse-surface/40 border border-outline-variant dark:border-outline/50 rounded-lg py-2 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end pt-2">
+              <button
+                type="submit"
+                className="bg-primary text-on-primary py-2 px-6 rounded-full font-label-md text-xs font-bold shadow hover:opacity-90 active:scale-95 transition-all cursor-pointer"
+              >
+                Save Payment Method
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Cards List */}
+        {savedCards.length === 0 ? (
+          <div className="p-8 text-center border border-dashed border-outline-variant rounded-xl text-on-surface-variant/70 flex flex-col items-center justify-center gap-1.5">
+            <span className="material-symbols-outlined text-4xl text-outline-variant">credit_card</span>
+            <p className="font-semibold text-sm">No saved cards yet</p>
+            <p className="text-xs">Add a credit or debit card above to enable quick claiming.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {savedCards.map(card => (
+              <div
+                key={card.id}
+                className="bg-surface-container-lowest dark:bg-inverse-surface/20 border border-outline-variant/60 rounded-xl p-5 flex items-start justify-between relative overflow-hidden group shadow-sm hover:shadow-md transition-shadow"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-primary text-xl">credit_card</span>
+                    <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider bg-surface-container dark:bg-inverse-surface px-2.5 py-0.5 rounded-full">
+                      {card.type}
+                    </span>
+                  </div>
+                  <div className="font-mono text-base font-bold text-on-surface tracking-wider mt-1">{card.number}</div>
+                  <div className="flex gap-4 text-xs text-on-surface-variant mt-2 font-medium">
+                    <div>
+                      <span className="opacity-70">Holder:</span> {card.holder}
+                    </div>
+                    <div>
+                      <span className="opacity-70">Expires:</span> {card.expiry}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteCard(card.id)}
+                  className="text-on-surface-variant hover:text-error hover:bg-error-container/10 p-1.5 rounded-full transition-colors cursor-pointer"
+                  title="Remove card"
+                >
+                  <span className="material-symbols-outlined text-[20px]">delete</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
