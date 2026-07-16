@@ -50,7 +50,16 @@ export const DonationCard = ({ donation, onRequestPickup, isRequested, disabled 
       </div>
       <div className="p-6 flex flex-col flex-grow">
         <div className="flex justify-between items-start mb-2 gap-2">
-          <h3 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface leading-tight font-semibold">{donation.title}</h3>
+          <div>
+            <h3 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface leading-tight font-semibold">{donation.title}</h3>
+            <p className="text-xs font-semibold text-primary dark:text-primary-fixed-dim mt-1.5 flex items-center gap-1">
+              <span className="material-symbols-outlined text-[14px] text-yellow-500" style={{ fontVariationSettings: "'FILL' 1", color: '#eab308' }}>star</span>
+              <span>{donation.donorName || 'Food Donor'}</span>
+              <span className="text-on-surface-variant/70 font-normal">
+                ({donation.donorRating ? `${donation.donorRating} ★` : '5.0'} · {donation.donorReviewCount || 0} reviews)
+              </span>
+            </p>
+          </div>
           <span className={`font-label-sm text-label-sm px-2 py-1 rounded-full flex items-center gap-1 shrink-0 ${getCategoryClasses(donation.category)}`}>
             <span className="material-symbols-outlined text-[14px]">{getCategoryIcon(donation.category)}</span>
             {donation.category}
@@ -60,11 +69,18 @@ export const DonationCard = ({ donation, onRequestPickup, isRequested, disabled 
         <div className="grid grid-cols-2 gap-2 mb-6">
           <div className="bg-surface-container-lowest dark:bg-inverse-surface/30 p-2 rounded-DEFAULT border border-surface-variant dark:border-outline/20 flex flex-col items-center justify-center">
             <span className="font-label-sm text-label-sm text-outline dark:text-outline-variant mb-1">Distance</span>
-            <span className="text-body-lg text-primary dark:text-primary-fixed-dim font-bold">{donation.distance} mi</span>
+            <span className="text-body-lg text-primary dark:text-primary-fixed-dim font-bold">{donation.distance} km</span>
           </div>
           <div className="bg-surface-container-lowest dark:bg-inverse-surface/30 p-2 rounded-DEFAULT border border-surface-variant dark:border-outline/20 flex flex-col items-center justify-center">
             <span className="font-label-sm text-label-sm text-outline dark:text-outline-variant mb-1">Quantity</span>
-            <span className="text-body-lg text-primary dark:text-primary-fixed-dim font-bold">{donation.quantity} {donation.quantityUnit}</span>
+            <span className="text-body-lg text-primary dark:text-primary-fixed-dim font-bold text-center">
+              {donation.quantity} {donation.quantityUnit}
+              {donation.quantityUnit !== 'kg' && donation.weightPerUnit > 0 && (
+                <span className="block text-[10px] text-on-surface-variant/80 font-normal mt-0.5">
+                  ({donation.weightPerUnit} kg/unit)
+                </span>
+              )}
+            </span>
           </div>
         </div>
         {isRequested ? (

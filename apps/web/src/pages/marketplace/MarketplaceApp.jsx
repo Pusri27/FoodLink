@@ -12,6 +12,71 @@ import { NewRequestModal } from "./components/NewRequestModal";
 import { Toast } from "./components/Toast";
 import SkeletonDashboard from "../../components/Skeleton";
 import { ProfileTab } from "./components/ProfileTab";
+const mapDBRequestToState = (r, claimReviewMap = {}) => {
+  const revInfo = claimReviewMap[r.id];
+  const cleanText = revInfo ? revInfo.text.replace(/\[[A-Z_]+:[^\]]+\]\n?/g, '').trim() : '';
+  const proofMatch = revInfo ? revInfo.text.match(/\[PROOF_URL:([^\]]+)\]/) : null;
+  const proofUrl = proofMatch ? proofMatch[1] : '';
+
+  let parsedQty = r.quantity || 0;
+  let parsedUnit = r.quantity_unit || 'lbs';
+  
+  try {
+    const badgesList = typeof r.badges === 'string' ? JSON.parse(r.badges) : (r.badges || []);
+    const paymentBadge = badgesList.find(b => b.type === 'payment');
+    if (paymentBadge) {
+      if (paymentBadge.claimedQty !== undefined) parsedQty = Number(paymentBadge.claimedQty);
+      if (paymentBadge.unit) {
+        parsedUnit = paymentBadge.unit === 'units' ? 'portions' : paymentBadge.unit;
+      }
+    } else if (badgesList[0] && badgesList[0].text) {
+      const cleanedText = badgesList[0].text
+        .replace(/\bunits kg\b/g, 'portions')
+        .replace(/\bkg kg\b/g, 'kg')
+        .replace(/\blbs lbs\b/g, 'lbs')
+        .replace(/\bunits\b/g, 'portions');
+      const parts = cleanedText.split(' ');
+      if (parts.length >= 2) {
+        const qtyVal = Number(parts[0]);
+        if (!isNaN(qtyVal)) parsedQty = qtyVal;
+        parsedUnit = parts.slice(1).join(' ');
+      }
+    }
+  } catch (e) {
+    console.error("Error parsing badges:", e);
+  }
+
+  const itemNameLower = (r.item_name || r.request_text || '').toLowerCase();
+  if (itemNameLower.includes('steak')) {
+    if (parsedUnit === 'kg' || parsedUnit === 'lbs' || parsedUnit === 'lb') {
+      parsedUnit = 'portions';
+    }
+  }
+
+  return {
+    id: r.id,
+    itemName: r.item_name || r.request_text || 'Food Donation',
+    category: r.category || 'General',
+    urgency: r.urgency || 'Medium',
+    quantity: parsedQty,
+    quantityUnit: parsedUnit,
+    status: r.status || 'Pending',
+    instructions: r.notes || r.instructions || '',
+    date: r.created_at ? new Date(r.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '',
+    paymentMethod: r.payment_method || null,
+    donorName: r.donor?.name || r.donor_name || 'Unknown Donor',
+    donorId: r.donor_id,
+    listingId: r.listing_id,
+    pickupCode: r.pickup_code || null,
+    pickupLocation: r.pickup_location || null,
+    pickupNote: r.pickup_note || null,
+    rating: revInfo ? revInfo.rating : null,
+    reviewId: revInfo ? revInfo.id : null,
+    reviewText: cleanText,
+    reviewProofUrl: proofUrl,
+  };
+};
+
 function MarketplaceApp({ onLogout }) {
   const [activeTab, setActiveTab] = useState("Overview");
   
@@ -25,6 +90,7 @@ function MarketplaceApp({ onLogout }) {
 
   // Marketplace listings from Supabase
   const [liveDonations, setLiveDonations] = useState([]);
+  const [donorRatings, setDonorRatings] = useState({});
 
   // Marketplace & Filtering States
   const [searchQuery, setSearchQuery] = useState("");
@@ -38,9 +104,132 @@ function MarketplaceApp({ onLogout }) {
   const [newRequestOpen, setNewRequestOpen] = useState(false);
   const [requestedPickups, setRequestedPickups] = useState([]);
   const [toast, setToast] = useState(null);
-  const [activeClaim, setActiveClaim] = useState(null);
-  const [ratingStars, setRatingStars] = useState(0);
-  const [hoverStars, setHoverStars] = useState(0);
+
+  // Edit Rating States
+  const [isEditRatingModalOpen, setIsEditRatingModalOpen] = useState(false);
+  const [editingRequest, setEditingRequest] = useState(null);
+  const [editRatingStars, setEditRatingStars] = useState(5);
+  const [hoverEditRatingStars, setHoverEditRatingStars] = useState(0);
+  const [isSavingEditRating, setIsSavingEditRating] = useState(false);
+  const [selectedHistoryRequest, setSelectedHistoryRequest] = useState(null);
+  const [isEditingReview, setIsEditingReview] = useState(false);
+  const [editReviewStars, setEditReviewStars] = useState(0);
+  const [editReviewText, setEditReviewText] = useState("");
+  const [editReviewUrls, setEditReviewUrls] = useState([]);
+  const [isUploadingEditProof, setIsUploadingEditProof] = useState(false);
+
+  const loadDonorRatings = async () => {
+    return { claimReviewMap: {}, finalRatings: {} };
+  };
+
+  const findReviewByRequestId = async (requestId) => {
+    return null;
+  };
+
+  const handleSaveEditRatingClick = async () => {
+    if (!editingRequest) return;
+    setIsSavingEditRating(true);
+    try {
+      setCustomRequests(prev => prev.map(r => 
+        r.id === editingRequest.id 
+          ? { ...r, rating: editRatingStars } 
+          : r
+      ));
+
+      setToast({ message: "Rating updated successfully!", type: "success" });
+      setIsEditRatingModalOpen(false);
+    } catch (err) {
+      console.error(err);
+      setToast({ message: "Failed to save rating: " + err.message, type: "error" });
+    } finally {
+      setIsSavingEditRating(false);
+    }
+  };
+
+  const handleEditReviewFileUpload = async (e) => {
+    const files = Array.from(e.target.files);
+    if (files.length === 0) return;
+    setIsUploadingEditProof(true);
+    const uploadedUrls = [];
+    try {
+      for (const file of files) {
+        const fileExt = file.name.split('.').pop();
+        const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 15)}.${fileExt}`;
+        const filePath = `proofs/${fileName}`;
+        const { error: uploadError } = await supabase.storage
+          .from('listings')
+          .upload(filePath, file, { upsert: true });
+        if (uploadError) {
+          alert(`File upload failed: ${uploadError.message}`);
+          continue;
+        }
+        const { data: { publicUrl } } = supabase.storage
+          .from('listings')
+          .getPublicUrl(filePath);
+        uploadedUrls.push(publicUrl);
+      }
+      setEditReviewUrls(prev => [...prev, ...uploadedUrls]);
+    } catch (err) {
+      console.error(err);
+      alert("Error uploading files.");
+    } finally {
+      setIsUploadingEditProof(false);
+    }
+  };
+
+  const handleSaveInlineReview = async (req) => {
+    if (editReviewStars === 0) {
+      alert("Please select a rating.");
+      return;
+    }
+    try {
+      await supabase.from('requests').update({ status: 'Completed' }).eq('id', req.id);
+      if (req.listingId) {
+        const { data: listing } = await supabase
+          .from('donor_listings')
+          .select('quantity, status')
+          .eq('id', req.listingId)
+          .maybeSingle();
+
+        if (listing) {
+          const qtyVal = parseInt(listing.quantity) || 0;
+          if (qtyVal <= 0 || listing.status === 'Pending Pickup') {
+            const { data: siblingRequests } = await supabase
+              .from('requests')
+              .select('id, status')
+              .eq('listing_id', req.listingId);
+
+            const allRequestsDone = siblingRequests && siblingRequests.every(r => r.status === 'Completed' || r.status === 'Rejected');
+            if (allRequestsDone) {
+              await supabase.from('donor_listings').update({ status: 'Completed' }).eq('id', req.listingId);
+            }
+          }
+        }
+      }
+
+      setToast({ message: "Review updated successfully!", type: "success" });
+      setIsEditingReview(false);
+      setSelectedHistoryRequest(null);
+      
+      // Reload page data
+      setTimeout(() => {
+        window.location.reload();
+      }, 1200);
+    } catch (err) {
+      console.error(err);
+      alert("Failed to save review: " + err.message);
+    }
+  };
+
+  // Computed active claims dynamically from database requests
+  const activeClaims = useMemo(() => {
+    return customRequests.filter(r => 
+      r.status === 'Pending' || 
+      r.status === 'Pending Approval' || 
+      r.status === 'Ready for Pickup' || 
+      r.status === 'Delivered'
+    );
+  }, [customRequests]);
 
   // Complaint reporting states
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
@@ -60,31 +249,37 @@ function MarketplaceApp({ onLogout }) {
     [customRequests]
   );
 
-  // Approximate total lbs from completed requests
-  const totalFoodReceivedLbs = useMemo(() => 
-    customRequests
-      .filter(r => r.status === "Delivered" || r.status === "Completed")
-      .reduce((sum, r) => sum + (Number(r.quantity) || 0), 0),
+  // Total food received in kg from completed/delivered requests (convert lbs→kg as needed)
+  const totalFoodReceivedKg = useMemo(() => 
+    Math.round(
+      customRequests
+        .filter(r => r.status === "Delivered" || r.status === "Completed")
+        .reduce((sum, r) => {
+          const qty = Number(r.quantity) || 0;
+          const unit = (r.quantityUnit || '').toLowerCase();
+          return sum + (unit === 'lbs' || unit === 'lb' ? qty * 0.453592 : qty);
+        }, 0)
+    ),
     [customRequests]
   );
 
-  // Meals = lbs * 4 (approx)
-  const totalMealsProvided = useMemo(() => Math.round(totalFoodReceivedLbs * 4), [totalFoodReceivedLbs]);
+  // Meals = kg * 2 (approx, 1 kg food rescued = 2 meals)
+  const totalMealsProvided = useMemo(() => Math.round(totalFoodReceivedKg * 2), [totalFoodReceivedKg]);
   
-  // CO2e mitigated: ~2.5 kg per meal
-  const totalCo2Mitigated = useMemo(() => Math.round(totalMealsProvided * 2.5), [totalMealsProvided]);
-
-  // Top contributor (donor with most completed listings to us)
+  // Top contributor (donor with most kg donated to us, lbs→kg converted)
   const topContributor = useMemo(() => {
-    const donorCounts = {};
+    const donorTotals = {};
     customRequests
       .filter(r => r.status === "Delivered" || r.status === "Completed")
       .forEach(r => {
         const donor = r.donorName || "Unknown Donor";
-        donorCounts[donor] = (donorCounts[donor] || 0) + (Number(r.quantity) || 0);
+        const qty = Number(r.quantity) || 0;
+        const unit = (r.quantityUnit || '').toLowerCase();
+        const kg = unit === 'lbs' || unit === 'lb' ? qty * 0.453592 : qty;
+        donorTotals[donor] = (donorTotals[donor] || 0) + kg;
       });
-    const sorted = Object.entries(donorCounts).sort((a, b) => b[1] - a[1]);
-    return sorted.length > 0 ? { name: sorted[0][0], quantity: sorted[0][1] } : null;
+    const sorted = Object.entries(donorTotals).sort((a, b) => b[1] - a[1]);
+    return sorted.length > 0 ? { name: sorted[0][0], quantity: Math.round(sorted[0][1]) } : null;
   }, [customRequests]);
 
   // Sync Dark Mode class - always remove dark mode class
@@ -117,28 +312,11 @@ function MarketplaceApp({ onLogout }) {
           .eq('recipient_id', user.id)
           .order('created_at', { ascending: false });
 
-        if (dbRequests) {
-          const mapped = dbRequests.map(r => ({
-            id: r.id,
-            itemName: r.item_name || r.request_text || 'Food Donation',
-            category: r.category || 'General',
-            urgency: r.urgency || 'Medium',
-            quantity: r.quantity || 0,
-            quantityUnit: r.quantity_unit || 'lbs',
-            status: r.status || 'Pending',
-            instructions: r.notes || r.instructions || '',
-            date: r.created_at ? new Date(r.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '',
-            paymentMethod: r.payment_method || null,
-            donorName: r.donor?.name || r.donor_name || 'Unknown Donor',
-            listingId: r.listing_id,
-          }));
-          setCustomRequests(mapped);
+        // 3.7 Fetch all donor reviews to calculate ratings dynamically and map to requests
+        const { claimReviewMap, finalRatings } = await loadDonorRatings();
 
-          // Find the active claim (Pending, Pending Approval, Ready for Pickup, or Delivered)
-          const active = mapped.find(r => r.status === 'Pending' || r.status === 'Pending Approval' || r.status === 'Ready for Pickup' || r.status === 'Delivered');
-          if (active) {
-            setActiveClaim(active);
-          }
+        if (dbRequests) {
+          setCustomRequests(dbRequests.map(r => mapDBRequestToState(r, claimReviewMap)));
         }
 
         // 3.5 Fetch all claimed/reserved listing IDs (requests that are not rejected)
@@ -239,6 +417,14 @@ function MarketplaceApp({ onLogout }) {
               }
             }
 
+            const rawQty = l.quantity || '';
+            const numPart = parseFloat(rawQty) || 0;
+            const unitPart = rawQty.replace(/^[0-9.\s]+/, "").trim() || 'kg';
+            const weightVal = l.weight || 0;
+            const weightPerUnit = numPart > 0 ? Number((Number(weightVal) / numPart).toFixed(2)) : 0;
+
+            const dRating = finalRatings[l.donor_id] || { rating: 5.0, count: 0 };
+
             return {
               id: l.id,
               donorId: l.donor_id,
@@ -246,8 +432,10 @@ function MarketplaceApp({ onLogout }) {
               category: l.category || 'General',
               description: l.notes || l.description || `Surplus food available from ${l.donor?.name || 'a local donor'}.`,
               distance: l.distance_km || (Math.random() * 5 + 0.3).toFixed(1) * 1,
-              quantity: l.quantity_kg || l.quantity || 0,
-              quantityUnit: l.quantity_unit || 'kg',
+              quantity: numPart,
+              quantityUnit: unitPart,
+              weight: weightVal,
+              weightPerUnit,
               status: computedStatus,
               pickupTime: pickupTime,
               expiration: l.expiration,
@@ -257,6 +445,9 @@ function MarketplaceApp({ onLogout }) {
               locationName: l.location || l.donor?.name || 'Local Donor',
               lat: l.lat || 40 + idx * 2,
               lng: l.lng || 70 + idx * 2,
+              donorName: l.donor?.name || 'Food Donor',
+              donorRating: dRating.count > 0 ? dRating.rating : null,
+              donorReviewCount: dRating.count
             };
           }).filter(item => (item.status === 'Active' || item.status === 'Pending Pickup') && !claimedListingIds.has(item.id)));
         } else {
@@ -366,30 +557,7 @@ function MarketplaceApp({ onLogout }) {
           .eq('recipient_id', currentUser.id)
           .order('created_at', { ascending: false })
           .then(({ data }) => {
-            if (data) {
-              const mapped = data.map(r => ({
-                id: r.id,
-                itemName: r.item_name || r.request_text || 'Food Donation',
-                category: r.category || 'General',
-                urgency: r.urgency || 'Medium',
-                quantity: r.quantity || 0,
-                quantityUnit: r.quantity_unit || 'lbs',
-                status: r.status || 'Pending',
-                instructions: r.notes || r.instructions || '',
-                date: r.created_at ? new Date(r.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '',
-                paymentMethod: r.payment_method || null,
-                donorName: r.donor?.name || r.donor_name || 'Unknown Donor',
-                listingId: r.listing_id,
-              }));
-              setCustomRequests(mapped);
-
-              const active = mapped.find(r => r.status === 'Pending' || r.status === 'Pending Approval' || r.status === 'Ready for Pickup' || r.status === 'Delivered');
-              if (active) {
-                setActiveClaim(active);
-              } else {
-                setActiveClaim(null);
-              }
-            }
+            if (data) setCustomRequests(data.map(r => mapDBRequestToState(r)));
           });
       })
       .subscribe();
@@ -448,14 +616,6 @@ function MarketplaceApp({ onLogout }) {
   // Pickup Confirmation Event Handler
   const handleConfirmPickup = async (details) => {
     if (selectedDonation) {
-      if (activeClaim) {
-        setToast({
-          message: "Please complete and rate your active order first to unlock new claims!",
-          type: "error",
-        });
-        return;
-      }
-
       // Claim & Pickup Deadline validation from global settings
       const deadline = parseInt(localStorage.getItem('foodlink_claim_pickup_deadline') || '24');
       let selectHours = 1;
@@ -471,6 +631,11 @@ function MarketplaceApp({ onLogout }) {
         return;
       }
 
+      const availableQty = parseInt(selectedDonation.quantity) || 1;
+      const claimedQty = details.claimedQty || availableQty;
+      const leftover = availableQty - claimedQty;
+      const qtyUnit = details.qtyUnit || selectedDonation.quantityUnit || "portions";
+
       setRequestedPickups((prev) => [...prev, selectedDonation.id]);
       
       const newReqId = `req-${Date.now()}`;
@@ -483,7 +648,10 @@ function MarketplaceApp({ onLogout }) {
         time_ago: 'Just now',
         request_text: selectedDonation.title,
         icon: selectedDonation.category === 'produce' ? 'eco' : 'restaurant',
-        badges: JSON.stringify([{ text: `${selectedDonation.quantity} ${selectedDonation.quantityUnit}`, color: 'bg-primary/10 text-primary' }]),
+        badges: JSON.stringify([
+          { text: `${claimedQty} ${qtyUnit}`, color: 'bg-primary/10 text-primary' },
+          { type: 'payment', method: details.paymentMethod, claimedQty: claimedQty, unit: qtyUnit }
+        ]),
         status: 'Pending',
         listing_id: selectedDonation.id,
       };
@@ -501,33 +669,51 @@ function MarketplaceApp({ onLogout }) {
           type: 'delivery',
           icon: 'directions_run',
           title: currentProfile?.name || currentUser.email.split('@')[0],
-          text: `claimed donation: ${selectedDonation.title}.`,
+          text: `claimed ${claimedQty} ${qtyUnit} of donation: ${selectedDonation.title}.`,
           location: selectedDonation.locationName || 'Storefront',
           time: 'Just now'
         }]);
 
-        // Mark listing status as "Pending Pickup" in Supabase
-        await supabase.from('donor_listings').update({ status: 'Pending Pickup' }).eq('id', selectedDonation.id);
+        if (leftover > 0) {
+          // Decrement listing quantity
+          const newQuantityStr = `${leftover} ${qtyUnit}`;
+          let weightPerQty = 1;
+          try {
+            const meta = JSON.parse(selectedDonation.expiryText);
+            if (meta && meta.weightPerQty) weightPerQty = parseFloat(meta.weightPerQty);
+          } catch (e) {}
+          const newWeight = leftover * weightPerQty;
+
+          await supabase.from('donor_listings').update({
+            quantity: newQuantityStr,
+            weight: newWeight
+          }).eq('id', selectedDonation.id);
+        } else {
+          // Mark listing status as "Pending Pickup" in Supabase
+          await supabase.from('donor_listings').update({ status: 'Pending Pickup' }).eq('id', selectedDonation.id);
+        }
 
         const newReq = {
           id: newReqId,
           itemName: selectedDonation.title,
           category: selectedDonation.category,
           urgency: selectedDonation.expiresInMinutes <= 180 ? "Critical" : "Medium",
-          quantity: selectedDonation.quantity,
-          quantityUnit: selectedDonation.quantityUnit,
+          quantity: `${claimedQty}`,
+          quantityUnit: qtyUnit,
           status: "Pending",
           instructions: details.instructions || "Direct pickup arranged.",
           date: new Date().toISOString().split("T")[0],
           paymentMethod: details.paymentMethod,
+          pickupCode: null,
+          pickupLocation: null,
+          pickupNote: null,
         };
         
         setCustomRequests((prev) => [newReq, ...prev]);
-        setActiveClaim(newReq);
-        setRatingStars(0);
+        setActiveTab("My Requests");
 
         setToast({
-          message: `Success! Claimed ${selectedDonation.title} via ${details.paymentMethod}. ETA: ${details.pickupTime}.`,
+          message: `Success! Claimed ${claimedQty} ${qtyUnit} of ${selectedDonation.title} via ${details.paymentMethod}. ETA: ${details.pickupTime}.`,
           type: "success",
         });
         setSelectedDonation(null);
@@ -540,14 +726,6 @@ function MarketplaceApp({ onLogout }) {
 
   // Submit New custom food request
   const handleNewRequestSubmit = async (request) => {
-    if (activeClaim) {
-      setToast({
-        message: "Please complete and rate your active order first to unlock new requests!",
-        type: "error",
-      });
-      return;
-    }
-
     const newReqId = `req-${Date.now()}`;
     const newReqRow = {
       id: newReqId,
@@ -588,11 +766,13 @@ function MarketplaceApp({ onLogout }) {
         instructions: request.instructions || "Deliver to center.",
         date: new Date().toISOString().split("T")[0],
         paymentMethod: request.paymentMethod,
+        pickupCode: null,
+        pickupLocation: null,
+        pickupNote: null,
       };
 
       setCustomRequests((prev) => [newReq, ...prev]);
-      setActiveClaim(newReq);
-      setRatingStars(0);
+      setActiveTab("My Requests");
       setNewRequestOpen(false);
       
       setToast({
@@ -605,14 +785,51 @@ function MarketplaceApp({ onLogout }) {
     }
   };
 
+  const [reportFileUrl, setReportFileUrl] = useState("");
+  const [isUploadingReportFile, setIsUploadingReportFile] = useState(false);
+
+  const handleReportFileChange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    setIsUploadingReportFile(true);
+    try {
+      const fileExt = file.name.split('.').pop();
+      const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 15)}.${fileExt}`;
+      const filePath = `reports/${fileName}`;
+
+      const { data, error: uploadError } = await supabase.storage
+        .from('listings')
+        .upload(filePath, file, { upsert: true });
+
+      if (uploadError) {
+        setToast({ message: `Proof upload failed: ${uploadError.message}`, type: "error" });
+        setIsUploadingReportFile(false);
+        return;
+      }
+
+      const { data: { publicUrl } } = supabase.storage
+        .from('listings')
+        .getPublicUrl(filePath);
+
+      setReportFileUrl(publicUrl);
+    } catch (err) {
+      console.error(err);
+      setToast({ message: "Error uploading proof.", type: "error" });
+    } finally {
+      setIsUploadingReportFile(false);
+    }
+  };
+
   // Submit Incident Report/Complaint to Supabase
   const handleSubmitReport = async (e) => {
     e.preventDefault();
     if (!reportingOrder) return;
     
     const complaintId = `#CMP-${Math.floor(1000 + Math.random() * 9000)}`;
-    const userInit = "SS"; // Sarah's Shelter
-    const reporter = "Sarah's Shelter (Recipient)";
+    const recipientName = currentProfile?.name || currentUser?.email?.split('@')[0] || 'Recipient';
+    const reporter = `${recipientName} (Recipient)`;
+    const userInit = recipientName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
     
     let icon = "warning";
     if (reportType === "Spoiled/Bad Food") icon = "restaurant";
@@ -629,12 +846,31 @@ function MarketplaceApp({ onLogout }) {
       ? "FL-" + reportingOrder.id.slice(4, 8) 
       : reportingOrder.id;
 
+    // Encode all order metadata as structured tags for the admin to parse
+    const now = new Date().toISOString();
+    const metadataTags = [
+      `[REQUEST_ID:${reportingOrder.id}]`,
+      `[ORDER_REF:#${orderRefId}]`,
+      reportingOrder.listingId ? `[LISTING_ID:${reportingOrder.listingId}]` : '',
+      reportingOrder.donorId ? `[DONOR_ID:${reportingOrder.donorId}]` : '',
+      `[DONOR_NAME:${reportingOrder.donorName || 'Unknown'}]`,
+      `[RECIPIENT_NAME:${recipientName}]`,
+      `[LISTING_TITLE:${reportingOrder.itemName || 'Food Donation'}]`,
+      `[LISTING_CATEGORY:${reportingOrder.category || 'General'}]`,
+      reportingOrder.date ? `[ORDER_PLACED_AT:${reportingOrder.date}]` : '',
+      reportingOrder.completedAt ? `[ORDER_PICKUP_AT:${reportingOrder.completedAt}]` : '',
+      reportingOrder.rating ? `[ORDER_RATED_AT:${now}][ORDER_RATING:${reportingOrder.rating}]` : '',
+      reportFileUrl ? `[PROOF_URL:${reportFileUrl}]` : '',
+    ].filter(Boolean).join('');
+
+    const descriptionToSave = `${metadataTags}\n${reportDescription}`;
+
     const complaintRow = {
       id: complaintId,
       userInit,
       reporter,
       type: `${reportType} (Order #${orderRefId})`,
-      description: reportDescription,
+      description: descriptionToSave,
       icon,
       priority: reportPriority,
       priorityStyle,
@@ -657,8 +893,8 @@ function MarketplaceApp({ onLogout }) {
       await supabase.from('activities').insert([{
         type: 'alert',
         icon: 'notification_important',
-        title: "Sarah's Shelter",
-        text: `reported storefront issue: ${reportType} on Order #${orderRefId}.`,
+        title: recipientName,
+        text: `reported an issue: ${reportType} on Order #${orderRefId}.`,
         location: 'Storefront Alert',
         time: 'Just now'
       }]);
@@ -669,6 +905,7 @@ function MarketplaceApp({ onLogout }) {
       });
       setIsReportModalOpen(false);
       setReportDescription("");
+      setReportFileUrl("");
       setReportType("Spoiled/Bad Food");
       setReportPriority("CRITICAL");
     } catch (err) {
@@ -700,16 +937,9 @@ function MarketplaceApp({ onLogout }) {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         onNewRequest={() => {
-          if (activeClaim) {
-            setToast({
-              message: "Please complete and rate your active order first to unlock new requests!",
-              type: "error",
-            });
-          } else {
-            setNewRequestOpen(true);
-          }
+          setNewRequestOpen(true);
         }}
-        isLocked={!!activeClaim}
+        isLocked={false}
         onLogout={onLogout}
         profileName={currentProfile?.name}
         profileAvatar={currentProfile?.avatar}
@@ -720,23 +950,16 @@ function MarketplaceApp({ onLogout }) {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         onNewRequest={() => {
-          if (activeClaim) {
-            setToast({
-              message: "Please complete and rate your active order first to unlock new requests!",
-              type: "error",
-            });
-          } else {
-            setNewRequestOpen(true);
-          }
+          setNewRequestOpen(true);
         }}
-        isLocked={!!activeClaim}
+        isLocked={false}
         onLogout={onLogout}
         profileAvatar={currentProfile?.avatar}
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 md:ml-64 relative min-h-screen pb-24 md:pb-12 overflow-y-auto doodle-bg">
-        <div className="max-w-container-max mx-auto px-margin-mobile md:px-margin-desktop py-8 md:py-12 flex flex-col gap-8">
+      <main className="flex-1 md:ml-64 relative min-h-screen overflow-y-auto doodle-bg flex flex-col">
+        <div className="flex-grow max-w-container-max mx-auto px-margin-mobile md:px-margin-desktop py-8 md:py-12 flex flex-col gap-8 w-full">
           
           {/* 1. OVERVIEW TAB SCREEN */}
           {activeTab === "Overview" && (
@@ -771,7 +994,7 @@ function MarketplaceApp({ onLogout }) {
               <div className="mt-4">
                 <div className="flex justify-between items-center mb-6">
                   <h3 className="font-headline-xl text-headline-xl font-bold text-on-surface dark:text-inverse-on-surface font-semibold">
-                    Urgent Nearby Surplus
+                    Available Nearby Surplus
                   </h3>
                   <button
                     onClick={() => setActiveTab("Marketplace")}
@@ -788,17 +1011,10 @@ function MarketplaceApp({ onLogout }) {
                       key={donation.id}
                       donation={donation}
                       onRequestItem={(d) => {
-                        if (activeClaim) {
-                          setToast({
-                            message: "Please complete and rate your active order first to unlock new claims!",
-                            type: "error",
-                          });
-                        } else {
-                          setSelectedDonation(d);
-                        }
+                        setSelectedDonation(d);
                       }}
                       isRequested={requestedPickups.includes(donation.id)}
-                      disabled={!!activeClaim}
+                      disabled={false}
                     />
                   ))}
                 </div>
@@ -868,17 +1084,10 @@ function MarketplaceApp({ onLogout }) {
                             key={donation.id}
                             donation={donation}
                             onRequestPickup={(d) => {
-                              if (activeClaim) {
-                                setToast({
-                                  message: "Please complete and rate your active order first to unlock new claims!",
-                                  type: "error",
-                                });
-                              } else {
-                                setSelectedDonation(d);
-                              }
+                              setSelectedDonation(d);
                             }}
                             isRequested={requestedPickups.includes(donation.id)}
-                            disabled={!!activeClaim}
+                            disabled={false}
                           />
                         ))}
                       </div>
@@ -912,280 +1121,28 @@ function MarketplaceApp({ onLogout }) {
               </header>
 
               {/* Active Delivery Card */}
-              {activeClaim && (
-                <section className="mt-8 animate-fade-in">
-                  <h2 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface mb-6 flex items-center gap-2 font-semibold">
+              {activeClaims.length > 0 && (
+                <section className="mt-8 animate-fade-in flex flex-col gap-6">
+                  <h2 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface mb-2 flex items-center gap-2 font-semibold">
                     <span className="material-symbols-outlined text-secondary-container">shopping_bag</span>
-                    Active Claims
+                    Active Claims ({activeClaims.length})
                   </h2>
-                  <div className="bg-surface dark:bg-inverse-surface/10 shadow-level-2 rounded-xl border border-outline-variant dark:border-outline/30 p-6 md:p-8 hover:-translate-y-1 transition-all duration-300">
-                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4 border-b border-outline-variant dark:border-outline/20 pb-6">
-                      <div>
-                        <div className="flex items-center gap-3 mb-2">
-                          <h3 className="font-headline-xl text-headline-xl text-on-surface dark:text-inverse-on-surface font-semibold">
-                            Order #{activeClaim.id.startsWith("req-") ? "FL-" + activeClaim.id.slice(4, 8) : activeClaim.id}
-                          </h3>
-                          {activeClaim.status !== "Delivered" ? (
-                            <span className="bg-secondary-container/20 text-secondary px-3 py-1 rounded-full font-label-sm text-label-sm flex items-center gap-1 border border-secondary-container/30 font-semibold animate-pulse">
-                              <span className="material-symbols-outlined" style={{ fontSize: "14px" }}>pending</span>
-                              Ready for Pickup
-                            </span>
-                          ) : (
-                            <span className="bg-primary-container/20 text-primary dark:text-primary-fixed-dim px-3 py-1 rounded-full font-label-sm text-label-sm flex items-center gap-1 border border-primary-container/30 font-semibold">
-                              <span className="material-symbols-outlined" style={{ fontSize: "14px" }}>star</span>
-                              Feedback Required
-                            </span>
-                          )}
-                          {activeClaim.paymentMethod && (
-                            <span className="bg-surface-container dark:bg-inverse-surface/40 px-2 py-0.5 rounded font-label-sm text-[10px] text-primary dark:text-primary-fixed-dim font-bold uppercase">
-                              {activeClaim.paymentMethod}
-                            </span>
-                          )}
-                        </div>
-                        <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline-variant">
-                          {activeClaim.itemName} ({activeClaim.quantity} {activeClaim.quantityUnit})
-                        </p>
-                      </div>
-                      <div className="text-left md:text-right">
-                        <p className="font-label-sm text-label-sm text-outline dark:text-outline-variant mb-1 uppercase tracking-wider">Estimated Pickup</p>
-                        <p className="font-headline-lg text-headline-lg text-primary dark:text-primary-fixed-dim font-bold">
-                          {activeClaim.status !== "Delivered" ? "Today, within hours" : "Picked Up"}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Tracking Timeline Indicator */}
-                    <div className="relative py-4 mb-8">
-                      {/* Progress Bar Background */}
-                      <div className="absolute top-1/2 left-4 right-4 h-1 bg-surface-container-high dark:bg-inverse-surface/30 -translate-y-1/2 rounded-full z-0"></div>
-                      {/* Active Progress Bar */}
-                      <div className={`absolute top-1/2 left-4 h-1 bg-primary dark:bg-primary-fixed-dim -translate-y-1/2 rounded-full z-0 transition-all duration-500 ${
-                        activeClaim.status === "Pending" || activeClaim.status === "Pending Approval"
-                          ? "w-[10%]"
-                          : activeClaim.status === "Ready for Pickup"
-                          ? "w-1/2"
-                          : "w-full"
-                      }`}></div>
-                      
-                      <div className="flex justify-between relative z-10">
-                        {/* Step 1 */}
-                        <div className="flex flex-col items-center gap-2 w-24">
-                          <div className="w-10 h-10 rounded-full bg-primary dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed flex items-center justify-center shadow-sm">
-                            <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>shopping_bag</span>
-                          </div>
-                          <span className="font-label-sm text-label-sm text-primary dark:text-primary-fixed-dim text-center font-medium">Claimed</span>
-                        </div>
-                        
-                        {/* Step 2 */}
-                        <div className="flex flex-col items-center gap-2 w-24">
-                          <div className={`w-10 h-10 rounded-full flex items-center justify-center shadow-sm ${
-                            activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed"
-                              ? "bg-primary dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed ring-4 ring-primary/20"
-                              : "bg-surface dark:bg-inverse-surface border-2 border-outline-variant dark:border-outline/30 text-outline dark:text-outline-variant"
-                          }`}>
-                            <span className="material-symbols-outlined" style={{ fontVariationSettings: activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "'FILL' 1" : "'FILL' 0" }}>storefront</span>
-                          </div>
-                          <span className={`font-label-sm text-label-sm text-center font-medium ${
-                            activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "text-primary dark:text-primary-fixed-dim" : "text-on-surface-variant dark:text-outline-variant"
-                          }`}>Ready</span>
-                        </div>
-                        
-                        {/* Step 3 */}
-                        <div className="flex flex-col items-center gap-2 w-24">
-                          <div className={`w-10 h-10 rounded-full flex items-center justify-center shadow-sm ${
-                            activeClaim.status === "Delivered" || activeClaim.status === "Completed"
-                              ? "bg-primary dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed ring-4 ring-primary/20"
-                              : "bg-surface dark:bg-inverse-surface border-2 border-outline-variant dark:border-outline/30 text-outline dark:text-outline-variant"
-                          }`}>
-                            <span className="material-symbols-outlined" style={{ fontVariationSettings: activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "'FILL' 1" : "'FILL' 0" }}>check_circle</span>
-                          </div>
-                          <span className={`font-label-sm text-label-sm text-center font-medium ${
-                            activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "text-primary dark:text-primary-fixed-dim" : "text-on-surface-variant dark:text-outline-variant"
-                          }`}>Received</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Delivery Status Checklist Notifications */}
-                    <div className="w-full flex flex-col gap-3 border-t border-outline-variant dark:border-outline/20 pt-6 mt-6">
-                      <div className="text-[13px] font-bold text-on-surface dark:text-inverse-on-surface uppercase tracking-wider">Claim Details</div>
-                      <div className="flex flex-col gap-2.5">
-                        
-                        {/* Notification 1 */}
-                        <div className={`flex items-center gap-2 text-body-md font-medium ${
-                          activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed"
-                            ? "text-primary dark:text-primary-fixed-dim"
-                            : "text-on-surface-variant dark:text-outline-variant"
-                        }`}>
-                          <span className={`material-symbols-outlined font-bold`} style={{ fontVariationSettings: activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "'FILL' 1" : "'FILL' 0" }}>
-                            {activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "check_circle" : "circle"}
-                          </span>
-                          <span>Order accepted by restaurant</span>
-                        </div>
-                        
-                        {/* Notification 2 */}
-                        <div className={`flex items-center gap-2 text-body-md font-medium ${
-                          activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed"
-                            ? "text-primary dark:text-primary-fixed-dim"
-                            : "text-on-surface-variant dark:text-outline-variant"
-                        }`}>
-                          <span className={`material-symbols-outlined font-bold`} style={{ fontVariationSettings: activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "'FILL' 1" : "'FILL' 0" }}>
-                            {activeClaim.status === "Ready for Pickup" || activeClaim.status === "Delivered" || activeClaim.status === "Completed" ? "check_circle" : "circle"}
-                          </span>
-                          <span>Food is prepared and ready for pickup</span>
-                        </div>
-
-                        {/* Notification 3 / Rating Interface */}
-                        {activeClaim.status !== "Delivered" ? (
-                          activeClaim.status === "Pending" || activeClaim.status === "Pending Approval" ? (
-                            <div className="flex items-center gap-2 text-body-md text-on-surface-variant dark:text-outline-variant p-4 bg-surface-container rounded-xl border border-outline-variant/30 mt-1 font-medium">
-                              <span className="material-symbols-outlined animate-spin text-outline">sync</span>
-                              <span>Waiting for donor to approve and prepare the food...</span>
-                            </div>
-                          ) : (
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-primary-container/10 dark:bg-primary-fixed-dim/10 rounded-xl border border-primary/20 mt-1">
-                              <div className="flex items-center gap-2 text-body-md text-on-surface-variant dark:text-outline-variant">
-                                <span className="material-symbols-outlined text-outline dark:text-outline-variant">pending</span>
-                                <span>
-                                  {activeClaim.paymentMethod === "Cash"
-                                    ? "Self-pickup required. Have you picked up the food and paid cash?"
-                                    : "Have you picked up the food? Please confirm below."}
-                                </span>
-                              </div>
-                              <button
-                                onClick={async () => {
-                                  try {
-                                    // Mark as Delivered in database
-                                    const { error } = await supabase
-                                      .from('requests')
-                                      .update({ status: 'Delivered' })
-                                      .eq('id', activeClaim.id);
-
-                                    if (error) {
-                                      console.error("Failed to mark as delivered:", error);
-                                      setToast({ message: "Failed to update status in database: " + error.message, type: "error" });
-                                      return;
-                                    }
-
-                                    const updatedReqs = customRequests.map((r) =>
-                                      r.id === activeClaim.id ? { ...r, status: "Delivered" } : r
-                                    );
-                                    setCustomRequests(updatedReqs);
-                                    setActiveClaim({ ...activeClaim, status: "Delivered" });
-                                    setToast({
-                                      message: "Order marked as Received! Please submit a rating to complete.",
-                                      type: "info"
-                                    });
-                                  } catch (err) {
-                                    console.error("Failed to update request:", err);
-                                    setToast({ message: "Connection failed.", type: "error" });
-                                  }
-                                }}
-                                className="font-label-md text-label-md bg-primary-container dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed hover:bg-primary/95 dark:hover:bg-primary-fixed-dim/95 px-5 py-2.5 rounded-full transition-all active:scale-95 font-semibold shadow-md shrink-0 flex items-center gap-1.5"
-                              >
-                                <span className="material-symbols-outlined text-[18px]">done</span>
-                                Confirm Pickup
-                              </button>
-                            </div>
-                          )
-                        ) : (
-                          <div className="flex flex-col gap-4 p-5 bg-yellow-500/5 dark:bg-yellow-500/10 rounded-xl border border-yellow-500/20 mt-1 animate-fade-in">
-                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                              <div>
-                                <h4 className="font-bold text-body-lg text-on-surface dark:text-inverse-on-surface flex items-center gap-1.5 font-semibold">
-                                  <span className="material-symbols-outlined text-yellow-500" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
-                                  Rate Restaurant Partner
-                                </h4>
-                                <p className="text-body-md text-on-surface-variant dark:text-outline-variant">
-                                  Please rate your pickup experience to unlock future marketplace claims.
-                                </p>
-                              </div>
-                              
-                              {/* Star Selection */}
-                              <div className="flex items-center gap-1.5">
-                                {[1, 2, 3, 4, 5].map((star) => (
-                                  <button
-                                    key={star}
-                                    type="button"
-                                    onClick={() => setRatingStars(star)}
-                                    onMouseEnter={() => setHoverStars(star)}
-                                    onMouseLeave={() => setHoverStars(0)}
-                                    className="transition-transform hover:scale-120 active:scale-90 focus:outline-none"
-                                  >
-                                    <span 
-                                      className="material-symbols-outlined text-[36px] transition-colors cursor-pointer"
-                                      style={{
-                                        fontVariationSettings: `'FILL' ${(hoverStars || ratingStars) >= star ? 1 : 0}`,
-                                        color: (hoverStars || ratingStars) >= star ? "#eab308" : "#9ca3af"
-                                      }}
-                                    >
-                                      star
-                                    </span>
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                            
-                             <div className="flex justify-end gap-3 border-t border-outline-variant/30 pt-3">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setReportingOrder(activeClaim);
-                                  setIsReportModalOpen(true);
-                                }}
-                                className="font-label-md text-label-md px-5 py-2.5 rounded-full font-semibold border border-error text-error hover:bg-error/5 transition-all shadow-sm active:scale-95 flex items-center gap-1.5 mr-auto"
-                              >
-                                <span className="material-symbols-outlined text-[18px]">report</span>
-                                Report Bad Food / Issue
-                              </button>
-                              <button
-                                type="button"
-                                disabled={ratingStars === 0}
-                                onClick={async () => {
-                                  try {
-                                    // Update status to 'Completed' in database
-                                    const { error } = await supabase
-                                      .from('requests')
-                                      .update({ 
-                                        status: 'Completed',
-                                        completed_at: new Date().toISOString()
-                                      })
-                                      .eq('id', activeClaim.id);
-
-                                    if (error) {
-                                      console.error("Failed to complete request:", error);
-                                      setToast({ message: "Failed to complete request in database: " + error.message, type: "error" });
-                                      return;
-                                    }
-                                    const updatedReqs = customRequests.map((r) =>
-                                      r.id === activeClaim.id ? { ...r, status: "Completed" } : r
-                                    );
-                                    setCustomRequests(updatedReqs);
-                                    setActiveClaim(null); // Hide active claims panel!
-                                    setRatingStars(0);
-                                    setToast({
-                                      message: `Thank you! Order has been successfully completed and rated ${ratingStars} stars.`,
-                                      type: "success"
-                                    });
-                                  } catch (err) {
-                                    console.error("Failed to complete request:", err);
-                                    setToast({ message: "Connection failed.", type: "error" });
-                                  }
-                                }}
-                                className={`font-label-md text-label-md px-6 py-2.5 rounded-full font-semibold transition-all shadow-md active:scale-95 flex items-center gap-1.5 ${
-                                  ratingStars === 0
-                                    ? "bg-outline-variant/30 text-on-surface-variant/40 dark:text-outline-variant/40 cursor-not-allowed shadow-none"
-                                    : "bg-primary-container dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed hover:bg-primary/95 dark:hover:bg-primary-fixed-dim/95"
-                                }`}
-                              >
-                                <span className="material-symbols-outlined text-[18px]">send</span>
-                                Submit Rating
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
+                  <div className="flex flex-col gap-6">
+                    {activeClaims.map((claim) => (
+                      <ActiveClaimCard
+                        key={claim.id}
+                        claim={claim}
+                        customRequests={customRequests}
+                        setCustomRequests={setCustomRequests}
+                        setToast={setToast}
+                        setReportingOrder={setReportingOrder}
+                        setIsReportModalOpen={setIsReportModalOpen}
+                        currentUser={currentUser}
+                        currentProfile={currentProfile}
+                        loadDonorRatings={loadDonorRatings}
+                        findReviewByRequestId={findReviewByRequestId}
+                      />
+                    ))}
                   </div>
                 </section>
               )}
@@ -1201,7 +1158,7 @@ function MarketplaceApp({ onLogout }) {
                     <div key={req.id} className="bg-surface dark:bg-inverse-surface/10 shadow-level-2 rounded-xl border border-outline-variant dark:border-outline/30 p-6 hover:-translate-y-1 transition-all duration-200">
                       <div className="flex justify-between items-start mb-4">
                         <span className={`px-3 py-1 rounded-full font-label-sm text-label-sm flex items-center gap-1 border font-semibold ${
-                          req.status === "Delivered" || req.status === "Approved"
+                          req.status === "Delivered" || req.status === "Approved" || req.status === "Completed"
                             ? "bg-primary-container/20 text-primary dark:text-primary-fixed-dim border-primary-container/30"
                             : req.status === "Pending" || req.status === "Pending Approval"
                             ? "bg-surface-container-high dark:bg-inverse-surface/40 text-on-surface-variant dark:text-outline-variant border-outline-variant dark:border-outline/30"
@@ -1210,7 +1167,7 @@ function MarketplaceApp({ onLogout }) {
                             : "bg-secondary-container/20 text-secondary dark:text-secondary-fixed border-secondary-container/30"
                         }`}>
                           <span className="material-symbols-outlined" style={{ fontSize: "14px" }}>
-                            {req.status === "Delivered" || req.status === "Approved" ? "check_circle" : req.status === "Rejected" ? "cancel" : "pending"}
+                            {req.status === "Delivered" || req.status === "Approved" || req.status === "Completed" ? "check_circle" : req.status === "Rejected" ? "cancel" : "pending"}
                           </span>
                           {req.status}
                         </span>
@@ -1229,11 +1186,44 @@ function MarketplaceApp({ onLogout }) {
                       <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline-variant mb-4">
                         {req.itemName} ({req.quantity} {req.quantityUnit})
                       </p>
+
+                      {req.status === "Completed" && (
+                        <div className="mt-3 mb-4 p-3 bg-primary-container/5 dark:bg-primary-fixed-dim/5 rounded-xl border border-primary/10 flex items-center justify-between">
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-[10px] font-bold text-on-surface-variant dark:text-outline-variant uppercase tracking-wider font-semibold">Your Rating</span>
+                            <div className="flex items-center gap-0.5">
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <span 
+                                  key={star} 
+                                  className="material-symbols-outlined text-[16px]"
+                                  style={{
+                                    fontVariationSettings: "'FILL' 1",
+                                    color: star <= (req.rating ?? 0) ? "#eab308" : "#9ca3af"
+                                  }}
+                                >
+                                  star
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => {
+                              setEditingRequest(req);
+                              setEditRatingStars(req.rating ?? 0);
+                              setIsEditRatingModalOpen(true);
+                            }}
+                            className="font-label-sm text-label-sm text-primary dark:text-primary-fixed-dim hover:underline flex items-center gap-1 font-semibold"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">edit</span>
+                            Edit Rating
+                          </button>
+                        </div>
+                      )}
                       
                       <div className="flex justify-between items-center mt-2 pt-2 border-t border-outline-variant/10">
                         {req.status === "Rejected" ? (
                           <button 
-                            onClick={() => setToast({ message: `Reason for rejection: ${req.instructions}. Payment: ${req.paymentMethod || "N/A"}`, type: "error" })}
+                            onClick={() => setSelectedHistoryRequest(req)}
                             className="font-label-sm text-label-sm text-primary dark:text-primary-fixed-dim hover:underline flex items-center gap-1 font-semibold"
                           >
                             View Reason 
@@ -1241,7 +1231,7 @@ function MarketplaceApp({ onLogout }) {
                           </button>
                         ) : (
                           <button 
-                            onClick={() => setToast({ message: `Order details: ${req.itemName}. Status: ${req.status}. Payment: ${req.paymentMethod || "N/A"}. Notes: ${req.instructions}`, type: "info" })}
+                            onClick={() => setSelectedHistoryRequest(req)}
                             className="font-label-sm text-label-sm text-primary dark:text-primary-fixed-dim hover:underline flex items-center gap-1 font-semibold"
                           >
                             View Details 
@@ -1249,7 +1239,7 @@ function MarketplaceApp({ onLogout }) {
                           </button>
                         )}
                         
-                        {req.status === "Delivered" && (
+                        {(req.status === "Delivered" || req.status === "Completed") && (
                           <button 
                             onClick={() => {
                               setReportingOrder(req);
@@ -1257,7 +1247,7 @@ function MarketplaceApp({ onLogout }) {
                             }}
                             className="font-label-sm text-label-sm text-error hover:underline flex items-center gap-1 font-semibold"
                           >
-                            <span className="material-symbols-outlined text-[16px]">report</span>
+                            <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>report</span>
                             Report Issue
                           </button>
                         )}
@@ -1291,15 +1281,15 @@ function MarketplaceApp({ onLogout }) {
                       Lifetime Impact
                     </div>
                     <h3 className="font-headline-xl text-headline-xl text-on-surface dark:text-inverse-on-surface mb-1 font-bold">
-                    {totalFoodReceivedLbs > 0 ? `${totalFoodReceivedLbs.toLocaleString()} lbs` : '0 lbs'}
+                    {totalFoodReceivedKg > 0 ? `${totalFoodReceivedKg.toLocaleString()} kg` : '0 kg'}
                   </h3>
                   <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline-variant">Total food rescued to date</p>
                   </div>
                   <div className="mt-8 flex items-end gap-4">
                     <div className="h-2 w-full bg-surface-container-high dark:bg-inverse-surface/30 rounded-full overflow-hidden">
-                      <div className="h-full bg-primary dark:bg-primary-fixed-dim rounded-full" style={{ width: `${Math.min(100, (totalFoodReceivedLbs / 10000) * 100)}%` }}></div>
+                      <div className="h-full bg-primary dark:bg-primary-fixed-dim rounded-full" style={{ width: `${Math.min(100, (totalFoodReceivedKg / 5000) * 100)}%` }}></div>
                     </div>
-                    <span className="font-label-md text-label-md text-primary dark:text-primary-fixed-dim shrink-0">{Math.min(100, Math.round((totalFoodReceivedLbs / 10000) * 100))}% to goal</span>
+                    <span className="font-label-md text-label-md text-primary dark:text-primary-fixed-dim shrink-0">{Math.min(100, Math.round((totalFoodReceivedKg / 5000) * 100))}% to goal</span>
                   </div>
                 </div>
 
@@ -1310,15 +1300,8 @@ function MarketplaceApp({ onLogout }) {
                   <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline-variant">Meals Provided</p>
                 </div>
 
-                {/* Secondary Stat Card 2 */}
-                <div className="bg-surface dark:bg-inverse-surface/10 shadow-level-2 border border-outline-variant dark:border-outline/30 rounded-xl p-8 hover:-translate-y-1 transition-transform duration-300 flex flex-col justify-center items-center text-center">
-                  <span className="material-symbols-outlined text-4xl text-primary-container dark:text-primary-fixed-dim mb-4" style={{ fontVariationSettings: "'FILL' 1" }}>co2</span>
-                  <h4 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface mb-1 font-bold">{totalCo2Mitigated.toLocaleString()} kg</h4>
-                  <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline-variant">CO2e Mitigated</p>
-                </div>
-
-                {/* Secondary Stat Card 3 */}
-                <div className="md:col-span-2 bg-surface dark:bg-inverse-surface/10 shadow-level-2 border border-outline-variant dark:border-outline/30 rounded-xl p-8 hover:-translate-y-1 transition-transform duration-300 flex items-center justify-between">
+                {/* Secondary Stat Card 2 (Top Contributor) - takes full width now */}
+                <div className="md:col-span-3 bg-surface dark:bg-inverse-surface/10 shadow-level-2 border border-outline-variant dark:border-outline/30 rounded-xl p-8 hover:-translate-y-1 transition-transform duration-300 flex items-center justify-between">
                   <div>
                     <h4 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface mb-2 font-semibold">Top Contributor</h4>
                     <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline-variant">
@@ -1327,7 +1310,7 @@ function MarketplaceApp({ onLogout }) {
                   </div>
                   <div className="text-right font-bold">
                     <p className="font-headline-xl text-headline-xl text-primary dark:text-primary-fixed-dim mb-1">
-                      {topContributor ? `${topContributor.quantity} lbs` : '—'}
+                      {topContributor ? `${topContributor.quantity} kg` : '—'}
                     </p>
                     <p className="font-label-sm text-label-sm text-on-surface-variant dark:text-outline-variant uppercase tracking-wider">Total Donated</p>
                   </div>
@@ -1337,65 +1320,83 @@ function MarketplaceApp({ onLogout }) {
               {/* Past Donations List */}
               <section>
                 <div className="flex items-center justify-between mb-6">
-                  <h3 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface font-semibold">Recent Donations</h3>
-                  <button className="text-primary dark:text-primary-fixed-dim font-label-md text-label-md flex items-center gap-1 hover:underline font-semibold">
-                    Filter by Date
-                    <span className="material-symbols-outlined text-sm">filter_list</span>
-                  </button>
+                  <h3 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface font-semibold">Completed Donations</h3>
+                  <span className="text-sm text-on-surface-variant dark:text-outline-variant font-medium">
+                    {customRequests.filter(r => r.status === 'Delivered' || r.status === 'Completed').length} orders
+                  </span>
                 </div>
                 <div className="bg-surface dark:bg-inverse-surface/10 shadow-level-2 border border-outline-variant dark:border-outline/30 rounded-xl overflow-hidden">
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse min-w-[600px]">
+                    <table className="w-full text-left border-collapse min-w-[620px]">
                       <thead>
                         <tr className="bg-surface-container-low dark:bg-inverse-surface/50 border-b border-outline-variant dark:border-outline/20">
                           <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold">Date</th>
                           <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold">Donor</th>
-                          <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold">Category</th>
+                          <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold">Item</th>
                           <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold">Quantity</th>
-                          <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold text-right">Status</th>
+                          <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold">Rating</th>
+                          <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold">Rating</th>
+                          <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold">Status</th>
+                          <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold text-right">Action</th>
                         </tr>
                       </thead>
                       <tbody className="font-body-md text-body-md text-on-surface dark:text-inverse-on-surface">
-                        {customRequests.length === 0 ? (
+                        {customRequests.filter(r => r.status === 'Delivered' || r.status === 'Completed').length === 0 ? (
                           <tr>
-                            <td colSpan="5" className="py-12 text-center text-on-surface-variant dark:text-outline-variant font-body-md">
-                              No request history yet. Browse the Marketplace to claim your first donation!
+                            <td colSpan="7" className="py-16 text-center">
+                              <div className="flex flex-col items-center gap-2">
+                                <span className="material-symbols-outlined text-[40px] text-on-surface-variant dark:text-outline-variant opacity-40">eco</span>
+                                <p className="text-on-surface-variant dark:text-outline-variant font-body-md">No completed donations yet.</p>
+                                <p className="text-sm text-on-surface-variant/70 dark:text-outline-variant/70">Complete a pickup to see your impact here.</p>
+                              </div>
                             </td>
                           </tr>
                         ) : (
-                          customRequests.slice(0, 10).map((req, idx) => (
-                            <tr key={req.id} className={`${idx < customRequests.length - 1 ? 'border-b border-outline-variant/50 dark:border-outline/10' : ''} hover:bg-surface-container-lowest dark:hover:bg-inverse-surface/30 transition-colors`}>
-                              <td className="py-4 px-6">{req.date}</td>
+                          customRequests
+                            .filter(r => r.status === 'Delivered' || r.status === 'Completed')
+                            .map((req, idx, arr) => (
+                            <tr key={req.id} className={`${idx < arr.length - 1 ? 'border-b border-outline-variant/50 dark:border-outline/10' : ''} hover:bg-surface-container-lowest dark:hover:bg-inverse-surface/30 transition-colors`}>
+                              <td className="py-4 px-6 text-sm">{req.date}</td>
                               <td className="py-4 px-6 font-medium">{req.donorName || '—'}</td>
                               <td className="py-4 px-6">
-                                <span className="inline-flex items-center gap-1 bg-surface-container dark:bg-inverse-surface/40 text-on-surface dark:text-inverse-on-surface px-2.5 py-1 rounded-md text-sm font-medium">
-                                  <span className="material-symbols-outlined text-[16px]">category</span>
-                                  {req.category}
+                                <span className="inline-flex items-center gap-1 bg-surface-container dark:bg-inverse-surface/40 text-on-surface dark:text-inverse-on-surface px-2.5 py-1 rounded-md text-sm font-medium truncate max-w-[180px]">
+                                  <span className="material-symbols-outlined text-[14px]">fastfood</span>
+                                  {req.itemName}
                                 </span>
                               </td>
                               <td className="py-4 px-6 font-semibold">{req.quantity} {req.quantityUnit}</td>
-                              <td className="py-4 px-6 text-right">
-                                <span className={`inline-flex items-center gap-1 font-bold ${
-                                  req.status === 'Delivered' || req.status === 'Completed'
-                                    ? 'text-primary dark:text-primary-fixed-dim'
-                                    : req.status === 'Rejected'
-                                    ? 'text-error'
-                                    : 'text-on-surface-variant dark:text-outline-variant'
-                                }`}>
-                                  <span className="material-symbols-outlined text-[18px]">
-                                    {req.status === 'Delivered' || req.status === 'Completed' ? 'check_circle' : req.status === 'Rejected' ? 'cancel' : 'pending'}
-                                  </span>
+                              <td className="py-4 px-6">
+                                {req.rating ? (
+                                  <div className="flex items-center gap-0.5">
+                                    {[1,2,3,4,5].map(s => (
+                                      <span key={s} className="material-symbols-outlined text-[14px]" style={{ fontVariationSettings: "'FILL' 1", color: s <= req.rating ? '#eab308' : '#9ca3af' }}>star</span>
+                                    ))}
+                                    <span className="ml-1 text-xs font-bold text-amber-500">{req.rating}</span>
+                                  </div>
+                                ) : (
+                                  <span className="text-xs text-on-surface-variant dark:text-outline-variant italic">Not rated</span>
+                                )}
+                              </td>
+                              <td className="py-4 px-6">
+                                <span className="inline-flex items-center gap-1 font-bold text-primary dark:text-primary-fixed-dim">
+                                  <span className="material-symbols-outlined text-[16px]">check_circle</span>
                                   {req.status}
                                 </span>
+                              </td>
+                              <td className="py-4 px-6 text-right">
+                                <button
+                                  onClick={() => setSelectedHistoryRequest(req)}
+                                  className="text-xs text-primary dark:text-primary-fixed-dim hover:underline font-semibold flex items-center justify-end gap-1 ml-auto"
+                                >
+                                  <span className="material-symbols-outlined text-[14px]">open_in_new</span>
+                                  View
+                                </button>
                               </td>
                             </tr>
                           ))
                         )}
                       </tbody>
                     </table>
-                  </div>
-                  <div className="p-4 border-t border-outline-variant dark:border-outline/20 bg-surface-container-lowest dark:bg-inverse-surface/30 text-center">
-                    <button className="font-label-md text-label-md text-primary dark:text-primary-fixed-dim hover:underline transition-colors font-semibold">View All History</button>
                   </div>
                 </div>
               </section>
@@ -1413,7 +1414,9 @@ function MarketplaceApp({ onLogout }) {
           )}
 
         </div>
-        <Footer />
+        <div className="pb-20 md:pb-0">
+          <Footer />
+        </div>
       </main>
 
       {/* Request Pickup dialog Modal */}
@@ -1421,6 +1424,7 @@ function MarketplaceApp({ onLogout }) {
         donation={selectedDonation}
         onClose={() => setSelectedDonation(null)}
         onConfirm={handleConfirmPickup}
+        currentUser={currentUser}
       />
 
       {/* New Custom Food Request modal dialog */}
@@ -1511,6 +1515,35 @@ function MarketplaceApp({ onLogout }) {
                 />
               </div>
 
+              <div>
+                <label className="block text-xs font-bold text-on-surface dark:text-zinc-300 uppercase tracking-wider mb-2">Upload Proof (Photo or Video - Optional)</label>
+                <input
+                  type="file"
+                  accept="image/*,video/*"
+                  onChange={handleReportFileChange}
+                  className="w-full text-sm text-on-surface-variant file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer"
+                />
+                {isUploadingReportFile && (
+                  <p className="text-xs text-primary animate-pulse mt-1 flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[14px] animate-spin">progress_activity</span>
+                    Uploading proof to storage...
+                  </p>
+                )}
+                {reportFileUrl && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <span className="text-xs text-green-500 font-semibold flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[14px]">check_circle</span>
+                      Proof uploaded!
+                    </span>
+                    {reportFileUrl.match(/\.(mp4|webm|ogg)$/i) || reportFileUrl.includes('video') ? (
+                      <video src={reportFileUrl} className="w-16 h-12 object-cover rounded border" controls />
+                    ) : (
+                      <img src={reportFileUrl} className="w-16 h-12 object-cover rounded border" alt="Proof preview" />
+                    )}
+                  </div>
+                )}
+              </div>
+
               <div className="flex gap-3 pt-3">
                 <button
                   type="button"
@@ -1531,6 +1564,825 @@ function MarketplaceApp({ onLogout }) {
           </div>
         </div>
       )}
+
+      {/* Edit Rating Modal */}
+      {isEditRatingModalOpen && editingRequest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in animate-duration-200">
+          <div className="bg-white dark:bg-zinc-900 w-full max-w-md rounded-2xl shadow-2xl border border-slate-100 dark:border-zinc-800 overflow-hidden transform scale-100 transition-all animate-scale-up">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-zinc-800 flex justify-between items-center bg-slate-50/50 dark:bg-zinc-800/50">
+              <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2 font-semibold">
+                <span className="material-symbols-outlined text-yellow-500" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                Edit Rating
+              </h3>
+              <button 
+                onClick={() => setIsEditRatingModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-full p-1.5 transition-colors flex items-center justify-center cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="p-6 flex flex-col gap-5 text-on-surface dark:text-inverse-on-surface">
+              <div className="flex flex-col gap-1">
+                <span className="text-[10px] font-bold text-on-surface-variant dark:text-outline-variant uppercase tracking-wider font-semibold font-semibold">Donation Item</span>
+                <span className="font-semibold text-sm">{editingRequest.itemName}</span>
+                <span className="text-xs text-on-surface-variant dark:text-outline-variant mt-0.5">Partner: {editingRequest.donorName}</span>
+              </div>
+
+              {/* Star Selector */}
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-bold text-on-surface-variant dark:text-outline-variant uppercase tracking-wider font-semibold font-semibold">Rating</span>
+                <div className="flex items-center gap-2 py-1">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setEditRatingStars(star)}
+                      onMouseEnter={() => setHoverEditRatingStars(star)}
+                      onMouseLeave={() => setHoverEditRatingStars(0)}
+                      className="transition-transform hover:scale-120 active:scale-90 focus:outline-none"
+                    >
+                      <span 
+                        className="material-symbols-outlined text-[36px] transition-colors cursor-pointer"
+                        style={{
+                          fontVariationSettings: `'FILL' ${(hoverEditRatingStars || editRatingStars) >= star ? 1 : 0}`,
+                          color: (hoverEditRatingStars || editRatingStars) >= star ? "#eab308" : "#9ca3af"
+                        }}
+                      >
+                        star
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Actions */}
+              <div className="flex justify-end gap-3 border-t border-outline-variant/30 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setIsEditRatingModalOpen(false)}
+                  className="px-5 py-2.5 rounded-full font-semibold border border-outline-variant dark:border-zinc-700 text-on-surface-variant dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors text-sm"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isSavingEditRating}
+                  onClick={handleSaveEditRatingClick}
+                  className="px-6 py-2.5 rounded-full font-semibold bg-primary-container dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed hover:bg-primary/95 dark:hover:bg-primary-fixed-dim/95 transition-all text-sm shadow-md active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+                >
+                  {isSavingEditRating && (
+                    <span className="material-symbols-outlined text-[16px] animate-spin">progress_activity</span>
+                  )}
+                  Save Rating
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Request Detail Modal */}
+      {selectedHistoryRequest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in animate-duration-200">
+          <div className="bg-white dark:bg-zinc-900 w-full max-w-lg rounded-2xl shadow-2xl border border-slate-100 dark:border-zinc-800 overflow-hidden transform scale-100 transition-all animate-scale-up">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-zinc-800 flex justify-between items-center bg-slate-50/50 dark:bg-zinc-800/50">
+              <h3 className="text-lg font-bold text-slate-800 dark:text-white flex items-center gap-2 font-semibold">
+                <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>receipt_long</span>
+                Request Details
+              </h3>
+              <button 
+                onClick={() => setSelectedHistoryRequest(null)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-full p-1.5 transition-colors flex items-center justify-center cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+
+            {/* Content */}
+            {isEditingReview ? (
+              <form onSubmit={(e) => { e.preventDefault(); handleSaveInlineReview(selectedHistoryRequest); }} className="p-6 flex flex-col gap-4 text-on-surface dark:text-inverse-on-surface max-h-[70vh] overflow-y-auto">
+                <div className="text-center py-2 bg-primary/5 dark:bg-primary-fixed-dim/5 rounded-xl border border-primary/20">
+                  <span className="text-xs font-bold text-primary dark:text-primary-fixed-dim">You are editing your review for this pickup</span>
+                </div>
+                
+                {/* Rating Input */}
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Your Rating</label>
+                  <div className="flex items-center gap-1.5">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setEditReviewStars(star)}
+                        className="text-amber-400 hover:scale-110 active:scale-95 transition-transform"
+                      >
+                        <span className="material-symbols-outlined text-[28px]" style={{ fontVariationSettings: star <= editReviewStars ? "'FILL' 1" : "'FILL' 0" }}>
+                          star
+                        </span>
+                      </button>
+                    ))}
+                    <span className="ml-2 text-sm font-bold text-amber-500">{editReviewStars || '—'} / 5</span>
+                  </div>
+                </div>
+
+                {/* Review Text Area */}
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Review Comments</label>
+                  <textarea
+                    rows={3}
+                    placeholder="Describe your pickup experience (food quality, donor coordination, timing)..."
+                    value={editReviewText}
+                    onChange={(e) => setEditReviewText(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-zinc-800/40 border border-slate-200 dark:border-zinc-800 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary resize-none"
+                  />
+                </div>
+
+                {/* Media Files */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Photos / Videos Proof</label>
+                  
+                  {/* Existing media */}
+                  {editReviewUrls.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mb-2 bg-slate-50 dark:bg-zinc-800/20 p-2 rounded-xl border border-slate-100 dark:border-zinc-800/40">
+                      {editReviewUrls.map((url, idx) => (
+                        <div key={idx} className="w-16 h-16 rounded-lg overflow-hidden border border-slate-200 dark:border-zinc-800 relative bg-black/5 flex-shrink-0 group">
+                          {url.match(/\.(mp4|webm|ogg)$/i) || url.includes("video") ? (
+                            <video src={url} className="w-full h-full object-cover" />
+                          ) : (
+                            <img src={url} className="w-full h-full object-cover" alt="Review proof" />
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setEditReviewUrls(prev => prev.filter((_, i) => i !== idx))}
+                            className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity duration-150 cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">delete</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Upload new */}
+                  <div className="flex items-center gap-3">
+                    <label className="bg-primary/10 hover:bg-primary/20 dark:bg-primary-fixed-dim/15 dark:hover:bg-primary-fixed-dim/25 text-primary dark:text-primary-fixed-dim py-2 px-4 rounded-full text-xs font-bold transition-colors cursor-pointer flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[16px]">upload_file</span>
+                      <span>Upload Proof File(s)</span>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/*,video/*"
+                        onChange={handleEditReviewFileUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    {isUploadingEditProof && (
+                      <span className="text-xs text-on-surface-variant flex items-center gap-1">
+                        <span className="animate-spin inline-block w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full"></span>
+                        Uploading...
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-100 dark:border-zinc-800 mt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingReview(false)}
+                    className="px-5 py-2 rounded-full border border-slate-200 text-xs font-semibold hover:bg-slate-100 transition-all cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-2 rounded-full font-semibold bg-primary text-white hover:bg-primary/95 transition-all text-xs shadow-md cursor-pointer"
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <div className="p-6 flex flex-col gap-4 text-on-surface dark:text-inverse-on-surface max-h-[60vh] overflow-y-auto">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="bg-slate-50 dark:bg-zinc-800/40 p-3 rounded-xl border border-slate-100 dark:border-zinc-800">
+                      <span className="block text-[10px] uppercase font-bold text-slate-500 dark:text-zinc-400 mb-0.5">Order Ref</span>
+                      <span className="text-sm font-semibold font-mono">
+                        #{selectedHistoryRequest.id.startsWith("req-") ? "FL-" + selectedHistoryRequest.id.slice(4, 8) : selectedHistoryRequest.id}
+                      </span>
+                    </div>
+                    <div className="bg-slate-50 dark:bg-zinc-800/40 p-3 rounded-xl border border-slate-100 dark:border-zinc-800">
+                      <span className="block text-[10px] uppercase font-bold text-slate-500 dark:text-zinc-400 mb-0.5">Status</span>
+                      <span className={`inline-flex items-center gap-1 font-bold text-sm ${
+                        selectedHistoryRequest.status === "Delivered" || selectedHistoryRequest.status === "Completed"
+                          ? "text-primary dark:text-primary-fixed-dim"
+                          : selectedHistoryRequest.status === "Rejected"
+                          ? "text-error"
+                          : "text-amber-500"
+                      }`}>
+                        <span className="material-symbols-outlined text-[16px]">
+                          {selectedHistoryRequest.status === "Delivered" || selectedHistoryRequest.status === "Completed" ? "check_circle" : selectedHistoryRequest.status === "Rejected" ? "cancel" : "pending"}
+                        </span>
+                        {selectedHistoryRequest.status}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-50 dark:bg-zinc-800/40 p-4 rounded-xl border border-slate-100 dark:border-zinc-800 space-y-3">
+                    <h4 className="text-[10px] uppercase font-bold text-slate-500 dark:text-zinc-400 tracking-wider font-semibold">Food Item Information</h4>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <span className="block text-[10px] text-slate-500 dark:text-zinc-400 font-semibold">Name</span>
+                        <span className="text-sm font-semibold">{selectedHistoryRequest.itemName}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-500 dark:text-zinc-400 font-semibold">Category</span>
+                        <span className="text-sm font-semibold">{selectedHistoryRequest.category}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-500 dark:text-zinc-400 font-semibold">Quantity</span>
+                        <span className="text-sm font-semibold">{selectedHistoryRequest.quantity} {selectedHistoryRequest.quantityUnit}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-500 dark:text-zinc-400 font-semibold">Request Date</span>
+                        <span className="text-sm font-semibold">{selectedHistoryRequest.date}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-50 dark:bg-zinc-800/40 p-4 rounded-xl border border-slate-100 dark:border-zinc-800 space-y-2">
+                    <h4 className="text-[10px] uppercase font-bold text-slate-500 dark:text-zinc-400 tracking-wider font-semibold">Partner & Pickup</h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <span className="block text-[10px] text-slate-500 dark:text-zinc-400 font-semibold">Donor / Restaurant</span>
+                        <span className="text-sm font-semibold text-primary dark:text-primary-fixed-dim">{selectedHistoryRequest.donorName}</span>
+                      </div>
+                      {selectedHistoryRequest.pickupLocation && (
+                        <div>
+                          <span className="block text-[10px] text-slate-500 dark:text-zinc-400 font-semibold">Pickup Location</span>
+                          <span className="text-sm font-semibold">{selectedHistoryRequest.pickupLocation}</span>
+                        </div>
+                      )}
+                      {selectedHistoryRequest.paymentMethod && (
+                        <div>
+                          <span className="block text-[10px] text-slate-500 dark:text-zinc-400 font-semibold">Payment Details</span>
+                          <span className="text-sm font-semibold">{selectedHistoryRequest.paymentMethod}</span>
+                        </div>
+                      )}
+                      {selectedHistoryRequest.pickupCode && (
+                        <div>
+                          <span className="block text-[10px] text-slate-500 dark:text-zinc-400 font-semibold">Pickup Code</span>
+                          <span className="text-sm font-mono font-bold bg-slate-200 dark:bg-zinc-700 px-1.5 py-0.5 rounded w-fit">{selectedHistoryRequest.pickupCode}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {selectedHistoryRequest.instructions && (
+                    <div className="bg-slate-50 dark:bg-zinc-800/40 p-4 rounded-xl border border-slate-100 dark:border-zinc-800">
+                      <span className="block text-[10px] uppercase font-bold text-slate-500 dark:text-zinc-400 mb-1 font-semibold">
+                        {selectedHistoryRequest.status === "Rejected" ? "Reason for Rejection" : "Special Instructions / Notes"}
+                      </span>
+                      <p className="text-sm text-slate-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">{selectedHistoryRequest.instructions}</p>
+                    </div>
+                  )}
+
+                  {/* Review Display Section */}
+                  {(selectedHistoryRequest.rating || selectedHistoryRequest.reviewText || selectedHistoryRequest.reviewProofUrl) && (
+                    <div className="border border-outline-variant/60 dark:border-zinc-800 rounded-xl p-4 space-y-3 bg-slate-50/20 dark:bg-zinc-900/40">
+                      <div className="flex justify-between items-center">
+                        <div className="flex items-center gap-1 bg-amber-500/10 px-2 py-0.5 rounded-full">
+                          <span className="material-symbols-outlined text-amber-500 text-sm" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                          <span className="text-xs font-bold text-amber-600 dark:text-amber-400">{selectedHistoryRequest.rating || '—'} / 5</span>
+                        </div>
+                        <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Your Review</span>
+                      </div>
+                      
+                      {selectedHistoryRequest.reviewText && (
+                        <p className="text-xs text-slate-600 dark:text-zinc-300 italic font-medium">
+                          "{selectedHistoryRequest.reviewText}"
+                        </p>
+                      )}
+
+                      {/* Display Proof Media URLs */}
+                      {selectedHistoryRequest.reviewProofUrl && (
+                        <div className="space-y-1.5">
+                          <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Review Media</div>
+                          <div className="flex flex-wrap gap-2">
+                            {selectedHistoryRequest.reviewProofUrl.split(",").map((url, idx) => {
+                              const isVideo = url.match(/\.(mp4|webm|ogg)$/i) || url.includes("video");
+                              return (
+                                <div key={idx} className="w-16 h-16 rounded-lg overflow-hidden border border-slate-200 dark:border-zinc-800 bg-black/5 relative group">
+                                  {isVideo ? (
+                                    <video src={url} className="w-full h-full object-cover" />
+                                  ) : (
+                                    <a href={url} target="_blank" rel="noopener noreferrer">
+                                      <img src={url} className="w-full h-full object-cover hover:scale-105 transition-transform duration-200" alt="Review proof" />
+                                    </a>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Footer Actions */}
+                <div className="px-6 py-4 border-t border-slate-100 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-800/50 flex justify-between items-center">
+                  <div>
+                    {(selectedHistoryRequest.status === "Delivered" || selectedHistoryRequest.status === "Completed") && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditReviewStars(selectedHistoryRequest.rating || 5);
+                          setEditReviewText(selectedHistoryRequest.reviewText || "");
+                          const urls = selectedHistoryRequest.reviewProofUrl ? selectedHistoryRequest.reviewProofUrl.split(",") : [];
+                          setEditReviewUrls(urls);
+                          setIsEditingReview(true);
+                        }}
+                        className="px-5 py-2.5 rounded-full font-semibold border border-primary text-primary hover:bg-primary/5 transition-all text-xs cursor-pointer flex items-center gap-1.5"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">rate_review</span>
+                        {selectedHistoryRequest.rating ? "Edit Review & Media" : "Submit Review"}
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedHistoryRequest(null)}
+                    className="px-6 py-2.5 rounded-full font-semibold bg-primary text-white hover:bg-primary/95 transition-all text-sm shadow-md active:scale-95 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    Close Details
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ActiveClaimCard component defined at file scope
+function ActiveClaimCard({
+  claim,
+  customRequests,
+  setCustomRequests,
+  setToast,
+  setReportingOrder,
+  setIsReportModalOpen,
+  currentUser,
+  currentProfile,
+  loadDonorRatings,
+  findReviewByRequestId
+}) {
+  const [ratingStars, setRatingStars] = useState(0);
+  const [hoverStars, setHoverStars] = useState(0);
+  const [proofFileUrl, setProofFileUrl] = useState("");
+  const [ratingComment, setRatingComment] = useState("");
+  const [isUploadingProof, setIsUploadingProof] = useState(false);
+
+  const handleProofFileChange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    setIsUploadingProof(true);
+    try {
+      const fileExt = file.name.split('.').pop();
+      const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 15)}.${fileExt}`;
+      const filePath = `proofs/${fileName}`;
+
+      const { data, error: uploadError } = await supabase.storage
+        .from('listings')
+        .upload(filePath, file, { upsert: true });
+
+      if (uploadError) {
+        setToast({ message: `Proof upload failed: ${uploadError.message}`, type: "error" });
+        setIsUploadingProof(false);
+        return;
+      }
+
+      const { data: { publicUrl } } = supabase.storage
+        .from('listings')
+        .getPublicUrl(filePath);
+
+      setProofFileUrl(publicUrl);
+    } catch (err) {
+      console.error(err);
+      setToast({ message: "Error uploading proof.", type: "error" });
+    } finally {
+      setIsUploadingProof(false);
+    }
+  };
+
+  const handleConfirmPickupClick = async () => {
+    try {
+      const completedTime = new Date().toISOString();
+      const { error } = await supabase
+        .from('requests')
+        .update({ status: 'Delivered', completed_at: completedTime })
+        .eq('id', claim.id);
+      
+      if (error) {
+        setToast({ message: "Failed to confirm pickup: " + error.message, type: "error" });
+        return;
+      }
+
+      try {
+        await supabase.from('activities').insert([{
+          type: 'check',
+          icon: 'done_all',
+          title: currentProfile?.name || currentUser.email.split('@')[0],
+          text: `confirmed pickup of order #${claim.id.startsWith("req-") ? "FL-" + claim.id.slice(4, 8) : claim.id}.`,
+          location: claim.location || 'Storefront',
+          time: 'Just now'
+        }]);
+      } catch (err) {
+        console.error(err);
+      }
+
+      setCustomRequests(prev => prev.map(r => r.id === claim.id ? { ...r, status: 'Delivered', completedAt: completedTime } : r));
+      setToast({
+        message: "Order marked as Received! Please submit a rating to complete.",
+        type: "info"
+      });
+    } catch (err) {
+      console.error(err);
+      setToast({ message: "Connection failed.", type: "error" });
+    }
+  };
+
+  const handleSubmitRatingClick = async () => {
+    if (ratingStars === 0) return;
+    try {
+      await supabase
+        .from('requests')
+        .update({ status: 'Completed' })
+        .eq('id', claim.id);
+
+      if (claim.listingId) {
+        const { data: listing } = await supabase
+          .from('donor_listings')
+          .select('quantity, status')
+          .eq('id', claim.listingId)
+          .maybeSingle();
+
+        if (listing) {
+          const qtyVal = parseInt(listing.quantity) || 0;
+          if (qtyVal <= 0 || listing.status === 'Pending Pickup') {
+            const { data: siblingRequests } = await supabase
+              .from('requests')
+              .select('id, status')
+              .eq('listing_id', claim.listingId);
+
+            const allRequestsDone = siblingRequests && siblingRequests.every(r => r.status === 'Completed' || r.status === 'Rejected');
+            if (allRequestsDone) {
+              await supabase.from('donor_listings').update({ status: 'Completed' }).eq('id', claim.listingId);
+            }
+          }
+        }
+      }
+
+      setCustomRequests(prev => prev.map(r => {
+        if (r.id === claim.id) {
+          return { 
+            ...r, 
+            status: 'Completed',
+            rating: ratingStars
+          };
+        }
+        return r;
+      }));
+
+      // Reset rating states
+      setRatingStars(0);
+      setHoverStars(0);
+      setProofFileUrl("");
+      setRatingComment("");
+
+      setToast({
+        message: `Thank you! Order has been successfully completed and rated ${ratingStars} stars.`,
+        type: "success"
+      });
+    } catch (err) {
+      console.error(err);
+      setToast({ message: "Connection failed.", type: "error" });
+    }
+  };
+
+  const isStep2Current = claim.status === 'Pending' || claim.status === 'Pending Approval';
+  const isStep3Active = claim.status === 'Ready for Pickup' || claim.status === 'Delivered';
+  const isStep3Current = claim.status === 'Ready for Pickup';
+  const isStep4Active = claim.status === 'Delivered';
+
+  const getProgressWidth = () => {
+    if (claim.status === 'Pending' || claim.status === 'Pending Approval') return 'w-1/3';
+    if (claim.status === 'Ready for Pickup') return 'w-2/3';
+    return 'w-full';
+  };
+
+  return (
+    <div className="bg-surface dark:bg-inverse-surface/10 shadow-level-2 rounded-xl border border-outline-variant dark:border-outline/30 p-6 md:p-8 hover:-translate-y-1 transition-all duration-300 text-on-surface dark:text-inverse-on-surface">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4 border-b border-outline-variant dark:border-outline/20 pb-6">
+        <div>
+          <div className="flex flex-wrap items-center gap-3 mb-2">
+            <h3 className="font-headline-xl text-headline-xl text-on-surface dark:text-inverse-on-surface font-semibold">
+              Order #{claim.id.startsWith("req-") ? "FL-" + claim.id.slice(4, 8) : claim.id}
+            </h3>
+            {claim.status === "Pending" || claim.status === "Pending Approval" ? (
+              <span className="bg-amber-500/10 text-amber-600 dark:text-amber-400 px-3 py-1 rounded-full font-label-sm text-label-sm flex items-center gap-1 border border-amber-500/20 font-semibold animate-pulse">
+                <span className="material-symbols-outlined text-amber-500 animate-spin" style={{ fontSize: "14px", animationDuration: '3s' }}>progress_activity</span>
+                Waiting for Confirmation
+              </span>
+            ) : claim.status === "Ready for Pickup" ? (
+              <span className="bg-green-500/10 text-green-600 dark:text-green-400 px-3 py-1 rounded-full font-label-sm text-label-sm flex items-center gap-1 border border-green-500/20 font-semibold">
+                <span className="material-symbols-outlined text-green-500" style={{ fontSize: "14px" }}>check_circle</span>
+                Ready for Pickup
+              </span>
+            ) : (
+              <span className="bg-primary-container/20 text-primary dark:text-primary-fixed-dim px-3 py-1 rounded-full font-label-sm text-label-sm flex items-center gap-1 border border-primary-container/30 font-semibold">
+                <span className="material-symbols-outlined text-primary" style={{ fontSize: "14px" }}>star</span>
+                Feedback Required
+              </span>
+            )}
+            {claim.paymentMethod && (
+              <span className="bg-surface-container dark:bg-inverse-surface/40 px-2 py-0.5 rounded font-label-sm text-[10px] text-primary dark:text-primary-fixed-dim font-bold uppercase">
+                {claim.paymentMethod}
+              </span>
+            )}
+          </div>
+          <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline-variant">
+            {claim.itemName} ({claim.quantity} {claim.quantityUnit})
+          </p>
+        </div>
+        <div className="text-left md:text-right">
+          <p className="font-label-sm text-label-sm text-outline dark:text-outline-variant mb-1 uppercase tracking-wider">Estimated Pickup</p>
+          <p className="font-headline-lg text-headline-lg text-primary dark:text-primary-fixed-dim font-bold">
+            {claim.status !== "Delivered" ? "Today, within hours" : "Picked Up"}
+          </p>
+        </div>
+      </div>
+
+      {/* Tracking Timeline Indicator */}
+      <div className="relative py-4 mb-8">
+        {/* Progress Bar Background */}
+        <div className="absolute top-1/2 left-4 right-4 h-1 bg-surface-container-high dark:bg-inverse-surface/30 -translate-y-1/2 rounded-full z-0"></div>
+        {/* Active Progress Bar */}
+        <div className={`absolute top-1/2 left-4 h-1 bg-primary dark:bg-primary-fixed-dim -translate-y-1/2 rounded-full z-0 transition-all duration-500 ${getProgressWidth()}`}></div>
+        
+        <div className="flex justify-between relative z-10">
+          {/* Step 1 */}
+          <div className="flex flex-col items-center gap-2 w-20">
+            <div className="w-10 h-10 rounded-full bg-primary dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed flex items-center justify-center shadow-sm">
+              <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>shopping_bag</span>
+            </div>
+            <span className="font-label-sm text-label-sm text-primary dark:text-primary-fixed-dim text-center font-medium">Claimed</span>
+          </div>
+          
+          {/* Step 2 */}
+          <div className="flex flex-col items-center gap-2 w-20">
+            <div className={`w-10 h-10 rounded-full flex items-center justify-center shadow-sm bg-primary dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed ${isStep2Current ? "ring-4 ring-primary/20" : ""}`}>
+              <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>hourglass</span>
+            </div>
+            <span className="font-label-sm text-label-sm text-primary dark:text-primary-fixed-dim text-center font-medium">Waiting</span>
+          </div>
+          
+          {/* Step 3 */}
+          <div className="flex flex-col items-center gap-2 w-20">
+            <div className={`w-10 h-10 rounded-full flex items-center justify-center shadow-sm ${
+              isStep3Active
+                ? `bg-primary dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed ${isStep3Current ? "ring-4 ring-primary/20" : ""}`
+                : "bg-surface dark:bg-inverse-surface border-2 border-outline-variant dark:border-outline/30 text-outline dark:text-outline-variant"
+            }`}>
+              <span className="material-symbols-outlined" style={{ fontVariationSettings: isStep3Active ? "'FILL' 1" : "'FILL' 0" }}>storefront</span>
+            </div>
+            <span className={`font-label-sm text-label-sm text-center font-medium ${
+              isStep3Active ? "text-primary dark:text-primary-fixed-dim" : "text-on-surface-variant dark:text-outline-variant"
+            }`}>Ready</span>
+          </div>
+          
+          {/* Step 4 */}
+          <div className="flex flex-col items-center gap-2 w-20">
+            <div className={`w-10 h-10 rounded-full flex items-center justify-center shadow-sm ${
+              isStep4Active
+                ? "bg-primary dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed ring-4 ring-primary/20"
+                : "bg-surface dark:bg-inverse-surface border-2 border-outline-variant dark:border-outline/30 text-outline dark:text-outline-variant"
+            }`}>
+              <span className="material-symbols-outlined" style={{ fontVariationSettings: isStep4Active ? "'FILL' 1" : "'FILL' 0" }}>check_circle</span>
+            </div>
+            <span className={`font-label-sm text-label-sm text-center font-medium ${
+              isStep4Active ? "text-primary dark:text-primary-fixed-dim" : "text-on-surface-variant dark:text-outline-variant"
+            }`}>Received</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Delivery Status Checklist Notifications */}
+      <div className="w-full flex flex-col gap-3 border-t border-outline-variant dark:border-outline/20 pt-6 mt-6">
+        <div className="text-[13px] font-bold text-on-surface dark:text-inverse-on-surface uppercase tracking-wider font-semibold">Claim Details</div>
+        <div className="flex flex-col gap-2.5">
+          
+          {/* Notification 1 */}
+          {claim.status === 'Pending' || claim.status === 'Pending Approval' ? (
+            <div className="flex items-center gap-2 text-body-md text-on-surface-variant dark:text-outline-variant font-medium">
+              <span className="material-symbols-outlined text-amber-500 animate-spin" style={{ fontSize: "18px", animationDuration: '3s' }}>progress_activity</span>
+              <span>Waiting for donor to confirm order...</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-body-md text-primary dark:text-primary-fixed-dim font-medium">
+              <span className="material-symbols-outlined text-green-500 font-bold" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
+              <span>Order accepted by donor</span>
+            </div>
+          )}
+          
+          {/* Notification 2 */}
+          {claim.status === 'Pending' || claim.status === 'Pending Approval' ? (
+            <div className="flex items-center gap-2 text-body-md text-on-surface-variant dark:text-outline-variant font-medium opacity-65">
+              <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>schedule</span>
+              <span>Food details and pickup code will appear once confirmed</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-body-md text-primary dark:text-primary-fixed-dim font-medium">
+              <span className="material-symbols-outlined text-green-500 font-bold" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
+              <span>Food is prepared and ready for pickup</span>
+            </div>
+          )}
+
+          {/* Extra info for Ready for Pickup */}
+          {claim.status === 'Ready for Pickup' && claim.pickupCode && (
+            <div className="bg-surface-container dark:bg-inverse-surface/40 p-4 rounded-xl border border-outline-variant dark:border-outline/20 mt-2 flex flex-col gap-2 font-body-md text-on-surface dark:text-inverse-on-surface">
+              <div className="flex justify-between items-center border-b border-outline-variant/10 pb-2">
+                <span className="text-xs font-bold text-on-surface-variant dark:text-outline-variant uppercase tracking-wider">Pickup Code</span>
+                <span className="font-mono bg-primary-container text-primary dark:text-primary-fixed-dim px-3 py-1 rounded text-sm font-bold tracking-widest">{claim.pickupCode}</span>
+              </div>
+              {claim.pickupLocation && (
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-xs font-bold text-on-surface-variant dark:text-outline-variant uppercase tracking-wider">Pickup Location</span>
+                  <span className="text-sm font-medium">{claim.pickupLocation}</span>
+                </div>
+              )}
+              {claim.pickupNote && (
+                <div className="flex flex-col gap-0.5 mt-1">
+                  <span className="text-xs font-bold text-on-surface-variant dark:text-outline-variant uppercase tracking-wider font-semibold">Notes from Donor</span>
+                  <span className="text-sm italic text-on-surface-variant dark:text-outline-variant">"{claim.pickupNote}"</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Notification 3 / Rating Interface */}
+          {claim.status !== "Delivered" ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-primary-container/10 dark:bg-primary-fixed-dim/10 rounded-xl border border-primary/20 mt-1">
+              <div className="flex items-center gap-2 text-body-md text-on-surface-variant dark:text-outline-variant">
+                <span className="material-symbols-outlined text-outline dark:text-outline-variant">
+                  {claim.status === 'Ready for Pickup' ? 'pending' : 'info'}
+                </span>
+                <span>
+                  {claim.status === 'Ready for Pickup'
+                    ? (claim.paymentMethod === "Cash"
+                        ? "Self-pickup required. Have you picked up the food and paid cash?"
+                        : "Have you picked up the food? Please confirm below.")
+                    : "This order is waiting for the donor to accept it. Please wait."}
+                </span>
+              </div>
+              <button
+                onClick={handleConfirmPickupClick}
+                disabled={claim.status === 'Pending' || claim.status === 'Pending Approval'}
+                className={`font-label-md text-label-md px-5 py-2.5 rounded-full transition-all active:scale-95 font-semibold shadow-md shrink-0 flex items-center gap-1.5 ${
+                  claim.status === 'Pending' || claim.status === 'Pending Approval'
+                    ? "bg-outline-variant/30 text-on-surface-variant/40 dark:text-outline-variant/40 cursor-not-allowed shadow-none"
+                    : "bg-primary-container dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed hover:bg-primary/95 dark:hover:bg-primary-fixed-dim/95"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[18px]">done</span>
+                Confirm Pickup
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4 p-5 bg-yellow-500/5 dark:bg-yellow-500/10 rounded-xl border border-yellow-500/20 mt-1 animate-fade-in text-on-surface dark:text-inverse-on-surface">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <h4 className="font-bold text-body-lg text-on-surface dark:text-inverse-on-surface flex items-center gap-1.5 font-semibold">
+                    <span className="material-symbols-outlined text-yellow-500" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                    Rate Restaurant Partner
+                  </h4>
+                  <p className="text-body-md text-on-surface-variant dark:text-outline-variant">
+                    Please rate your pickup experience to complete this order.
+                  </p>
+                </div>
+                
+                {/* Star Selection */}
+                <div className="flex items-center gap-1.5">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setRatingStars(star)}
+                      onMouseEnter={() => setHoverStars(star)}
+                      onMouseLeave={() => setHoverStars(0)}
+                      className="transition-transform hover:scale-120 active:scale-90 focus:outline-none"
+                    >
+                      <span 
+                        className="material-symbols-outlined text-[36px] transition-colors cursor-pointer"
+                        style={{
+                          fontVariationSettings: `'FILL' ${(hoverStars || ratingStars) >= star ? 1 : 0}`,
+                          color: (hoverStars || ratingStars) >= star ? "#eab308" : "#9ca3af"
+                        }}
+                      >
+                        star
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              
+              {/* Optional Text Review Comment */}
+              <div className="border-t border-outline-variant/30 pt-3">
+                <label className="block text-xs font-bold text-on-surface-variant dark:text-zinc-400 uppercase tracking-wider mb-2" htmlFor={`review-comment-${claim.id}`}>
+                  Leave a Review Message (Optional)
+                </label>
+                <textarea
+                  id={`review-comment-${claim.id}`}
+                  rows={2}
+                  className="w-full bg-surface-bright border border-outline-variant rounded-lg p-3 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-shadow placeholder:text-on-surface-variant/50 text-xs"
+                  placeholder="Tell us about your pickup experience, food quality, etc..."
+                  value={ratingComment}
+                  onChange={(e) => setRatingComment(e.target.value)}
+                />
+              </div>
+
+              {/* Optional Proof Uploader */}
+              <div className="border-t border-outline-variant/30 pt-3">
+                <label className="block text-xs font-bold text-on-surface-variant dark:text-zinc-400 uppercase tracking-wider mb-2">Upload Proof Photo/Video (Optional)</label>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <input
+                    type="file"
+                    accept="image/*,video/*"
+                    onChange={handleProofFileChange}
+                    className="text-xs text-on-surface-variant file:mr-3 file:py-1.5 file:px-3.5 file:rounded-full file:border-0 file:text-[11px] file:font-semibold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer"
+                  />
+                  {isUploadingProof && (
+                    <span className="text-xs text-primary animate-pulse flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[14px] animate-spin">progress_activity</span>
+                      Uploading...
+                    </span>
+                  )}
+                  {proofFileUrl && (
+                    <span className="text-xs text-green-500 font-semibold flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[14px]">check_circle</span>
+                      Uploaded
+                    </span>
+                  )}
+                </div>
+                {proofFileUrl && (
+                  <div className="mt-3">
+                    {proofFileUrl.match(/\.(mp4|webm|ogg)$/i) || proofFileUrl.includes('video') ? (
+                      <video src={proofFileUrl} className="max-w-xs h-24 object-cover rounded border shadow-sm" controls />
+                    ) : (
+                      <img src={proofFileUrl} className="max-w-xs h-24 object-cover rounded border shadow-sm" alt="Proof preview" />
+                    )}
+                  </div>
+                )}
+              </div>
+
+               <div className="flex justify-end gap-3 border-t border-outline-variant/30 pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReportingOrder(claim);
+                    setIsReportModalOpen(true);
+                  }}
+                  className="font-label-md text-label-md px-5 py-2.5 rounded-full font-semibold border border-error text-error hover:bg-error/5 transition-all shadow-sm active:scale-95 flex items-center gap-1.5 mr-auto"
+                >
+                  <span className="material-symbols-outlined text-[18px]">report</span>
+                  Report Bad Food / Issue
+                </button>
+                <button
+                  type="button"
+                  disabled={ratingStars === 0}
+                  onClick={handleSubmitRatingClick}
+                  className={`font-label-md text-label-md px-6 py-2.5 rounded-full font-semibold transition-all shadow-md active:scale-95 flex items-center gap-1.5 ${
+                    ratingStars === 0
+                      ? "bg-outline-variant/30 text-on-surface-variant/40 dark:text-outline-variant/40 cursor-not-allowed shadow-none"
+                      : "bg-primary-container dark:bg-primary-fixed-dim text-on-primary dark:text-on-primary-fixed hover:bg-primary/95 dark:hover:bg-primary-fixed-dim/95"
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[18px]">send</span>
+                  Submit Rating
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

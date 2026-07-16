@@ -1,12 +1,28 @@
 import React from 'react';
 
-export default function Footer({ setCurrentPage }) {
+export default function Footer({ setCurrentPage, variant }) {
   const handleLinkClick = (e, target) => {
     e.preventDefault();
     if (setCurrentPage && target) {
       setCurrentPage(target);
     }
   };
+
+  if (variant === 'minimal') {
+    return (
+      <footer className="w-full py-6 mt-12 border-t border-outline-variant dark:border-zinc-800 text-on-surface-variant dark:text-zinc-500 transition-colors duration-200">
+        <div className="flex flex-col sm:flex-row justify-between items-center gap-4 text-xs font-medium">
+          <p>© 2026 FoodLink. Rescuing Food with Social Purpose.</p>
+          <div className="flex flex-wrap justify-center gap-6">
+            <a className="hover:text-primary dark:hover:text-primary-fixed-dim transition-colors cursor-pointer" href="#" onClick={(e) => e.preventDefault()}>Privacy Policy</a>
+            <a className="hover:text-primary dark:hover:text-primary-fixed-dim transition-colors cursor-pointer" href="#" onClick={(e) => e.preventDefault()}>Terms of Service</a>
+            <a className="hover:text-primary dark:hover:text-primary-fixed-dim transition-colors cursor-pointer" href="#" onClick={(e) => e.preventDefault()}>Impact Report</a>
+            <a className="hover:text-primary dark:hover:text-primary-fixed-dim transition-colors cursor-pointer" href="#" onClick={(e) => handleLinkClick(e, "contact-us")}>Contact Support</a>
+          </div>
+        </div>
+      </footer>
+    );
+  }
 
   return (
     <footer className="w-full py-12 bg-surface-container-low dark:bg-zinc-950 border-t border-outline-variant dark:border-outline/10 relative z-10 transition-colors duration-200">
@@ -21,7 +37,7 @@ export default function Footer({ setCurrentPage }) {
             </span>
           </div>
           <p className="font-body-sm text-body-sm text-on-surface-variant dark:text-outline text-center md:text-left">
-            © 2026 FoodLink. Professional Logistics with Social Purpose.
+            © 2026 FoodLink. Rescuing Food with Social Purpose.
           </p>
         </div>
         

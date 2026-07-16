@@ -682,8 +682,17 @@ export default function AdminApp({ onLogout }) {
   const [dailyMealsTarget, setDailyMealsTarget] = useState(0);
   const [foodRescuedTons, setFoodRescuedTons] = useState(0);
   const [activeDepots, setActiveDepots] = useState(0);
-  const [heatmapCells, setHeatmapCells] = useState([]);
+  const [dailyHeatmapData, setDailyHeatmapData] = useState({});
+  const [heatmapMonth, setHeatmapMonth] = useState(() => { const n = new Date(); return { year: n.getFullYear(), month: n.getMonth() }; });
+  const [heatmapTooltip, setHeatmapTooltip] = useState(null);
+  const [rawHeatmapSources, setRawHeatmapSources] = useState({ listings: [], requests: [], activities: [] });
   const [monthlyImpact, setMonthlyImpact] = useState([]);
+  const [impactMetric, setImpactMetric] = useState('food'); // 'food' | 'meals' | 'beneficiaries' | 'donors'
+  const [impactTooltip, setImpactTooltip] = useState(null); // { idx, x, y, value, label }
+  const [yoyGrowthRate, setYoyGrowthRate] = useState("+14.2% YoY");
+  const [weeklyTrendsData, setWeeklyTrendsData] = useState([]);
+  const [wasteMetric, setWasteMetric] = useState('food'); // 'food' | 'listings' | 'fulfillment'
+  const [barTooltip, setBarTooltip] = useState(null); // { idx, label, values }
   
   // Settings States
   const [proximityBias, setProximityBias] = useState(85);
@@ -704,6 +713,7 @@ export default function AdminApp({ onLogout }) {
 
   // Selection states
   const [selectedApp, setSelectedApp] = useState(null);
+  const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const isDarkMode = false;
   const [toast, setToast] = useState(null);
@@ -915,58 +925,80 @@ Keep the response brief, highly objective, and do not use backticks, asterisks o
     return { linePath, areaPath, lastY: points[points.length - 1].y };
   };
 
-  const getImpactChartPath = () => {
+  const getImpactChartPath = (metric = 'food') => {
     if (monthlyImpact.length === 0) {
-      // No data yet — draw a flat baseline at the bottom (no dummy curve)
       const n = 6;
-      const points = Array.from({ length: n }, (_, i) => ({ x: i * 20, y: 90 }));
+      const points = Array.from({ length: n }, (_, i) => ({ x: i * (100 / (n - 1)), y: 90 }));
       return buildSvgPath(points);
     }
-    const weights = monthlyImpact.map(p => p.weight);
-    const maxWeight = Math.max(...weights);
-    if (maxWeight === 0) {
-      // All months have zero weight — flat real line at bottom
-      const points = monthlyImpact.map((_, i) => ({ x: i * 20, y: 90 }));
+    const values = monthlyImpact.map(p => {
+      if (metric === 'meals') return p.meals || 0;
+      if (metric === 'beneficiaries') return p.beneficiaries || 0;
+      if (metric === 'donors') return p.donors || 0;
+      return p.weight || 0;
+    });
+    const maxVal = Math.max(...values, 1);
+    if (maxVal === 0) {
+      const points = monthlyImpact.map((_, i) => ({ x: i * (100 / (monthlyImpact.length - 1)), y: 90 }));
       return buildSvgPath(points);
     }
-    const points = monthlyImpact.map((p, i) => {
-      const pct = p.weight / maxWeight;
-      const y = 85 - (pct * 65);
-      return { x: i * 20, y };
+    const n = monthlyImpact.length;
+    const points = values.map((v, i) => {
+      const pct = v / maxVal;
+      const y = 88 - (pct * 72);
+      return { x: i * (100 / Math.max(n - 1, 1)), y };
     });
     return buildSvgPath(points);
   };
 
-  const computeHeatmapFromDb = (listings, requests, activities) => {
-    const days = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-    // Start every cell at 0 — purely real data, no dummy base pattern
-    const grid = Array.from({ length: 7 }, (_, dayIdx) => ({
-      id: dayIdx + 1,
-      day: days[dayIdx],
-      values: [0, 0, 0, 0, 0]
-    }));
+  // Builds a map of dateStr -> { listings, requests, activities, total } for a given month
+  const computeDailyHeatmap = (listings, requests, activities, year, month) => {
+    const today = new Date();
+    const dataMap = {};
 
-    const allRecords = [
-      ...(listings || []).map(l => new Date(l.created_at)),
-      ...(requests || []).map(r => new Date(r.created_at)),
-      ...(activities || []).map(a => new Date(a.created_at))
-    ];
+    // Determine range: 1st of month → today (if same month) or last day of month
+    const lastDay = (year === today.getFullYear() && month === today.getMonth())
+      ? today.getDate()
+      : new Date(year, month + 1, 0).getDate();
 
-    allRecords.forEach(date => {
-      if (isNaN(date.getTime())) return;
-      const day = date.getDay();
-      const dayIdx = day === 0 ? 6 : day - 1;
-      const hour = date.getHours();
-      let slotIdx = 0;
-      if (hour >= 5 && hour < 10) slotIdx = 1;
-      else if (hour >= 10 && hour < 15) slotIdx = 2;
-      else if (hour >= 15 && hour < 20) slotIdx = 3;
-      else if (hour >= 20) slotIdx = 4;
-      grid[dayIdx].values[slotIdx] = Math.min(100, grid[dayIdx].values[slotIdx] + 20);
-    });
+    for (let d = 1; d <= lastDay; d++) {
+      const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      dataMap[key] = { listings: 0, requests: 0, activities: 0, total: 0 };
+    }
 
-    return grid;
+    const classify = (records, field) => {
+      (records || []).forEach(r => {
+        const d = new Date(r.created_at);
+        if (isNaN(d.getTime())) return;
+        if (d.getFullYear() !== year || d.getMonth() !== month) return;
+        const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        if (dataMap[key]) {
+          dataMap[key][field]++;
+          dataMap[key].total++;
+        }
+      });
+    };
+
+    classify(listings, 'listings');
+    classify(requests, 'requests');
+    classify(activities, 'activities');
+
+    return dataMap;
   };
+
+  // Re-compute heatmap whenever the selected month changes
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  React.useEffect(() => {
+    const { year, month } = heatmapMonth;
+    const computed = computeDailyHeatmap(
+      rawHeatmapSources.listings,
+      rawHeatmapSources.requests,
+      rawHeatmapSources.activities,
+      year,
+      month
+    );
+    setDailyHeatmapData(computed);
+  }, [heatmapMonth, rawHeatmapSources]);
 
   // Load initial dataset from Supabase — no dummy fallback
   const loadSupabaseData = async () => {
@@ -1103,13 +1135,25 @@ Keep the response brief, highly objective, and do not use backticks, asterisks o
         statusStyle: m.statusStyle || m.statusstyle || 'bg-primary-container text-on-primary-container'
       })));
 
-      // 6. Compute heatmap cells dynamically in real-time
-      const computedHeat = computeHeatmapFromDb(listingsData, reqsData, actData);
-      setHeatmapCells(computedHeat);
+      // 6. Compute per-day heatmap for current month
+      const now = new Date();
+      setRawHeatmapSources({ listings: listingsData || [], requests: reqsData || [], activities: actData || [] });
+      const computedHeat = computeDailyHeatmap(listingsData, reqsData, actData, now.getFullYear(), now.getMonth());
+      setDailyHeatmapData(computedHeat);
 
       // 7. Compute metrics from real database records
       try {
-        const completedListings = (listingsData || []).filter(l => l.status === 'Completed');
+        const isListingCompleted = (l) => {
+          if (l.status === 'Completed') return true;
+          const cleanId = l.id.startsWith('#') ? l.id.slice(1) : l.id;
+          const listingOrders = (reqsData || []).filter(o => {
+            const cleanOId = o.listing_id && o.listing_id.startsWith('#') ? o.listing_id.slice(1) : o.listing_id;
+            return cleanOId === cleanId;
+          });
+          return listingOrders.some(o => o.status === 'Completed' || o.status === 'Delivered');
+        };
+
+        const completedListings = (listingsData || []).filter(isListingCompleted);
         const activeListings = (listingsData || []).filter(l => l.status === 'Active' || l.status === 'Pending Pickup');
         
         const totalKg = completedListings.reduce((sum, l) => sum + (parseFloat(l.weight) || 0), 0);
@@ -1119,7 +1163,7 @@ Keep the response brief, highly objective, and do not use backticks, asterisks o
         const dailyMeals = Math.round(dailyKg * 4);
 
         const impactValue = Math.round(mealsSaved * 2.5);
-        const tonsRescued = parseFloat((totalKg / 1000).toFixed(2));
+        const tonsRescued = parseFloat((totalKg / 1000).toFixed(4));
         const activeDonors = (profilesData || []).filter(p => p.role === 'donor' && p.status === 'Active').length;
 
         setMealsSavedTarget(mealsSaved);
@@ -1127,38 +1171,97 @@ Keep the response brief, highly objective, and do not use backticks, asterisks o
         setTotalImpactValue(impactValue);
         setFoodRescuedTons(tonsRescued);
         setActiveDepots(activeDonors);
-      } catch (metErr) {
-        console.error('Metrics computation error:', metErr);
-      }
 
-      // 8. Compute monthly social impact weights from completed listings
-      try {
-        const completedListings = (listingsData || []).filter(l => l.status === 'Completed');
+        // 8. Compute monthly social impact (last 6 months) — food rescued, meals, beneficiaries, active donors
         const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const now = new Date();
         const points = [];
-        
+
         for (let i = 5; i >= 0; i--) {
           const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
           const mName = months[d.getMonth()];
-          const year = d.getFullYear();
-          
+          const yr = d.getFullYear();
+          const mo = d.getMonth();
+
+          // Food rescued (kg) — from completed listings
           const monthlyWeight = completedListings.reduce((sum, l) => {
             const lDate = new Date(l.created_at);
-            if (lDate.getMonth() === d.getMonth() && lDate.getFullYear() === year) {
-              return sum + (parseFloat(l.weight) || 0);
-            }
-            return sum;
+            return (lDate.getMonth() === mo && lDate.getFullYear() === yr)
+              ? sum + (parseFloat(l.weight) || 0)
+              : sum;
           }, 0);
-          
+
+          // Meals provided = kg × 4
+          const monthlyMeals = Math.round(monthlyWeight * 4);
+
+          // Beneficiaries = completed requests in that month
+          const monthlyBenef = (reqsData || []).filter(r => {
+            const rDate = new Date(r.created_at);
+            return (r.status === 'Completed' || r.status === 'Delivered') &&
+              rDate.getMonth() === mo && rDate.getFullYear() === yr;
+          }).length;
+
+          // Active donors = unique donor_id with a completed listing that month
+          const activeDonorSet = new Set(
+            completedListings
+              .filter(l => {
+                const lDate = new Date(l.created_at);
+                return lDate.getMonth() === mo && lDate.getFullYear() === yr;
+              })
+              .map(l => l.donor_id || l.user_id)
+              .filter(Boolean)
+          );
+          const monthlyDonors = activeDonorSet.size;
+
+          // Fulfillment rate = completed / created × 100 that month
+          const mListingsCreated = (listingsData || []).filter(l => {
+            const lDate = new Date(l.created_at);
+            return lDate.getMonth() === mo && lDate.getFullYear() === yr;
+          }).length;
+          const mListingsCompleted = completedListings.filter(l => {
+            const lDate = new Date(l.created_at);
+            return lDate.getMonth() === mo && lDate.getFullYear() === yr;
+          }).length;
+          const monthlyFulfillment = mListingsCreated > 0
+            ? parseFloat(((mListingsCompleted / mListingsCreated) * 100).toFixed(1))
+            : 0;
+
           points.push({
-            label: `${mName}`,
-            weight: monthlyWeight
+            label: mName,
+            weight: monthlyWeight,
+            meals: monthlyMeals,
+            beneficiaries: monthlyBenef,
+            donors: monthlyDonors,
+            fulfillment: monthlyFulfillment
           });
         }
         setMonthlyImpact(points);
-      } catch (err) {
-        console.error("Monthly impact calculation error:", err);
+
+        // YoY: compare current year-to-date food rescued vs same months last year
+        const ytdMonths = [];
+        for (let m = 0; m <= now.getMonth(); m++) ytdMonths.push(m);
+        const thisYearKg = completedListings
+          .filter(l => new Date(l.created_at).getFullYear() === now.getFullYear())
+          .reduce((s, l) => s + (parseFloat(l.weight) || 0), 0);
+        const lastYearKg = completedListings
+          .filter(l => {
+            const d = new Date(l.created_at);
+            return d.getFullYear() === now.getFullYear() - 1 && ytdMonths.includes(d.getMonth());
+          })
+          .reduce((s, l) => s + (parseFloat(l.weight) || 0), 0);
+        let growthVal;
+        if (lastYearKg > 0) {
+          growthVal = parseFloat(((thisYearKg - lastYearKg) / lastYearKg * 100).toFixed(1));
+        } else if (thisYearKg > 0) {
+          growthVal = 100.0;
+        } else {
+          const wFirst = points.slice(0, 3).reduce((s, p) => s + p.weight, 0);
+          const wSecond = points.slice(3).reduce((s, p) => s + p.weight, 0);
+          growthVal = wFirst > 0 ? parseFloat(((wSecond - wFirst) / wFirst * 100).toFixed(1)) : 0;
+        }
+        setYoyGrowthRate(`${growthVal >= 0 ? '+' : ''}${growthVal}% YoY`);
+      } catch (metErr) {
+        console.error('Metrics computation error:', metErr);
       }
 
     } catch (e) {
@@ -1243,6 +1346,9 @@ Keep the response brief, highly objective, and do not use backticks, asterisks o
             if (prev.some(c => c.id === payload.new.id)) return prev;
             return [payload.new, ...prev];
           });
+          if (typeof triggerToast === 'function') {
+            triggerToast(`New incident report: ${payload.new.type} reported by ${payload.new.reporter}`, "error");
+          }
         } else if (payload.eventType === 'UPDATE') {
           setComplaints(prev => prev.map(c => c.id === payload.new.id ? payload.new : c));
         } else if (payload.eventType === 'DELETE') {
@@ -1310,18 +1416,17 @@ Keep the response brief, highly objective, and do not use backticks, asterisks o
           setMatches(prev => prev.filter(m => m.id !== payload.old.id));
         }
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'heatmap_cells' }, (payload) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'donor_listings' }, (payload) => {
+        // Recompute heatmap when listings change
         if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-          setHeatmapCells(prev => {
-            const exists = prev.some(c => c.id === payload.new.id);
-            if (exists) {
-              return prev.map(c => c.id === payload.new.id ? payload.new : c);
-            } else {
-              return [...prev, payload.new].sort((a, b) => a.id - b.id);
-            }
+          setDailyHeatmapData(prev => {
+            const d = new Date(payload.new?.created_at);
+            if (isNaN(d.getTime())) return prev;
+            const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+            if (!prev[key]) return prev;
+            const updated = { ...prev[key], listings: prev[key].listings + 1, total: prev[key].total + 1 };
+            return { ...prev, [key]: updated };
           });
-        } else if (payload.eventType === 'DELETE') {
-          setHeatmapCells(prev => prev.filter(c => c.id !== payload.old.id));
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'metrics' }, (payload) => {
@@ -1615,6 +1720,34 @@ JSON schema:
     triggerToast(`Complaint ${id} status updated to Resolved.`);
   };
 
+  // Action for sending warning to donor/restaurant
+  const handleSendWarning = async (complaint, donorName) => {
+    if (!donorName || donorName === 'Unknown Donor' || donorName === '—') {
+      triggerToast("Error: No valid donor found to issue a warning.", "warning");
+      return;
+    }
+    try {
+      const warningText = `Official Warning: Issue filed regarding [${complaint.type}]. Please review compliance guidelines immediately.`;
+      const { error } = await supabase.from('activities').insert([{
+        type: 'alert',
+        icon: 'warning',
+        title: donorName,
+        text: warningText,
+        location: 'Admin Compliance Center',
+        time: 'Just now'
+      }]);
+      
+      if (error) {
+        triggerToast("Failed to issue warning: " + error.message, "warning");
+      } else {
+        triggerToast(`Compliance warning successfully sent to ${donorName}.`);
+      }
+    } catch (e) {
+      console.error(e);
+      triggerToast("Connection error while issuing warning.", "warning");
+    }
+  };
+
   // Active status toggling for W9 or permits
   const handleApproveApplication = async (appId) => {
     const appObj = applications.find(a => a.id === appId);
@@ -1849,13 +1982,18 @@ JSON schema:
 
           <button 
             onClick={() => setActiveTab("reports")}
-            className={`flex items-center gap-3 px-4 py-3 rounded-xl text-left transition-all duration-200 ${
+            className={`flex items-center gap-3 px-4 py-3 rounded-xl text-left transition-all duration-200 w-full ${
               activeTab === "reports" 
                 ? "bg-primary/10 dark:bg-emerald-500/10 text-primary dark:text-emerald-450 font-semibold" 
                 : "text-on-surface-variant dark:text-zinc-400 hover:bg-slate-50 dark:hover:bg-zinc-850 hover:text-on-surface dark:hover:text-white"
             }`}>
             <span className={`material-symbols-outlined ${activeTab === 'reports' ? 'fill' : ''}`}>report_problem</span>
-            <span className="font-label-md text-sm">Reports</span>
+            <span className="font-label-md text-sm flex-1">Reports</span>
+            {complaints.filter(c => c.status !== 'Resolved').length > 0 && (
+              <span className="bg-error text-white text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 animate-pulse">
+                {complaints.filter(c => c.status !== 'Resolved').length}
+              </span>
+            )}
           </button>
 
           <button 
@@ -1992,7 +2130,12 @@ JSON schema:
                   <span className="material-symbols-outlined text-[120px]">eco</span>
                 </div>
                 <p className="font-label-md text-on-surface-variant dark:text-zinc-400 mb-2">Food Rescued</p>
-                <h2 className="font-headline-xl text-headline-xl text-primary dark:text-primary-fixed-dim">{foodRescuedTons}k <span className="text-body-md font-normal text-on-surface dark:text-zinc-450">tons</span></h2>
+                <h2 className="font-headline-xl text-headline-xl text-primary dark:text-primary-fixed-dim">
+                  {foodRescuedTons >= 0.1 ? `${foodRescuedTons.toFixed(2)}k` : `${Math.round(foodRescuedTons * 1000)}`}{" "}
+                  <span className="text-body-md font-normal text-on-surface dark:text-zinc-450">
+                    {foodRescuedTons >= 0.1 ? "tons" : "kg"}
+                  </span>
+                </h2>
                 <div className="mt-4 flex items-center gap-1 text-primary-container dark:text-emerald-400 text-label-sm">
                   <span className="material-symbols-outlined text-[16px]">check_circle</span>
                   <span>Target reached</span>
@@ -2101,6 +2244,7 @@ JSON schema:
               </div>
             </div>
 
+            <Footer variant="minimal" />
           </div>
         )}
 
@@ -2346,6 +2490,10 @@ JSON schema:
                 </div>
               )}
             </section>
+            
+            <div className="px-margin-desktop pb-8">
+              <Footer variant="minimal" />
+            </div>
           </div>
         )}
 
@@ -2575,8 +2723,16 @@ JSON schema:
                     ? new Date(item.created_at).toLocaleString() 
                     : "Recently";
 
+                  const proofMatch = item.description?.match(/\[PROOF_URL:([^\]]+)\]/);
+                  const proofUrl = proofMatch ? proofMatch[1] : null;
+                  const cleanDescription = item.description ? item.description.replace(/\[[A-Z_]+:[^\]]+\]\n?/g, "").trim() : "";
+
                   return (
-                    <div key={item.id} className={`p-6 border rounded-xl flex gap-4 transition-all duration-300 hover:shadow-sm ${cardBgClass}`}>
+                    <div 
+                      key={item.id} 
+                      onClick={() => setSelectedComplaint(item)}
+                      className={`p-6 border rounded-xl flex gap-4 transition-all duration-300 hover:shadow-md cursor-pointer ${cardBgClass}`}
+                    >
                       <span className={`material-symbols-outlined ${iconColorClass}`} style={{ fontSize: "28px" }}>
                         {item.icon || "report_problem"}
                       </span>
@@ -2587,8 +2743,14 @@ JSON schema:
                               {item.reporter}: {item.type}
                             </h4>
                             <p className={`text-sm mt-1.5 leading-relaxed ${textBodyClass}`}>
-                              {item.description || "No additional description provided."}
+                              {cleanDescription || "No additional description provided."}
                             </p>
+                            {proofUrl && (
+                              <div className="mt-3 flex items-center gap-2 text-xs text-primary dark:text-emerald-450 font-semibold">
+                                <span className="material-symbols-outlined text-[16px]">attach_file</span>
+                                Proof file attached
+                              </div>
+                            )}
                           </div>
                           <div className="flex flex-col items-end gap-2 shrink-0">
                             <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${item.priorityStyle}`}>
@@ -2605,8 +2767,11 @@ JSON schema:
                           </span>
                           {item.status !== "Resolved" && (
                             <button
-                              onClick={() => handleResolveComplaint(item.id)}
-                              className="text-xs font-bold text-primary dark:text-emerald-400 hover:underline flex items-center gap-1"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleResolveComplaint(item.id);
+                              }}
+                              className="text-xs font-bold text-primary dark:text-emerald-450 hover:underline flex items-center gap-1"
                             >
                               <span className="material-symbols-outlined text-sm">check_circle</span>
                               Resolve Incident
@@ -2619,6 +2784,8 @@ JSON schema:
                 })
               )}
             </div>
+
+            <Footer variant="minimal" />
           </div>
         )}
 
@@ -2654,137 +2821,438 @@ JSON schema:
             </div>
 
             <div className="grid grid-cols-12 gap-gutter">
-              
-              {/* Waste reduction trends chart */}
-              <div className="col-span-12 lg:col-span-8 bg-white dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-xl p-8 shadow-level-2 transition-transform hover:-translate-y-0.5">
-                <div className="flex justify-between items-center mb-6">
-                  <h3 className="font-headline-lg text-headline-lg text-on-surface dark:text-white">Food Waste Reduction Trends</h3>
-                  <div className="flex items-center gap-2 text-primary dark:text-primary-fixed font-bold text-sm">
-                    <span className="material-symbols-outlined text-sm">trending_up</span>
-                    <span>+14.2% YoY</span>
+              {/* Social Impact Over Time — 5-metric interactive chart, full width */}
+              <div className="col-span-12 bg-white dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-xl p-8 shadow-level-2">
+                {/* Header row */}
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-5">
+                  <div>
+                    <h3 className="font-headline-lg text-headline-lg text-on-surface dark:text-white">Social Impact Over Time</h3>
+                    <p className="text-xs text-on-surface-variant dark:text-zinc-500 mt-0.5">
+                      Last 6 months · {
+                        impactMetric === 'food' ? 'Food Rescued (kg)'
+                        : impactMetric === 'meals' ? 'Meals Provided'
+                        : impactMetric === 'beneficiaries' ? 'Beneficiaries Reached'
+                        : impactMetric === 'donors' ? 'Active Donors'
+                        : 'Listing Fulfillment Rate (%)'
+                      }
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* YoY badge — follows Food (kg) baseline */}
+                    {(() => {
+                      const isPositive = yoyGrowthRate.startsWith('+');
+                      return (
+                        <div className={`flex items-center gap-1.5 font-bold text-sm px-3 py-1.5 rounded-full shrink-0 ${
+                          isPositive
+                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400'
+                            : 'bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400'
+                        }`}>
+                          <span className="material-symbols-outlined text-[16px]">{isPositive ? 'trending_up' : 'trending_down'}</span>
+                          <span>{yoyGrowthRate}</span>
+                        </div>
+                      );
+                    })()}
+                    {/* Metric toggle pills */}
+                    {[
+                      { key: 'food',          label: 'Food (kg)',      color: '#16a34a', icon: 'scale' },
+                      { key: 'meals',         label: 'Meals',          color: '#2563eb', icon: 'restaurant' },
+                      { key: 'beneficiaries', label: 'Beneficiaries',  color: '#9333ea', icon: 'groups' },
+                      { key: 'donors',        label: 'Active Donors',  color: '#ea580c', icon: 'storefront' },
+                      { key: 'fulfillment',   label: 'Fulfillment %',  color: '#0891b2', icon: 'percent' },
+                    ].map(m => (
+                      <button
+                        key={m.key}
+                        onClick={() => { setImpactMetric(m.key); setImpactTooltip(null); }}
+                        className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-all ${
+                          impactMetric === m.key
+                            ? 'text-white border-transparent shadow-sm'
+                            : 'bg-transparent border-outline-variant dark:border-zinc-700 text-on-surface-variant dark:text-zinc-400 hover:border-zinc-400'
+                        }`}
+                        style={impactMetric === m.key ? { backgroundColor: m.color } : {}}
+                      >
+                        <span className="material-symbols-outlined text-[13px]">{m.icon}</span>
+                        {m.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
-                
-                {/* Visual bar graph representation */}
-                <div className="h-60 flex items-end justify-between gap-4 pt-4">
+
+                {/* Current month value badge */}
+                {monthlyImpact.length > 0 && (() => {
+                  const last = monthlyImpact[monthlyImpact.length - 1];
+                  const val = impactMetric === 'food' ? last.weight
+                    : impactMetric === 'meals' ? last.meals
+                    : impactMetric === 'beneficiaries' ? last.beneficiaries
+                    : impactMetric === 'donors' ? last.donors
+                    : last.fulfillment;
+                  const unit = impactMetric === 'food' ? 'kg'
+                    : impactMetric === 'meals' ? 'meals'
+                    : impactMetric === 'beneficiaries' ? 'orgs'
+                    : impactMetric === 'donors' ? 'donors'
+                    : '%';
+                  const color = impactMetric === 'food' ? '#16a34a'
+                    : impactMetric === 'meals' ? '#2563eb'
+                    : impactMetric === 'beneficiaries' ? '#9333ea'
+                    : impactMetric === 'donors' ? '#ea580c'
+                    : '#0891b2';
+                  return (
+                    <div className="flex items-center gap-2 mb-4">
+                      <span className="text-2xl font-black" style={{ color }}>
+                        {typeof val === 'number' && val % 1 !== 0 ? val.toFixed(1) : val}{unit === '%' ? '%' : ''}
+                      </span>
+                      <span className="text-sm text-on-surface-variant dark:text-zinc-400 font-medium">
+                        {unit !== '%' ? unit : 'fulfillment rate'} this month
+                      </span>
+                    </div>
+                  );
+                })()}
+
+                {/* SVG Chart */}
+                {(() => {
+                  const metricColors = {
+                    food:          { stroke: '#16a34a', fill: '#16a34a' },
+                    meals:         { stroke: '#2563eb', fill: '#2563eb' },
+                    beneficiaries: { stroke: '#9333ea', fill: '#9333ea' },
+                    donors:        { stroke: '#ea580c', fill: '#ea580c' },
+                    fulfillment:   { stroke: '#0891b2', fill: '#0891b2' },
+                  };
+                  const mc = metricColors[impactMetric];
+                  const { linePath, areaPath } = getImpactChartPath(impactMetric);
+
+                  // Compute dot positions for interactivity
+                  const dotPoints = monthlyImpact.length > 0 ? monthlyImpact.map((p, i) => {
+                    const vals = monthlyImpact.map(pt =>
+                      impactMetric === 'food' ? pt.weight
+                      : impactMetric === 'meals' ? pt.meals
+                      : impactMetric === 'beneficiaries' ? pt.beneficiaries
+                      : impactMetric === 'donors' ? pt.donors
+                      : pt.fulfillment
+                    );
+                    const maxVal = Math.max(...vals, 1);
+                    const v = vals[i];
+                    const pct = v / maxVal;
+                    const y = 88 - pct * 72;
+                    const x = i * (100 / Math.max(monthlyImpact.length - 1, 1));
+                    return { x, y, v, label: p.label };
+                  }) : [];
+
+                  const gradId = `areaGrad_${impactMetric}`;
+
+                  return (
+                    <div className="relative h-52 w-full bg-slate-50 dark:bg-zinc-950 rounded-lg overflow-visible border border-outline-variant/30 dark:border-zinc-800">
+                      <svg className="w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+                        <defs>
+                          <linearGradient id={gradId} x1="0%" x2="0%" y1="0%" y2="100%">
+                            <stop offset="0%" stopColor={mc.fill} stopOpacity="0.25" />
+                            <stop offset="100%" stopColor={mc.fill} stopOpacity="0.0" />
+                          </linearGradient>
+                        </defs>
+                        {[20, 40, 60, 80].map(y => (
+                          <line key={y} x1="0" y1={y} x2="100" y2={y}
+                            stroke="currentColor" strokeWidth="0.3"
+                            className="text-outline-variant/40 dark:text-zinc-700"
+                            strokeDasharray="2,2"
+                          />
+                        ))}
+                        {areaPath && <path d={areaPath} fill={`url(#${gradId})`} />}
+                        {linePath && <path d={linePath} fill="none" stroke={mc.stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />}
+                        {dotPoints.map((pt, idx) => (
+                          <g key={idx}>
+                            <circle
+                              cx={pt.x} cy={pt.y} r="4"
+                              fill="transparent"
+                              className="cursor-pointer"
+                              onMouseEnter={(e) => {
+                                const parentRect = e.currentTarget.closest('.relative')?.getBoundingClientRect();
+                                setImpactTooltip({ idx, value: pt.v, label: pt.label,
+                                  x: (pt.x / 100) * (parentRect?.width || 400),
+                                  y: (pt.y / 100) * (parentRect?.height || 208)
+                                });
+                              }}
+                              onMouseLeave={() => setImpactTooltip(null)}
+                            />
+                            <circle
+                              cx={pt.x} cy={pt.y}
+                              r={impactTooltip?.idx === idx ? '3' : '2'}
+                              fill={mc.stroke}
+                              stroke="white" strokeWidth="1"
+                              className="pointer-events-none transition-all"
+                            />
+                          </g>
+                        ))}
+                      </svg>
+
+                      {/* Floating tooltip */}
+                      {impactTooltip && (
+                        <div
+                          className="absolute z-50 pointer-events-none"
+                          style={{
+                            left: impactTooltip.x,
+                            top: impactTooltip.y - 10,
+                            transform: 'translate(-50%, -100%)'
+                          }}
+                        >
+                          <div className="bg-zinc-900 dark:bg-zinc-700 text-white text-[11px] rounded-lg px-3 py-2 shadow-xl border border-zinc-700/60 min-w-[120px]">
+                            <p className="font-bold text-[12px]" style={{ color: metricColors[impactMetric].stroke }}>
+                              {impactTooltip.label}
+                            </p>
+                            <p className="text-zinc-200 mt-0.5">
+                              {typeof impactTooltip.value === 'number' && impactTooltip.value % 1 !== 0
+                                ? impactTooltip.value.toFixed(1)
+                                : impactTooltip.value}
+                              &nbsp;
+                              <span className="text-zinc-400">
+                                {impactMetric === 'food' ? 'kg'
+                                  : impactMetric === 'meals' ? 'meals'
+                                  : impactMetric === 'beneficiaries' ? 'orgs'
+                                  : impactMetric === 'donors' ? 'donors'
+                                  : '%'}
+                              </span>
+                            </p>
+                          </div>
+                          <div className="w-2 h-2 bg-zinc-900 dark:bg-zinc-700 rotate-45 mx-auto -mt-1 border-b border-r border-zinc-700/60" />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* Month labels */}
+                <div className="flex justify-between mt-3 text-[10px] text-on-surface-variant dark:text-zinc-500 px-0.5">
+                  {monthlyImpact.length > 0
+                    ? monthlyImpact.map((p, idx) => (
+                        <span
+                          key={idx}
+                          className={`font-medium ${
+                            idx === monthlyImpact.length - 1
+                              ? 'text-on-surface dark:text-zinc-200 font-bold'
+                              : ''
+                          }`}
+                        >
+                          {p.label}
+                        </span>
+                      ))
+                    : ['5M ago', '4M ago', '3M ago', '2M ago', 'Last Mo', 'This Mo'].map(l => (
+                        <span key={l}>{l}</span>
+                      ))
+                  }
+                </div>
+              </div>
+              {/* Heatmap block + Quick Stats — side by side */}
+              <div className="col-span-12 lg:col-span-7 bg-white dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-xl p-6 shadow relative overflow-visible">
+                {/* Header */}
+                <div className="flex items-center justify-between mb-6">
+                  <div>
+                    <h3 className="font-headline-lg text-headline-lg text-on-surface dark:text-white">User Activity Heatmap</h3>
+                    <p className="text-xs text-on-surface-variant dark:text-zinc-500 mt-0.5">
+                      {Object.values(dailyHeatmapData).reduce((s, d) => s + d.total, 0)} activities in {new Date(heatmapMonth.year, heatmapMonth.month).toLocaleString('en-US', { month: 'long', year: 'numeric' })}
+                    </p>
+                  </div>
+                  {/* Month navigator */}
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => {
+                        const d = new Date(heatmapMonth.year, heatmapMonth.month - 1, 1);
+                        setHeatmapMonth({ year: d.getFullYear(), month: d.getMonth() });
+                      }}
+                      className="p-1 rounded hover:bg-surface-container dark:hover:bg-zinc-800 transition-colors text-on-surface-variant"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">chevron_left</span>
+                    </button>
+                    <span className="text-xs font-bold text-on-surface dark:text-zinc-300 min-w-[90px] text-center">
+                      {new Date(heatmapMonth.year, heatmapMonth.month).toLocaleString('en-US', { month: 'short', year: 'numeric' })}
+                    </span>
+                    <button
+                      onClick={() => {
+                        const now = new Date();
+                        const next = new Date(heatmapMonth.year, heatmapMonth.month + 1, 1);
+                        // Don't allow navigating to future months
+                        if (next <= now) {
+                          setHeatmapMonth({ year: next.getFullYear(), month: next.getMonth() });
+                        }
+                      }}
+                      disabled={(() => { const next = new Date(heatmapMonth.year, heatmapMonth.month + 1, 1); const now = new Date(); return next > now; })()}
+                      className="p-1 rounded hover:bg-surface-container dark:hover:bg-zinc-800 transition-colors text-on-surface-variant disabled:opacity-30 disabled:cursor-not-allowed"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">chevron_right</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Day-of-week labels */}
+                <div className="grid grid-cols-7 gap-1 mb-1">
+                  {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d => (
+                    <div key={d} className="text-[9px] font-bold text-on-surface-variant dark:text-zinc-600 text-center">{d}</div>
+                  ))}
+                </div>
+
+                {/* Calendar grid */}
+                {(() => {
+                  const today = new Date();
+                  const year = heatmapMonth.year;
+                  const month = heatmapMonth.month;
+                  const firstDay = new Date(year, month, 1).getDay(); // 0=Sun
+                  const lastDate = (year === today.getFullYear() && month === today.getMonth())
+                    ? today.getDate()
+                    : new Date(year, month + 1, 0).getDate();
+                  const totalDaysInMonth = new Date(year, month + 1, 0).getDate();
+
+                  // Find max total to normalise color intensity
+                  const maxTotal = Math.max(1, ...Object.values(dailyHeatmapData).map(d => d.total));
+
+                  // Build flat array of cell objects (nulls for leading empty slots)
+                  const cells = [];
+                  for (let i = 0; i < firstDay; i++) cells.push(null);
+                  for (let d = 1; d <= totalDaysInMonth; d++) {
+                    const key = `${year}-${String(month + 1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+                    const isFuture = d > lastDate;
+                    const data = dailyHeatmapData[key] || { listings: 0, requests: 0, activities: 0, total: 0 };
+                    const isToday = (year === today.getFullYear() && month === today.getMonth() && d === today.getDate());
+                    cells.push({ d, key, data, isFuture, isToday });
+                  }
+
+                  return (
+                    <div className="grid grid-cols-7 gap-1 relative heatmap-grid-container">
+                      {cells.map((cell, idx) => {
+                        if (!cell) return <div key={`empty-${idx}`} />;
+                        if (cell.isFuture) {
+                          return (
+                            <div
+                              key={cell.key}
+                              className="aspect-square rounded-sm bg-surface-container-low dark:bg-zinc-800/30 opacity-20"
+                            />
+                          );
+                        }
+                        const intensity = cell.data.total / maxTotal;
+                        const colorClass =
+                          intensity === 0 ? 'bg-slate-100 dark:bg-zinc-800 hover:ring-1 hover:ring-outline-variant' :
+                          intensity < 0.25 ? 'bg-emerald-200 dark:bg-emerald-900/50 hover:ring-1 hover:ring-emerald-400' :
+                          intensity < 0.5  ? 'bg-emerald-400 dark:bg-emerald-700/70 hover:ring-1 hover:ring-emerald-500' :
+                          intensity < 0.75 ? 'bg-emerald-500 dark:bg-emerald-600 hover:ring-1 hover:ring-emerald-600' :
+                                            'bg-emerald-700 dark:bg-emerald-500 hover:ring-1 hover:ring-emerald-700';
+
+                        return (
+                          <div
+                            key={cell.key}
+                            className={`aspect-square rounded-sm cursor-pointer transition-all duration-150 relative group ${
+                              colorClass
+                            } ${cell.isToday ? 'ring-2 ring-primary dark:ring-primary-fixed ring-offset-1' : ''}`}
+                            onMouseEnter={(e) => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const parentRect = e.currentTarget.closest('.heatmap-grid-container')?.getBoundingClientRect();
+                              setHeatmapTooltip({
+                                key: cell.key,
+                                data: cell.data,
+                                d: cell.d,
+                                isToday: cell.isToday,
+                                x: rect.left - (parentRect?.left || 0) + rect.width / 2,
+                                y: rect.top - (parentRect?.top || 0)
+                              });
+                            }}
+                            onMouseLeave={() => setHeatmapTooltip(null)}
+                          />
+                        );
+                      })}
+
+                      {/* Floating tooltip */}
+                      {heatmapTooltip && (
+                        <div
+                          className="absolute z-50 pointer-events-none"
+                          style={{
+                            left: heatmapTooltip.x,
+                            top: heatmapTooltip.y - 8,
+                            transform: 'translate(-50%, -100%)'
+                          }}
+                        >
+                          <div className="bg-zinc-900 dark:bg-zinc-700 text-white text-[11px] rounded-lg px-3 py-2.5 shadow-xl min-w-[150px] border border-zinc-700/60">
+                            <p className="font-bold text-[12px] mb-1.5 flex items-center gap-1">
+                              {heatmapTooltip.isToday && <span className="text-emerald-400">● </span>}
+                              {new Date(heatmapTooltip.key + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                            </p>
+                            <div className="flex flex-col gap-1">
+                              <div className="flex justify-between gap-4">
+                                <span className="text-zinc-400">Listings</span>
+                                <span className="font-semibold text-emerald-300">{heatmapTooltip.data.listings}</span>
+                              </div>
+                              <div className="flex justify-between gap-4">
+                                <span className="text-zinc-400">Requests</span>
+                                <span className="font-semibold text-blue-300">{heatmapTooltip.data.requests}</span>
+                              </div>
+                              <div className="flex justify-between gap-4">
+                                <span className="text-zinc-400">Signups</span>
+                                <span className="font-semibold text-violet-300">{heatmapTooltip.data.activities}</span>
+                              </div>
+                              <div className="border-t border-zinc-600/50 mt-1 pt-1 flex justify-between gap-4">
+                                <span className="text-zinc-300 font-semibold">Total</span>
+                                <span className="font-bold text-white">{heatmapTooltip.data.total}</span>
+                              </div>
+                            </div>
+                          </div>
+                          {/* Caret */}
+                          <div className="w-2 h-2 bg-zinc-900 dark:bg-zinc-700 rotate-45 mx-auto -mt-1 border-b border-r border-zinc-700/60" />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* Legend */}
+                <div className="mt-4 flex justify-between items-center text-[10px] text-zinc-500">
+                  <span className="text-on-surface-variant dark:text-zinc-500">Less</span>
+                  <div className="flex gap-1 items-center">
+                    <div className="w-3 h-3 rounded-sm bg-slate-100 dark:bg-zinc-800" />
+                    <div className="w-3 h-3 rounded-sm bg-emerald-200 dark:bg-emerald-900/50" />
+                    <div className="w-3 h-3 rounded-sm bg-emerald-400 dark:bg-emerald-700/70" />
+                    <div className="w-3 h-3 rounded-sm bg-emerald-500 dark:bg-emerald-600" />
+                    <div className="w-3 h-3 rounded-sm bg-emerald-700 dark:bg-emerald-500" />
+                  </div>
+                  <span className="text-on-surface-variant dark:text-zinc-500">More</span>
+                </div>
+              </div>
+
+              {/* Quick Stats Sidebar */}
+              <div className="col-span-12 lg:col-span-5 bg-white dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-xl p-6 shadow flex flex-col gap-4">
+                <div>
+                  <h3 className="font-headline-lg text-headline-lg text-on-surface dark:text-white mb-0.5">Platform Summary</h3>
+                  <p className="text-xs text-on-surface-variant dark:text-zinc-500">Key metrics at a glance</p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 flex-1">
                   {[
-                    { month: "Jan", h: "h-[40%]" },
-                    { month: "Feb", h: "h-[55%]" },
-                    { month: "Mar", h: "h-[48%]" },
-                    { month: "Apr", h: "h-[72%]" },
-                    { month: "May", h: "h-[65%]" },
-                    { month: "Jun", h: "h-[88%]" },
-                    { month: "Jul", h: "h-[95%]", active: true }
-                  ].map((bar, i) => (
-                    <div key={i} className="flex-1 flex flex-col items-center group cursor-pointer">
-                      <div className={`w-full rounded-t-lg transition-all ${
-                        bar.active 
-                          ? 'bg-primary dark:bg-emerald-500' 
-                          : 'bg-primary-fixed-dim dark:bg-emerald-800/40 group-hover:bg-primary'
-                      } ${bar.h}`}></div>
-                      <span className={`mt-2 font-label-sm text-xs ${bar.active ? 'text-primary font-bold dark:text-emerald-400' : 'text-on-surface-variant'}`}>{bar.month}</span>
+                    { label: 'Total Users', value: users.length, icon: 'group', color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-950/30' },
+                    { label: 'Active Donors', value: users.filter(u => u.role === 'donor').length, icon: 'storefront', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/30' },
+                    { label: 'Recipients', value: users.filter(u => u.role === 'recipient').length, icon: 'volunteer_activism', color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-50 dark:bg-violet-950/30' },
+                    { label: 'Listings', value: rawHeatmapSources.listings.length, icon: 'inventory_2', color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-950/30' },
+                    { label: 'Requests', value: rawHeatmapSources.requests.length, icon: 'shopping_bag', color: 'text-sky-600 dark:text-sky-400', bg: 'bg-sky-50 dark:bg-sky-950/30' },
+                    { label: 'Complaints', value: complaints.length, icon: 'flag', color: 'text-red-600 dark:text-red-400', bg: 'bg-red-50 dark:bg-red-950/30' },
+                  ].map(({ label, value, icon, color, bg }) => (
+                    <div key={label} className={`rounded-xl p-4 ${bg} flex items-center gap-3`}>
+                      <div className={`shrink-0 ${color}`}>
+                        <span className="material-symbols-outlined text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>{icon}</span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className={`font-black text-xl leading-none ${color}`}>{value.toLocaleString()}</p>
+                        <p className="text-[10px] text-on-surface-variant dark:text-zinc-500 font-medium mt-0.5 leading-tight">{label}</p>
+                      </div>
                     </div>
                   ))}
                 </div>
-              </div>
 
-              {/* Impact stats column */}
-              <div className="col-span-12 lg:col-span-4 flex flex-col gap-gutter">
-                <div className="flex-1 bg-primary-container text-on-primary-container p-6 rounded-xl shadow border border-black/5 flex flex-col justify-between">
-                  <p className="font-label-md text-xs text-white/80">Total Impact Value</p>
-                  <h4 className="text-3xl font-bold mt-1 text-white">${(totalImpactValue / 1000000).toFixed(1)}M</h4>
-                  <div className="mt-4 flex items-center gap-2 text-primary-fixed text-xs">
-                    <span className="material-symbols-outlined text-sm">verified</span>
-                    <span>Verified by 3rd Party auditing</span>
+                {/* Complaint urgency indicator */}
+                <div className="mt-auto pt-4 border-t border-outline-variant dark:border-zinc-800">
+                  <p className="text-xs font-bold text-on-surface-variant dark:text-zinc-400 uppercase tracking-wider mb-2">Complaint Status</p>
+                  <div className="flex items-center gap-3">
+                    {[
+                      { label: 'Open', count: complaints.filter(c => c.status === 'Open').length, color: 'bg-amber-500' },
+                      { label: 'Investigating', count: complaints.filter(c => c.status === 'Investigating').length, color: 'bg-blue-500' },
+                      { label: 'Resolved', count: complaints.filter(c => c.status === 'Resolved').length, color: 'bg-emerald-500' },
+                    ].map(({ label, count, color }) => (
+                      <div key={label} className="flex items-center gap-1.5 text-xs text-on-surface-variant dark:text-zinc-400">
+                        <span className={`w-2 h-2 rounded-full ${color} shrink-0`} />
+                        {label} <strong className="text-on-surface dark:text-white ml-0.5">{count}</strong>
+                      </div>
+                    ))}
                   </div>
-                </div>
-
-                <div className="flex-1 bg-secondary-container text-on-secondary-container p-6 rounded-xl shadow border border-black/5 flex flex-col justify-between">
-                  <p className="font-label-md text-xs text-white/80">Meals Saved</p>
-                  <h4 className="text-3xl font-bold mt-1 text-white">{mealsSavedTarget.toLocaleString()}</h4>
-                  <p className="text-xs text-white/90 mt-2">Target goal: 50,000 meals by Q4</p>
-                  <div className="w-full bg-black/10 h-1.5 rounded-full overflow-hidden mt-2">
-                    <div className="bg-white h-full rounded-full" style={{ width: `${Math.min(100, Math.round((mealsSavedTarget / 50000) * 100))}%` }}></div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Area SVG curve chart */}
-              <div className="col-span-12 lg:col-span-7 bg-white dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-xl p-8 shadow-level-2">
-                <h3 className="font-headline-lg text-headline-lg text-on-surface dark:text-white mb-6">Social Impact Over Time</h3>
-                <div className="relative h-48 w-full bg-slate-50 dark:bg-zinc-950 rounded-lg overflow-hidden border dark:border-zinc-850">
-                  <svg className="w-full h-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
-                    <defs>
-                      <linearGradient id="areaGrad" x1="0%" x2="0%" y1="0%" y2="100%">
-                        <stop offset="0%" stopColor="#fd761a" stopOpacity="0.3"></stop>
-                        <stop offset="100%" stopColor="#fd761a" stopOpacity="0.0"></stop>
-                      </linearGradient>
-                    </defs>
-                    {(() => {
-                      const { linePath, areaPath, lastY } = getImpactChartPath();
-                      return (
-                        <>
-                          {areaPath && <path d={areaPath} fill="url(#areaGrad)"></path>}
-                          {linePath && <path d={linePath} fill="none" stroke="#fd761a" strokeWidth="2.5"></path>}
-                          {lastY !== undefined && <circle cx="100" cy={lastY} fill="#fd761a" r="2.5"></circle>}
-                        </>
-                      );
-                    })()}
-                  </svg>
-                </div>
-                <div className="flex justify-between mt-3 text-xs text-on-surface-variant dark:text-zinc-500">
-                  {monthlyImpact.length > 0 ? (
-                    monthlyImpact.map((p, idx) => (
-                      <span key={idx}>{p.label}</span>
-                    ))
-                  ) : (
-                    <>
-                      <span>5 Mos Ago</span>
-                      <span>3 Mos Ago</span>
-                      <span>Current Month</span>
-                    </>
-                  )}
-                </div>
-              </div>
-              {/* Heatmap block */}
-              <div className="col-span-12 lg:col-span-5 bg-white dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-xl p-8 shadow">
-                <h3 className="font-headline-lg text-headline-lg text-on-surface dark:text-white mb-6">User Activity Heatmap</h3>
-                
-                <div className="grid grid-cols-7 gap-1.5 text-center">
-                  {heatmapCells.map(cell => (
-                    <div key={cell.day} className="text-[10px] font-bold text-on-surface-variant dark:text-zinc-500">{cell.day}</div>
-                  ))}
-                  
-                  {/* Generate matrix blocks: row by row (slots 0..4), column by column (days 0..6) */}
-                  {Array.from({ length: 5 }).map((_, slotIdx) => 
-                    heatmapCells.map((cell) => {
-                      const val = cell.values[slotIdx] || 0;
-                      return (
-                        <div 
-                          key={`${cell.day}-${slotIdx}`}
-                          onClick={() => triggerToast(`Active users matching ${cell.day} Slot ${slotIdx + 1}: ${val * 12}`)}
-                          className={`aspect-square rounded-sm heatmap-cell cursor-pointer ${
-                            val > 80 ? 'bg-primary dark:bg-emerald-500' :
-                            val > 50 ? 'bg-primary-fixed dark:bg-emerald-650/60' :
-                            val > 30 ? 'bg-primary-fixed-dim dark:bg-emerald-800/30' :
-                            'bg-surface-container-low dark:bg-zinc-800'
-                          }`}
-                          title={`${cell.day} Slot ${slotIdx + 1} Activity: ${val}%`}
-                        />
-                      );
-                    })
-                  )}
-                </div>
-
-                <div className="mt-4 flex justify-end items-center gap-2 text-[10px] text-zinc-500">
-                  <span>Low activity</span>
-                  <div className="flex gap-0.5">
-                    <div className="w-2.5 h-2.5 bg-slate-200 dark:bg-zinc-850"></div>
-                    <div className="w-2.5 h-2.5 bg-primary-fixed-dim dark:bg-emerald-800/30"></div>
-                    <div className="w-2.5 h-2.5 bg-primary-fixed dark:bg-emerald-650/60"></div>
-                    <div className="w-2.5 h-2.5 bg-primary dark:bg-emerald-500"></div>
-                  </div>
-                  <span>High</span>
                 </div>
               </div>
 
@@ -2860,12 +3328,19 @@ JSON schema:
                             <span className={`inline-block w-2.5 h-2.5 rounded-full mr-2 ${statusColor}`}></span>
                             <span>{status}</span>
                           </td>
-                          <td className="px-8 py-4 text-right">
+                          <td className="px-8 py-4 text-right flex items-center justify-end gap-3">
+                            <button
+                              onClick={() => setSelectedComplaint({ ...item, icon, priority, priorityStyle, status, statusColor })}
+                              className="text-on-surface-variant dark:text-zinc-400 hover:text-primary dark:hover:text-primary-fixed hover:underline font-semibold text-xs flex items-center gap-1"
+                            >
+                              <span className="material-symbols-outlined text-[14px]">open_in_new</span>
+                              View Details
+                            </button>
                             {status !== "Resolved" ? (
                               <button 
                                 onClick={() => handleResolveComplaint(item.id)}
                                 className="text-primary hover:underline font-bold text-xs">
-                                Resolve Ticket
+                                Resolve
                               </button>
                             ) : (
                               <span className="text-zinc-400 text-xs">Closed</span>
@@ -2880,7 +3355,7 @@ JSON schema:
 
             </div>
 
-            <Footer />
+            <Footer variant="minimal" />
           </div>
         )}
 
@@ -3069,6 +3544,8 @@ JSON schema:
               </div>
 
             </div>
+
+            <Footer variant="minimal" />
           </div>
         )}
 
@@ -3395,6 +3872,228 @@ JSON schema:
           </div>
         </div>
       )}
+
+
+
+      {/* Report Details Modal */}
+      {selectedComplaint && (() => {
+        // Parse all metadata tags from description
+        const desc = selectedComplaint.description || '';
+        const parseTag = (tag) => { const m = desc.match(new RegExp(`\\[${tag}:([^\\]]+)\\]`)); return m ? m[1] : null; };
+
+        const proofUrl = parseTag('PROOF_URL');
+        const requestId = parseTag('REQUEST_ID');
+        const orderRef = parseTag('ORDER_REF');
+        const listingId = parseTag('LISTING_ID');
+        const donorId = parseTag('DONOR_ID');
+        const donorName = parseTag('DONOR_NAME');
+        const recipientName = parseTag('RECIPIENT_NAME');
+        const listingTitle = parseTag('LISTING_TITLE');
+        const listingCategory = parseTag('LISTING_CATEGORY');
+        const orderPlacedAt = parseTag('ORDER_PLACED_AT');
+        const orderPickupAt = parseTag('ORDER_PICKUP_AT');
+        const orderRatedAt = parseTag('ORDER_RATED_AT');
+        const orderRating = parseTag('ORDER_RATING');
+
+        // Clean description: strip all metadata tags, keep only user-written text
+        const cleanDescription = desc.replace(/\[[A-Z_]+:[^\]]+\]\n?/g, '').trim();
+        const timeString = selectedComplaint.created_at ? new Date(selectedComplaint.created_at).toLocaleString() : 'Recently';
+
+        const InfoCard = ({ label, value, icon, className = '' }) => (
+          <div className={`bg-surface-container-low dark:bg-zinc-800/50 p-3 rounded-xl border border-outline-variant/30 dark:border-zinc-800 ${className}`}>
+            <div className="flex items-center gap-1.5 mb-1">
+              {icon && <span className="material-symbols-outlined text-[14px] text-on-surface-variant dark:text-zinc-500">{icon}</span>}
+              <span className="text-[10px] uppercase font-bold text-on-surface-variant dark:text-zinc-500 tracking-wider">{label}</span>
+            </div>
+            <span className="text-sm font-semibold text-on-surface dark:text-zinc-200 leading-snug">{value || '—'}</span>
+          </div>
+        );
+
+        const TimelineStep = ({ icon, label, value, done, isLast }) => (
+          <div className="flex items-start gap-3">
+            <div className="flex flex-col items-center">
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm shrink-0 ${done ? 'bg-primary/15 dark:bg-primary/20 text-primary dark:text-primary-fixed' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'}`}>
+                <span className="material-symbols-outlined text-[16px]" style={{ fontVariationSettings: done ? "'FILL' 1" : "'FILL' 0" }}>{icon}</span>
+              </div>
+              {!isLast && <div className={`w-0.5 mt-1 flex-1 min-h-[24px] ${done ? 'bg-primary/30 dark:bg-primary/20' : 'bg-zinc-200 dark:bg-zinc-700'}`} />}
+            </div>
+            <div className="pb-4 pt-1">
+              <p className={`text-xs font-bold ${done ? 'text-on-surface dark:text-zinc-200' : 'text-on-surface-variant dark:text-zinc-500'}`}>{label}</p>
+              <p className={`text-[11px] mt-0.5 ${done ? 'text-on-surface-variant dark:text-zinc-400' : 'text-zinc-400 dark:text-zinc-600'}`}>{value || (done ? 'Completed' : 'Not yet')}</p>
+            </div>
+          </div>
+        );
+
+        return (
+          <div className="fixed inset-0 bg-black/50 dark:bg-black/70 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div
+              onClick={e => e.stopPropagation()}
+              className="bg-surface dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 rounded-2xl max-w-2xl w-full shadow-level-5 animate-scaleUp relative text-on-surface dark:text-inverse-on-surface overflow-hidden"
+            >
+              {/* Header */}
+              <div className={`px-6 py-4 flex items-center gap-4 border-b border-outline-variant/50 dark:border-zinc-800 ${selectedComplaint.priority === 'CRITICAL' ? 'bg-red-50/60 dark:bg-red-950/20' : 'bg-yellow-50/40 dark:bg-yellow-950/10'}`}>
+                <div className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${selectedComplaint.priority === 'CRITICAL' ? 'bg-red-100 dark:bg-red-950/50 text-red-600 dark:text-red-400' : 'bg-yellow-100 dark:bg-yellow-950/40 text-yellow-600 dark:text-yellow-400'}`}>
+                  <span className="material-symbols-outlined text-[24px]" style={{ fontVariationSettings: "'FILL' 1" }}>{selectedComplaint.icon || 'report_problem'}</span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-bold text-base text-on-surface dark:text-white truncate">Incident Report Details</h3>
+                  <p className="text-[11px] text-on-surface-variant dark:text-zinc-400 mt-0.5">
+                    Ref: <span className="font-mono font-semibold">{selectedComplaint.id}</span> • Filed {timeString}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${selectedComplaint.priorityStyle}`}>{selectedComplaint.priority}</span>
+                  <button
+                    onClick={() => setSelectedComplaint(null)}
+                    className="text-on-surface-variant dark:text-zinc-400 hover:bg-surface-container dark:hover:bg-zinc-800 p-1.5 rounded-full transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[20px]">close</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Scrollable content */}
+              <div className="overflow-y-auto max-h-[70vh] p-6 space-y-5">
+
+                {/* Order Parties */}
+                <section>
+                  <h4 className="text-[10px] uppercase font-bold text-on-surface-variant dark:text-zinc-500 tracking-wider mb-2 flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[14px]">people</span>
+                    Involved Parties
+                  </h4>
+                  <div className="grid grid-cols-2 gap-3">
+                    <InfoCard label="Recipient" value={recipientName || selectedComplaint.reporter} icon="person" />
+                    <InfoCard label="Donor / Restaurant" value={donorName} icon="store" />
+                  </div>
+                </section>
+
+                {/* Listing Info */}
+                {(listingTitle || listingCategory || orderRef) && (
+                  <section>
+                    <h4 className="text-[10px] uppercase font-bold text-on-surface-variant dark:text-zinc-500 tracking-wider mb-2 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[14px]">fastfood</span>
+                      Order & Listing Info
+                    </h4>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      <InfoCard label="Order Reference" value={orderRef} icon="receipt" />
+                      <InfoCard label="Listed Item" value={listingTitle} icon="fastfood" />
+                      <InfoCard label="Category" value={listingCategory} icon="category" />
+                    </div>
+                  </section>
+                )}
+
+                {/* Report Type & Status */}
+                <section>
+                  <h4 className="text-[10px] uppercase font-bold text-on-surface-variant dark:text-zinc-500 tracking-wider mb-2 flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[14px]">info</span>
+                    Report Information
+                  </h4>
+                  <div className="grid grid-cols-2 gap-3">
+                    <InfoCard label="Issue Type" value={selectedComplaint.type} icon="report" />
+                    <div className="bg-surface-container-low dark:bg-zinc-800/50 p-3 rounded-xl border border-outline-variant/30 dark:border-zinc-800">
+                      <div className="flex items-center gap-1.5 mb-1.5">
+                        <span className="material-symbols-outlined text-[14px] text-on-surface-variant dark:text-zinc-500">flag</span>
+                        <span className="text-[10px] uppercase font-bold text-on-surface-variant dark:text-zinc-500 tracking-wider">Status</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className={`inline-block w-2 h-2 rounded-full ${selectedComplaint.statusColor}`}></span>
+                        <span className="text-sm font-semibold">{selectedComplaint.status}</span>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Order Timeline */}
+                <section>
+                  <h4 className="text-[10px] uppercase font-bold text-on-surface-variant dark:text-zinc-500 tracking-wider mb-3 flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[14px]">timeline</span>
+                    Order Timeline
+                  </h4>
+                  <div className="bg-surface-container-low dark:bg-zinc-800/50 rounded-xl border border-outline-variant/30 dark:border-zinc-800 p-4">
+                    <TimelineStep icon="shopping_bag" label="Order Placed" value={orderPlacedAt} done={!!orderPlacedAt} />
+                    <TimelineStep icon="check_circle" label="Order Accepted / Ready for Pickup" value={orderPlacedAt ? 'Accepted by donor' : null} done={!!orderPlacedAt} />
+                    <TimelineStep icon="local_shipping" label="Picked Up by Recipient" value={orderPickupAt ? new Date(orderPickupAt).toLocaleString() : null} done={!!orderPickupAt} />
+                    <TimelineStep icon="star" label={`Rated${orderRating ? ` — ${orderRating} ★` : ''}`} value={orderRatedAt ? new Date(orderRatedAt).toLocaleString() : null} done={!!orderRatedAt} isLast />
+                  </div>
+                </section>
+
+                {/* Description */}
+                <section>
+                  <h4 className="text-[10px] uppercase font-bold text-on-surface-variant dark:text-zinc-500 tracking-wider mb-2 flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[14px]">description</span>
+                    Reporter's Description
+                  </h4>
+                  <div className="bg-surface-container-low dark:bg-zinc-800/50 p-4 rounded-xl border border-outline-variant/30 dark:border-zinc-800">
+                    <p className="text-sm text-on-surface dark:text-zinc-300 leading-relaxed whitespace-pre-wrap">
+                      {cleanDescription || 'No description provided.'}
+                    </p>
+                  </div>
+                </section>
+
+                {/* Proof Attachment */}
+                {proofUrl && (
+                  <section>
+                    <h4 className="text-[10px] uppercase font-bold text-on-surface-variant dark:text-zinc-500 tracking-wider mb-2 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[14px]">attachment</span>
+                      Proof Attachment
+                    </h4>
+                    <div className="bg-surface-container-low dark:bg-zinc-800/50 p-4 rounded-xl border border-outline-variant/30 dark:border-zinc-800">
+                      <div className="flex justify-center max-w-full overflow-hidden rounded-lg bg-black/5 dark:bg-black/25">
+                        {proofUrl.match(/\.(mp4|webm|ogg)$/i) || proofUrl.includes('video') ? (
+                          <video src={proofUrl} className="max-w-full h-auto max-h-60 rounded-lg shadow-sm" controls />
+                        ) : (
+                          <a href={proofUrl} target="_blank" rel="noopener noreferrer" className="block w-full">
+                            <img src={proofUrl} className="max-w-full h-auto max-h-60 rounded-lg shadow-sm object-contain mx-auto hover:opacity-90 transition-opacity" alt="Report proof" />
+                          </a>
+                        )}
+                      </div>
+                      <a href={proofUrl} target="_blank" rel="noopener noreferrer" className="mt-2 flex items-center gap-1 text-xs text-primary dark:text-primary-fixed hover:underline font-semibold w-fit">
+                        <span className="material-symbols-outlined text-[14px]">open_in_new</span>
+                        Open full size
+                      </a>
+                    </div>
+                  </section>
+                )}
+
+              </div>
+
+              {/* Actions */}
+              <div className="flex gap-3 px-6 py-4 border-t border-outline-variant/30 dark:border-zinc-800 bg-surface-container-low/40 dark:bg-zinc-800/30">
+                <button
+                  onClick={() => setSelectedComplaint(null)}
+                  className="flex-1 py-2.5 border border-outline-variant dark:border-zinc-700 rounded-full text-xs font-semibold hover:bg-surface-container dark:hover:bg-zinc-800 text-on-surface-variant dark:text-zinc-400 transition-colors"
+                >
+                  Close
+                </button>
+                {selectedComplaint.status !== "Resolved" && (
+                  <>
+                    <button
+                      onClick={() => {
+                        handleSendWarning(selectedComplaint, donorName);
+                        setSelectedComplaint(null);
+                      }}
+                      className="flex-1 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-full text-xs font-semibold transition-all shadow-md active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">warning</span>
+                      Warn Partner
+                    </button>
+                    <button
+                      onClick={() => {
+                        handleResolveComplaint(selectedComplaint.id);
+                        setSelectedComplaint(null);
+                      }}
+                      className="flex-1 py-2.5 bg-primary dark:bg-emerald-600 hover:bg-primary/90 dark:hover:bg-emerald-700 text-white rounded-full text-xs font-semibold transition-all shadow-md active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">check_circle</span>
+                      Resolve Incident
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
 
 

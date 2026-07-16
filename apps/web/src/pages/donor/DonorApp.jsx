@@ -91,29 +91,55 @@ const mapDBListingToState = (dbListing) => {
     status: computedStatus,
     category: dbListing.category,
     date: dbListing.date,
+    created_at: dbListing.created_at,
     expiration: dbListing.expiration,
     pickupTime: pickupTime,
     expiryText: displayExpiryText,
+    rawExpiryText: dbListing.expiry_text,
     location: dbListing.location,
     image: dbListing.image,
   };
 };
 
-const mapDBRequestToState = (dbRequest) => ({
-  id: dbRequest.id,
-  organization: dbRequest.organization,
-  location: dbRequest.location,
-  timeAgo: dbRequest.time_ago,
-  requestText: dbRequest.request_text,
-  icon: dbRequest.icon,
-  badges: typeof dbRequest.badges === 'string' ? JSON.parse(dbRequest.badges) : (dbRequest.badges || []),
-  status: dbRequest.status, // 'Pending' | 'Ready for Pickup' | 'Completed' | 'Rejected'
-  pickupCode: dbRequest.pickup_code,
-  pickupLocation: dbRequest.pickup_location,
-  pickupNote: dbRequest.pickup_note,
-  pickupReadyAt: dbRequest.pickup_ready_at,
-  completedAt: dbRequest.completed_at,
-});
+const mapDBRequestToState = (dbRequest) => {
+  const rawBadges = typeof dbRequest.badges === 'string' ? JSON.parse(dbRequest.badges) : (dbRequest.badges || []);
+  const cleanBadges = rawBadges.map(b => {
+    if (b.text) {
+      let cleanedText = b.text
+        .replace(/\bunits kg\b/g, 'portions')
+        .replace(/\bkg kg\b/g, 'kg')
+        .replace(/\blbs lbs\b/g, 'lbs')
+        .replace(/\bunits\b/g, 'portions');
+      
+      const itemNameLower = (dbRequest.item_name || dbRequest.request_text || '').toLowerCase();
+      if (itemNameLower.includes('steak')) {
+        cleanedText = cleanedText
+          .replace(/\bkg\b/g, 'portions')
+          .replace(/\blbs\b/g, 'portions')
+          .replace(/\blb\b/g, 'portions');
+      }
+      return { ...b, text: cleanedText };
+    }
+    return b;
+  });
+
+  return {
+    id: dbRequest.id,
+    listingId: dbRequest.listing_id,
+    organization: dbRequest.organization,
+    location: dbRequest.location,
+    timeAgo: dbRequest.time_ago,
+    requestText: dbRequest.request_text,
+    icon: dbRequest.icon,
+    badges: cleanBadges,
+    status: dbRequest.status, // 'Pending' | 'Ready for Pickup' | 'Completed' | 'Rejected'
+    pickupCode: dbRequest.pickup_code,
+    pickupLocation: dbRequest.pickup_location,
+    pickupNote: dbRequest.pickup_note,
+    pickupReadyAt: dbRequest.pickup_ready_at,
+    completedAt: dbRequest.completed_at,
+  };
+};
 
 
 // No mock data — all data is fetched from Supabase
@@ -144,29 +170,40 @@ function DonorApp({ onLogout }) {
   const [lastSyncTime, setLastSyncTime] = useState(new Date());
 
   const weeklyData = useMemo(() => {
+    // Helper: get a reliable date from a listing (prefer date col, fallback to created_at)
+    const getListingDate = (lst) => {
+      const raw = lst.date || lst.created_at;
+      if (!raw) return null;
+      // Normalize "YYYY-MM-DD" to local midnight (avoid UTC timezone shift)
+      if (typeof raw === 'string' && raw.length === 10) {
+        const [y, m, d] = raw.split('-').map(Number);
+        return new Date(y, m - 1, d);
+      }
+      return new Date(raw);
+    };
+
     if (weeklyTimeFilter === '7D') {
-      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-      const volumeByDay = { 'Mon': 0, 'Tue': 0, 'Wed': 0, 'Thu': 0, 'Fri': 0 };
+      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const volumeByDay = { 'Mon': 0, 'Tue': 0, 'Wed': 0, 'Thu': 0, 'Fri': 0, 'Sat': 0, 'Sun': 0 };
       const now = new Date();
       const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      
-      listings.filter(lst => lst.date && new Date(lst.date) >= sevenDaysAgo).forEach(lst => {
-        const dateObj = new Date(lst.date);
-        const dayOfWeek = dateObj.getDay();
+
+      listings.forEach(lst => {
+        const dateObj = getListingDate(lst);
+        if (!dateObj || dateObj < sevenDaysAgo) return;
         const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-        const name = dayNames[dayOfWeek];
+        const name = dayNames[dateObj.getDay()];
         if (volumeByDay[name] !== undefined) {
           volumeByDay[name] += Number(lst.weight || 0);
         }
       });
 
-      const activeDayIndex = new Date().getDay();
       const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-      const currentDayName = dayNames[activeDayIndex] || 'Wed';
+      const currentDayName = dayNames[now.getDay()];
 
       return days.map(day => ({
         day,
-        volume: volumeByDay[day] || 0,
+        volume: Math.round(volumeByDay[day] * 10) / 10,
         active: day === currentDayName
       }));
     } else {
@@ -176,8 +213,8 @@ function DonorApp({ onLogout }) {
       const now = new Date();
 
       listings.forEach(lst => {
-        if (!lst.date) return;
-        const dateObj = new Date(lst.date);
+        const dateObj = getListingDate(lst);
+        if (!dateObj) return;
         const diffDays = Math.floor((now - dateObj) / (1000 * 60 * 60 * 24));
         if (diffDays >= 0 && diffDays < 7) volumeByWeek['W-1'] += Number(lst.weight || 0);
         else if (diffDays >= 7 && diffDays < 14) volumeByWeek['W-2'] += Number(lst.weight || 0);
@@ -187,7 +224,7 @@ function DonorApp({ onLogout }) {
 
       return weeks.map((week, idx) => ({
         day: week,
-        volume: volumeByWeek[week] || 0,
+        volume: Math.round(volumeByWeek[week] * 10) / 10,
         active: idx === 3
       }));
     }
@@ -195,12 +232,17 @@ function DonorApp({ onLogout }) {
 
   const maxVolume = useMemo(() => {
     const vals = weeklyData.map(d => d.volume);
-    return Math.max(100, ...vals);
+    const max = Math.max(...vals);
+    // Use actual max, but ensure at least a minimum so empty chart looks reasonable
+    return max > 0 ? max : 10;
   }, [weeklyData]);
+
+  const hasVolumeData = useMemo(() => weeklyData.some(d => d.volume > 0), [weeklyData]);
 
   const averageVolume = useMemo(() => {
     const totalVolume = weeklyData.reduce((sum, d) => sum + d.volume, 0);
-    return Math.round(totalVolume / weeklyData.length);
+    if (totalVolume === 0) return 0;
+    return Math.round((totalVolume / weeklyData.length) * 10) / 10;
   }, [weeklyData]);
 
   useEffect(() => {
@@ -274,6 +316,43 @@ function DonorApp({ onLogout }) {
       } catch (e) {
         console.error('Orders fetch failed:', e);
         setOrders([]);
+      }
+
+      // Fetch reviews for this donor
+      try {
+        const { data: dbReviews } = await supabase
+          .from('reviews')
+          .select('*')
+          .eq('role', 'recipient')
+          .eq('type', 'donor');
+        
+        const filtered = (dbReviews || []).filter(rev => {
+          return rev.text && rev.text.includes(`[DONOR_ID:${user.id}]`);
+        }).map(rev => {
+          const reqMatch = rev.text.match(/\[REQUEST_ID:([^\]]+)\]/);
+          const proofMatch = rev.text.match(/\[PROOF_URL:([^\]]+)\]/);
+          const cleanText = rev.text.replace(/\[[^\]]+\]/g, '').trim();
+          return {
+            id: rev.id,
+            rating: rev.rating,
+            text: cleanText,
+            proofUrl: proofMatch ? proofMatch[1] : null,
+            createdAt: rev.created_at,
+            requestId: reqMatch ? reqMatch[1] : null,
+            authorName: rev.name || rev.author_name || 'Recipient Partner'
+          };
+        });
+        setDonorReviews(filtered);
+        
+        let totalRating = 0;
+        let count = filtered.length;
+        filtered.forEach(rev => {
+          totalRating += rev.rating;
+        });
+        setDonorRating(count > 0 ? parseFloat((totalRating / count).toFixed(1)) : 5.0);
+        setDonorReviewCount(count);
+      } catch (err) {
+        console.error("Error loading reviews:", err);
       }
 
       setIsLoading(false);
@@ -493,6 +572,7 @@ function DonorApp({ onLogout }) {
   const [foodName, setFoodName] = useState('');
   const [category, setCategory] = useState('');
   const [quantity, setQuantity] = useState('');
+  const [weightPerPortion, setWeightPerPortion] = useState('1');
   const [pickupTime, setPickupTime] = useState('');
   const [expiration, setExpiration] = useState('');
   const [location, setLocation] = useState('Warehouse B, Loading Dock 4');
@@ -584,6 +664,13 @@ function DonorApp({ onLogout }) {
   const [newMemberName, setNewMemberName] = useState('');
   const [newMemberEmail, setNewMemberEmail] = useState('');
 
+  const [selectedPickupOrder, setSelectedPickupOrder] = useState(null);
+  const [donorReviews, setDonorReviews] = useState([]);
+  const [ratingFilter, setRatingFilter] = useState('All');
+  const [mediaFilter, setMediaFilter] = useState('All');
+  const [donorRating, setDonorRating] = useState(5.0);
+  const [donorReviewCount, setDonorReviewCount] = useState(0);
+
   // File Input Refs
   const fileInputRef = useRef(null);
   const logoInputRef = useRef(null);
@@ -594,9 +681,15 @@ function DonorApp({ onLogout }) {
     setTimeout(() => setAlertMessage(null), 3500);
   };
 
+  const completedListingIds = useMemo(() => {
+    return new Set(
+      orders.filter(o => o.status === 'Completed').map(o => o.listingId).filter(Boolean)
+    );
+  }, [orders]);
+
   // Dynamic calculations based on listings state
   const stats = useMemo(() => {
-    const completedListings = listings.filter(l => l.status === 'Completed');
+    const completedListings = listings.filter(l => completedListingIds.has(l.id) || l.status === 'Completed');
     const completedWeight = completedListings.reduce((sum, l) => sum + Number(l.weight || 0), 0);
     
     // Calculate total meals: 1 kg of food rescued is roughly 2 meals
@@ -615,7 +708,7 @@ function DonorApp({ onLogout }) {
     const impactScore = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 100;
 
     return { totalMeals, activeLogisticsCount, co2Saved, impactScore, completedCount, totalCount };
-  }, [listings]);
+  }, [listings, completedListingIds]);
 
   // Dynamic calculations for growth/trend metrics
   const mealsTrend = useMemo(() => {
@@ -624,11 +717,11 @@ function DonorApp({ onLogout }) {
     const sixtyDaysAgo = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
 
     const thisMonthWeight = listings
-      .filter(l => l.status === 'Completed' && l.created_at && new Date(l.created_at) >= thirtyDaysAgo)
+      .filter(l => (completedListingIds.has(l.id) || l.status === 'Completed') && l.created_at && new Date(l.created_at) >= thirtyDaysAgo)
       .reduce((sum, l) => sum + Number(l.weight || 0), 0);
 
     const lastMonthWeight = listings
-      .filter(l => l.status === 'Completed' && l.created_at && new Date(l.created_at) >= sixtyDaysAgo && new Date(l.created_at) < thirtyDaysAgo)
+      .filter(l => (completedListingIds.has(l.id) || l.status === 'Completed') && l.created_at && new Date(l.created_at) >= sixtyDaysAgo && new Date(l.created_at) < thirtyDaysAgo)
       .reduce((sum, l) => sum + Number(l.weight || 0), 0);
 
     if (thisMonthWeight === 0 && lastMonthWeight === 0) {
@@ -644,7 +737,7 @@ function DonorApp({ onLogout }) {
       trendUp: diff >= 0,
       value: diff >= 0 ? `+${pct}%` : `${pct}%`
     };
-  }, [listings]);
+  }, [listings, completedListingIds]);
 
   // Dynamic Pending Pickup Badge count
   const pendingCount = useMemo(() => {
@@ -835,6 +928,14 @@ function DonorApp({ onLogout }) {
     setFoodName(item.contents);
     setCategory(item.category);
     setQuantity(parseFloat(item.quantity) || item.weight);
+
+    let weightPerQty = '1';
+    try {
+      const meta = JSON.parse(item.rawExpiryText);
+      if (meta && meta.weightPerQty) weightPerQty = String(meta.weightPerQty);
+    } catch (e) {}
+    setWeightPerPortion(weightPerQty);
+
     setExpiration(formatDatetimeForInput(item.expiration));
     setPickupTime(formatDatetimeForInput(item.pickupTime));
     setLocation(item.location);
@@ -869,7 +970,7 @@ function DonorApp({ onLogout }) {
     if (!location.trim()) { triggerAlert("Error: Pickup Location is required."); return; }
 
     const isBakery = category === 'bakery';
-    const quantityStr = `${quantity} ${category === 'produce' ? 'kg' : 'units'}`;
+    const quantityStr = `${quantity} ${category === 'produce' ? 'kg' : 'portions'}`;
 
     // Calculate status dynamically based on real-time clock
     let computedStatus = statusOption;
@@ -888,7 +989,8 @@ function DonorApp({ onLogout }) {
 
     const expiryText = JSON.stringify({
       pickupTime: new Date(pickupTime).toISOString(),
-      expiryText: isBakery ? 'Expires in 12h' : 'Expires in 24h'
+      expiryText: isBakery ? 'Expires in 12h' : 'Expires in 24h',
+      weightPerQty: parseFloat(weightPerPortion) || 1
     });
 
     // In state editModeId has hash prefix, e.g. '#FL-1234'. Database stores it without hash.
@@ -929,7 +1031,7 @@ function DonorApp({ onLogout }) {
       const { error } = await supabase.from('donor_listings').update({
         contents: foodName,
         quantity: quantityStr,
-        weight: parseFloat(quantity),
+        weight: parseFloat(quantity) * (parseFloat(weightPerPortion) || 1),
         category,
         expiration: new Date(expiration).toISOString(),
         expiry_text: expiryText,
@@ -962,7 +1064,7 @@ function DonorApp({ onLogout }) {
         donor_id: currentUserId,
         contents: foodName,
         quantity: quantityStr,
-        weight: parseFloat(quantity),
+        weight: parseFloat(quantity) * (parseFloat(weightPerPortion) || 1),
         status: computedStatus,
         category,
         date: new Date().toISOString().split('T')[0],
@@ -992,6 +1094,7 @@ function DonorApp({ onLogout }) {
     setFoodName('');
     setCategory('');
     setQuantity('');
+    setWeightPerPortion('1');
     setExpiration('');
     setPickupTime('');
     setUploadedImage(null);
@@ -1168,6 +1271,30 @@ function DonorApp({ onLogout }) {
         triggerAlert('Error: Failed to update order.');
         return;
       }
+
+      const order = orders.find(o => o.id === orderId);
+      if (order && order.listingId) {
+        const { data: listing } = await supabase
+          .from('donor_listings')
+          .select('quantity, status')
+          .eq('id', order.listingId)
+          .maybeSingle();
+
+        if (listing) {
+          const qtyVal = parseInt(listing.quantity) || 0;
+          if (qtyVal <= 0 || listing.status === 'Pending Pickup') {
+            const { data: siblingRequests } = await supabase
+              .from('requests')
+              .select('id, status')
+              .eq('listing_id', order.listingId);
+
+            const allRequestsDone = siblingRequests && siblingRequests.every(r => r.status === 'Completed' || r.status === 'Rejected');
+            if (allRequestsDone) {
+              await supabase.from('donor_listings').update({ status: 'Completed' }).eq('id', order.listingId);
+            }
+          }
+        }
+      }
       try {
         await supabase.from('activities').insert([{
           type: 'check',
@@ -1192,7 +1319,7 @@ function DonorApp({ onLogout }) {
   const impactKPIs = useMemo(() => {
     const scaleFactor = impactPeriod === 'YTD 2026' ? 1.0 : impactPeriod === 'YTD 2025' ? 0.78 : 2.45;
     
-    const completedListings = listings.filter(l => l.status === 'Completed');
+    const completedListings = listings.filter(l => completedListingIds.has(l.id) || l.status === 'Completed');
     const totalRescuedKg = completedListings.reduce((sum, l) => sum + Number(l.weight || 0), 0);
     
     const formatMetricValue = (value) => {
@@ -1206,7 +1333,7 @@ function DonorApp({ onLogout }) {
       return `${value}`;
     };
 
-    const rescuedLbs = Math.round(totalRescuedKg * 2.20462 * scaleFactor);
+    const rescuedKg = Math.round(totalRescuedKg * scaleFactor);
     const co2Kg = Math.round(totalRescuedKg * 2.5 * scaleFactor); // 1 kg food rescued avoids 2.5 kg CO2 eq
     const mealsCount = Math.round(totalRescuedKg * 2.0 * scaleFactor);
 
@@ -1214,13 +1341,13 @@ function DonorApp({ onLogout }) {
     const growthRate = totalCount > 0 ? ((completedListings.length / totalCount) * 15).toFixed(1) : '0.0';
     
     return {
-      rescued: formatMetricValue(rescuedLbs),
+      rescued: formatMetricValue(rescuedKg),
       co2: formatMetricValue(co2Kg),
       meals: formatMetricValue(mealsCount),
       co2Percentage: `${growthRate}%`,
       mealsPercentage: `${(Number(growthRate) * 0.75).toFixed(1)}%`
     };
-  }, [impactPeriod, listings]);
+  }, [impactPeriod, listings, completedListingIds]);
 
   const categoryBreakdown = useMemo(() => {
     const total = listings.length;
@@ -1286,6 +1413,26 @@ function DonorApp({ onLogout }) {
     ];
   }, [listings]);
 
+  const filteredReviews = useMemo(() => {
+    let result = [...donorReviews];
+    
+    // Sort from newest to oldest
+    result.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    
+    // Filter by rating
+    if (ratingFilter !== 'All') {
+      const ratingNum = parseInt(ratingFilter);
+      result = result.filter(r => r.rating === ratingNum);
+    }
+    
+    // Filter by media
+    if (mediaFilter === 'With Media') {
+      result = result.filter(r => r.proofUrl && r.proofUrl.trim() !== '');
+    }
+    
+    return result;
+  }, [donorReviews, ratingFilter, mediaFilter]);
+
   const conicGradient = useMemo(() => {
     let current = 0;
     const segments = categoryBreakdown.map((item, idx) => {
@@ -1314,7 +1461,10 @@ function DonorApp({ onLogout }) {
       });
     }
 
-    const completedListings = listings.filter(l => l.status === 'Completed');
+    const completedListingIds = new Set(
+      orders.filter(o => o.status === 'Completed').map(o => o.listingId).filter(Boolean)
+    );
+    const completedListings = listings.filter(l => completedListingIds.has(l.id) || l.status === 'Completed');
     completedListings.forEach(l => {
       if (!l.date) return;
       try {
@@ -1349,7 +1499,7 @@ function DonorApp({ onLogout }) {
         isApril: isCurrentMonth
       };
     });
-  }, [listings]);
+  }, [listings, completedListingIds]);
 
   const co2DataPoints = useMemo(() => {
     const completedListings = listings.filter(l => l.status === 'Completed');
@@ -1578,6 +1728,7 @@ function DonorApp({ onLogout }) {
     { name: 'Dashboard', icon: 'dashboard' },
     { name: 'Listings', icon: 'fastfood' },
     { name: 'Orders', icon: 'receipt_long' },
+    { name: 'Reviews', icon: 'reviews' },
     { name: 'Impact', icon: 'eco' },
     { name: 'Settings', icon: 'settings' }
   ];
@@ -1676,6 +1827,10 @@ function DonorApp({ onLogout }) {
               <div className="min-w-0">
                 <h2 className="font-label-md text-label-md font-bold text-on-surface truncate leading-tight">{orgName}</h2>
                 <p className="font-label-sm text-label-sm text-primary font-semibold uppercase tracking-wider text-[10px] truncate mt-0.5">{orgType}</p>
+                <div className="flex items-center gap-1 mt-1 text-amber-500">
+                  <span className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                  <span className="text-[10px] font-bold text-on-surface-variant">{donorRating} ({donorReviewCount} reviews)</span>
+                </div>
               </div>
             </div>
 
@@ -1685,6 +1840,7 @@ function DonorApp({ onLogout }) {
                 setFoodName('');
                 setCategory('');
                 setQuantity('');
+                setWeightPerPortion('1');
                 setExpiration('');
                 setUploadedImage(null);
                 setUploadedImageName('');
@@ -1761,6 +1917,10 @@ function DonorApp({ onLogout }) {
             <div className="min-w-0">
               <h2 className="font-label-md text-label-md font-bold text-on-surface truncate leading-tight">{orgName}</h2>
               <p className="font-label-sm text-label-sm text-primary font-semibold uppercase tracking-wider text-[10px] truncate mt-0.5">{orgType}</p>
+              <div className="flex items-center gap-1 mt-1 text-amber-500">
+                <span className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                <span className="text-[10px] font-bold text-on-surface-variant">{donorRating} ({donorReviewCount} reviews)</span>
+              </div>
             </div>
           </div>
 
@@ -1770,6 +1930,7 @@ function DonorApp({ onLogout }) {
               setFoodName('');
               setCategory('');
               setQuantity('');
+              setWeightPerPortion('1');
               setExpiration('');
               setUploadedImage(null);
               setUploadedImageName('');
@@ -1888,25 +2049,44 @@ function DonorApp({ onLogout }) {
               )}
 
               {/* Bento Grid Summary Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-gutter mb-gutter">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter mb-gutter">
                 {/* Card 1: Total Meals */}
                 <div className="bento-card bg-primary-container text-on-primary-container rounded-xl p-6 shadow-level-2 transition-transform duration-300 relative overflow-hidden">
                   <div className="absolute -right-4 -top-4 opacity-10">
                     <span className="material-symbols-outlined text-9xl" style={{ fontVariationSettings: "'FILL' 1" }}>fastfood</span>
                   </div>
-                  <div className="relative z-10">
-                    <div className="flex items-center gap-2 mb-4 opacity-90">
-                      <span className="material-symbols-outlined text-lg">restaurant</span>
-                      <span className="font-label-md text-label-md uppercase tracking-wider">Total Meals Donated</span>
+                  <div className="relative z-10 flex flex-col h-full justify-between">
+                    <div>
+                      <div className="flex items-center gap-2 mb-4 opacity-90">
+                        <span className="material-symbols-outlined text-lg">restaurant</span>
+                        <span className="font-label-md text-label-md uppercase tracking-wider">Total Meals Donated</span>
+                      </div>
+                      <div className="font-display-lg text-display-lg mb-1">{stats.totalMeals.toLocaleString()}</div>
+                      <div className="font-body-md text-body-md opacity-80 flex items-center gap-1">
+                        {mealsTrend.value && (
+                          <span className="material-symbols-outlined text-sm">
+                            {mealsTrend.trendUp ? 'trending_up' : 'trending_down'}
+                          </span>
+                        )}
+                        <span>{mealsTrend.value} {mealsTrend.text}</span>
+                      </div>
                     </div>
-                    <div className="font-display-lg text-display-lg mb-1">{stats.totalMeals.toLocaleString()}</div>
-                    <div className="font-body-md text-body-md opacity-80 flex items-center gap-1">
-                      {mealsTrend.value && (
-                        <span className="material-symbols-outlined text-sm">
-                          {mealsTrend.trendUp ? 'trending_up' : 'trending_down'}
-                        </span>
-                      )}
-                      <span>{mealsTrend.value} {mealsTrend.text}</span>
+                    {/* Mini stats row */}
+                    <div className="flex items-center gap-4 mt-5 pt-4 border-t border-on-primary-container/20">
+                      <div className="text-center">
+                        <p className="text-xs opacity-70 uppercase tracking-wider">Completed</p>
+                        <p className="font-bold text-lg">{listings.filter(l => l.status === 'Completed').length}</p>
+                      </div>
+                      <div className="w-px h-8 bg-on-primary-container/20" />
+                      <div className="text-center">
+                        <p className="text-xs opacity-70 uppercase tracking-wider">Total kg</p>
+                        <p className="font-bold text-lg">{listings.reduce((s, l) => s + Number(l.weight || 0), 0).toFixed(1)}</p>
+                      </div>
+                      <div className="w-px h-8 bg-on-primary-container/20" />
+                      <div className="text-center">
+                        <p className="text-xs opacity-70 uppercase tracking-wider">Listings</p>
+                        <p className="font-bold text-lg">{listings.length}</p>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1915,64 +2095,42 @@ function DonorApp({ onLogout }) {
                 <div className="bento-card bg-surface border border-outline-variant rounded-xl p-6 shadow-level-2 transition-transform duration-300">
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2 text-on-surface-variant">
-                      <span className="material-symbols-outlined text-lg text-secondary-container" style={{ fontVariationSettings: "'FILL' 1" }}>storefront</span>
-                      <span className="font-label-md text-label-md uppercase tracking-wider">Active Listings</span>
+                      <span className="material-symbols-outlined text-lg text-secondary" style={{ fontVariationSettings: "'FILL' 1" }}>storefront</span>
+                      <span className="font-label-md text-label-md uppercase tracking-wider">Listings Overview</span>
                     </div>
+                    <button onClick={() => setActiveTab('Listings')} className="text-xs text-primary font-semibold hover:underline flex items-center gap-0.5">
+                      Manage <span className="material-symbols-outlined text-sm">arrow_forward</span>
+                    </button>
                   </div>
-                  <div className="font-display-lg text-display-lg text-on-surface mb-1">{stats.activeLogisticsCount}</div>
-                  <div className="font-body-md text-body-md text-on-surface-variant mb-3">
-                    {stats.activeLogisticsCount === 0 ? "No active listings today" : stats.activeLogisticsCount === 1 ? "1 active listing today" : `${stats.activeLogisticsCount} active listings today`}
+                  {/* Status breakdown rows */}
+                  <div className="space-y-3">
+                    {[
+                      { label: 'Active', count: listings.filter(l => l.status === 'Active').length, color: 'bg-primary', textColor: 'text-primary' },
+                      { label: 'Pending Pickup', count: listings.filter(l => l.status === 'Pending Pickup').length, color: 'bg-secondary', textColor: 'text-secondary' },
+                      { label: 'Completed', count: listings.filter(l => l.status === 'Completed').length, color: 'bg-outline', textColor: 'text-on-surface-variant' },
+                      { label: 'Expired', count: listings.filter(l => l.status === 'Expired').length, color: 'bg-error', textColor: 'text-error' },
+                    ].map(({ label, count, color, textColor }) => {
+                      const pct = listings.length > 0 ? Math.round((count / listings.length) * 100) : 0;
+                      return (
+                        <div key={label}>
+                          <div className="flex justify-between items-center text-xs mb-1">
+                            <span className="text-on-surface-variant font-medium">{label}</span>
+                            <span className={`font-bold ${textColor}`}>{count}</span>
+                          </div>
+                          <div className="w-full bg-surface-container-highest rounded-full h-1.5">
+                            <div className={`${color} h-1.5 rounded-full transition-all duration-500`} style={{ width: `${pct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                  {stats.totalCount > 0 && (
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-[11px] text-on-surface-variant">
-                        <span>Pending Pickup</span>
-                        <span className="font-semibold text-secondary">{pendingCount}</span>
-                      </div>
-                      <div className="w-full bg-surface-container-highest rounded-full h-1.5">
-                        <div className="bg-secondary h-1.5 rounded-full transition-all duration-500" style={{ width: `${stats.totalCount > 0 ? Math.round((pendingCount / stats.totalCount) * 100) : 0}%` }}></div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Card 3: Environmental Impact */}
-                <div className="bento-card bg-surface border border-outline-variant rounded-xl p-6 shadow-level-2 transition-transform duration-300">
-                  <div className="flex items-center gap-2 mb-4 text-on-surface-variant">
-                    <span className="material-symbols-outlined text-lg text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>eco</span>
-                    <span className="font-label-md text-label-md uppercase tracking-wider">CO₂ Emissions Saved</span>
-                  </div>
-                  <div className="font-display-lg text-display-lg text-on-surface mb-1 flex items-baseline gap-1">
-                    {stats.co2Saved} <span className="text-xl font-medium text-on-surface-variant">Tons</span>
-                  </div>
-                  <div className="font-body-md text-body-md text-on-surface-variant">
-                    {parseFloat(stats.co2Saved) === 0 ? "No carbon offset recorded yet" : `Equivalent to ${Math.round(parseFloat(stats.co2Saved) * 42.8)} trees planted`}
-                  </div>
-                </div>
-
-                {/* Card 4: Social Score */}
-                <div className="bento-card bg-surface border border-outline-variant rounded-xl p-6 shadow-level-2 transition-transform duration-300">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2 text-on-surface-variant">
-                      <span className="material-symbols-outlined text-lg text-tertiary" style={{ fontVariationSettings: "'FILL' 1" }}>volunteer_activism</span>
-                      <span className="font-label-md text-label-md uppercase tracking-wider">Impact Score</span>
-                    </div>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      stats.impactScore >= 80 ? 'bg-primary-container text-on-primary-container' :
-                      stats.impactScore >= 50 ? 'bg-secondary-container text-on-secondary-container' :
-                      'bg-surface-container text-on-surface-variant'
-                    }`}>
-                      {stats.impactScore >= 80 ? '🥇 Gold' : stats.impactScore >= 50 ? '🥈 Silver' : '🥉 Bronze'}
-                    </span>
-                  </div>
-                  <div className="font-display-lg text-display-lg text-on-surface mb-1">
-                    {stats.impactScore}<span className="text-xl text-on-surface-variant">/100</span>
-                  </div>
-                  <div className="w-full bg-surface-container-highest rounded-full h-2 mt-3">
-                    <div className="bg-tertiary h-2 rounded-full transition-all duration-500" style={{ width: `${stats.impactScore}%` }}></div>
+                  <div className="mt-4 pt-3 border-t border-outline-variant flex justify-between text-xs text-on-surface-variant">
+                    <span>Total listings: <strong className="text-on-surface">{listings.length}</strong></span>
+                    <span>Orders pending: <strong className="text-secondary">{pendingOrdersCount}</strong></span>
                   </div>
                 </div>
               </div>
+
 
               {/* Complex Layout Section */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter">
@@ -2096,31 +2254,57 @@ function DonorApp({ onLogout }) {
                     </div>
 
                     {/* Chart bars */}
-                    <div className="flex items-end gap-2 mt-4 h-44">
-                      {weeklyData.map((item, idx) => (
-                        <div key={idx} className="w-full flex flex-col items-center">
-                          <div
-                            className={`w-full rounded-t-md relative group cursor-pointer transition-all duration-500 ${
-                              item.active
-                                ? 'bg-primary-container shadow-[0_-4px_12px_rgba(0,110,47,0.2)] hover:bg-primary/70'
-                                : 'bg-surface-container-high hover:bg-surface-container-highest'
-                            }`}
-                            style={{ height: `${Math.max(4, (item.volume / maxVolume) * 100)}%` }}
-                          >
-                            <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-inverse-surface text-surface text-[10px] font-bold py-1 px-1.5 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-30">
-                              {item.volume} kg
-                            </div>
-                          </div>
+                    {!hasVolumeData ? (
+                      <div className="flex flex-col items-center justify-center h-44 mt-4 gap-2 text-on-surface-variant">
+                        <span className="material-symbols-outlined text-3xl text-outline-variant">bar_chart</span>
+                        <p className="text-xs font-medium">No rescue data in this period</p>
+                        <p className="text-[11px] text-outline">Create listings to start tracking volume</p>
+                      </div>
+                    ) : (
+                      <div className="flex gap-1 mt-4 h-44">
+                        {/* Y-axis labels */}
+                        <div className="flex flex-col justify-between items-end pr-1.5 shrink-0 h-full text-[10px] text-on-surface-variant font-medium">
+                          <span>{maxVolume} kg</span>
+                          <span>{Math.round(maxVolume * 0.5 * 10) / 10}</span>
+                          <span>0</span>
                         </div>
-                      ))}
-                    </div>
-                    <div className="flex justify-between mt-2 text-xs text-on-surface-variant font-medium px-1">
-                      {weeklyData.map((item, idx) => (
-                        <span key={idx} className={item.active ? 'text-primary font-bold' : ''}>
-                          {item.day}
-                        </span>
-                      ))}
-                    </div>
+                        {/* Bars */}
+                        <div className="flex items-end gap-1.5 flex-1 relative">
+                          {/* Gridlines */}
+                          <div className="absolute inset-0 pointer-events-none">
+                            <div className="absolute top-0 left-0 right-0 border-t border-dashed border-outline-variant/40" />
+                            <div className="absolute top-1/2 left-0 right-0 border-t border-dashed border-outline-variant/30" />
+                            <div className="absolute bottom-0 left-0 right-0 border-t border-outline-variant/60" />
+                          </div>
+                          {weeklyData.map((item, idx) => {
+                            const pct = Math.max(item.volume > 0 ? 3 : 0, (item.volume / maxVolume) * 100);
+                            return (
+                              <div key={idx} className="w-full flex flex-col items-center justify-end h-full group">
+                                {/* Value label always visible when > 0 */}
+                                {item.volume > 0 && (
+                                  <span className="text-[9px] font-bold text-on-surface-variant mb-0.5 whitespace-nowrap leading-none">
+                                    {item.volume}kg
+                                  </span>
+                                )}
+                                <div
+                                  className={`w-full rounded-t-md transition-all duration-500 ${
+                                    item.active
+                                      ? 'bg-primary shadow-[0_-4px_12px_rgba(0,110,47,0.25)]'
+                                      : item.volume > 0
+                                        ? 'bg-primary-container/80 hover:bg-primary-container'
+                                        : 'bg-surface-container-high'
+                                  }`}
+                                  style={{ height: `${pct}%` }}
+                                />
+                                <span className={`text-[10px] mt-1 font-medium ${
+                                  item.active ? 'text-primary font-bold' : 'text-on-surface-variant'
+                                }`}>{item.day}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-4 pt-4 border-t border-outline-variant flex items-center justify-between text-xs text-on-surface-variant">
@@ -2179,20 +2363,7 @@ function DonorApp({ onLogout }) {
               </div>
 
               {/* Impact Summary Preview */}
-              <div className="mt-gutter grid grid-cols-1 md:grid-cols-2 gap-gutter">
-                <div className="bg-primary-container/20 border border-primary/15 rounded-xl p-5 flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-full bg-primary-container flex items-center justify-center shrink-0">
-                    <span className="material-symbols-outlined text-on-primary-container text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>eco</span>
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-xs text-on-surface-variant uppercase tracking-wider font-semibold mb-1">Total CO₂ Saved</p>
-                    <p className="font-headline-xl text-on-surface">{stats.co2Saved} <span className="text-sm font-normal text-on-surface-variant">Tons</span></p>
-                    <p className="text-xs text-on-surface-variant mt-0.5">≈ {Math.round(parseFloat(stats.co2Saved) * 42.8)} trees planted</p>
-                  </div>
-                  <button onClick={() => setActiveTab('Impact')} className="text-primary hover:underline text-xs font-semibold flex items-center gap-1 shrink-0">
-                    Full Report <span className="material-symbols-outlined text-sm">open_in_new</span>
-                  </button>
-                </div>
+              <div className="mt-gutter">
                 <div className="bg-surface border border-outline-variant rounded-xl p-5 flex items-center gap-4">
                   <div className="w-12 h-12 rounded-full bg-secondary-container flex items-center justify-center shrink-0">
                     <span className="material-symbols-outlined text-on-secondary-container text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>restaurant</span>
@@ -2241,11 +2412,11 @@ function DonorApp({ onLogout }) {
                 {/* Horizontal navigation inner tab categories */}
                 <div className="mt-6 flex overflow-x-auto hide-scrollbar gap-2">
                   {[
-                    { name: 'All Listings', filterVal: 'All' },
-                    { name: 'Active', filterVal: 'Active' },
-                    { name: 'Pending Pickup', filterVal: 'Pending Pickup', showBadge: true },
-                    { name: 'Completed', filterVal: 'Completed' },
-                    { name: 'Expired', filterVal: 'Expired' }
+                    { name: 'All Listings', filterVal: 'All', count: listings.length },
+                    { name: 'Active', filterVal: 'Active', count: listings.filter(l => l.status === 'Active').length },
+                    { name: 'Pending Pickup', filterVal: 'Pending Pickup', count: listings.filter(l => l.status === 'Pending Pickup').length },
+                    { name: 'Completed', filterVal: 'Completed', count: listings.filter(l => l.status === 'Completed' || completedListingIds.has(l.id)).length },
+                    { name: 'Expired', filterVal: 'Expired', count: listings.filter(l => l.status === 'Expired').length }
                   ].map((t) => (
                     <button
                       key={t.name}
@@ -2259,12 +2430,14 @@ function DonorApp({ onLogout }) {
                           : 'border-transparent text-on-surface-variant hover:text-primary'
                       }`}
                     >
-                      {t.name}
-                      {t.showBadge && pendingCount > 0 && (
-                        <span className="bg-secondary-container text-on-secondary-container px-2 py-0.5 rounded-full text-xs font-bold">
-                          {pendingCount}
-                        </span>
-                      )}
+                      <span>{t.name}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        listingsTabFilter === t.filterVal
+                          ? 'bg-primary text-on-primary'
+                          : 'bg-surface-container-high text-on-surface-variant'
+                      }`}>
+                        {t.count}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -2451,7 +2624,7 @@ function DonorApp({ onLogout }) {
                         />
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                         <div>
                           <label className="block font-label-md text-label-md text-on-surface mb-1.5" htmlFor="category">
                             Category <span className="text-error">*</span>
@@ -2491,6 +2664,26 @@ function DonorApp({ onLogout }) {
                               required
                             />
                             <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant">scale</span>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block font-label-md text-label-md text-on-surface mb-1.5" htmlFor="weightPerPortion">
+                            Weight per Portion (kg) <span className="text-error">*</span>
+                          </label>
+                          <div className="relative">
+                            <input 
+                              className="w-full bg-surface-bright border border-outline-variant rounded-lg px-4 py-3 pl-12 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-shadow text-sm" 
+                              id="weightPerPortion" 
+                              value={weightPerPortion}
+                              onChange={(e) => setWeightPerPortion(e.target.value)}
+                              placeholder="1.0" 
+                              type="number"
+                              step="0.01"
+                              min="0.01"
+                              required
+                            />
+                            <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant">monitor_weight</span>
                           </div>
                         </div>
                       </div>
@@ -3008,11 +3201,17 @@ function DonorApp({ onLogout }) {
                           <p className="text-sm font-semibold text-on-surface truncate">{order.organization}</p>
                           <p className="text-xs text-on-surface-variant truncate">{order.requestText}</p>
                         </div>
-                        <div className="text-right shrink-0">
+                        <div className="text-right shrink-0 flex flex-col items-end gap-1">
                           <p className="font-mono text-xs font-bold text-on-surface-variant">{order.pickupCode}</p>
-                          <p className="text-xs text-on-surface-variant mt-0.5">
+                          <p className="text-[11px] text-on-surface-variant">
                             {order.completedAt ? new Date(order.completedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Completed'}
                           </p>
+                          <button
+                            onClick={() => setSelectedPickupOrder(order)}
+                            className="font-label-sm text-[10px] text-primary hover:underline font-semibold cursor-pointer"
+                          >
+                            View Details
+                          </button>
                         </div>
                       </div>
                     ))}
@@ -3083,7 +3282,7 @@ function DonorApp({ onLogout }) {
               </header>
 
               {/* Performance Indicators (Bento Grid) */}
-              <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 
                 {/* KPI 1 */}
                 <div className="bg-surface rounded-xl border border-outline-variant p-6 shadow-sm hover:-translate-y-1 transition-transform duration-300 group">
@@ -3098,24 +3297,7 @@ function DonorApp({ onLogout }) {
                   </div>
                   <h3 className="font-label-md text-label-md text-on-surface-variant mb-1 uppercase tracking-wider text-xs">Total Food Rescued</h3>
                   <p className="font-headline-xl text-headline-xl text-on-surface">
-                    {impactKPIs.rescued} <span className="font-body-md text-body-md text-on-surface-variant font-normal">lbs</span>
-                  </p>
-                </div>
-
-                {/* KPI 2 */}
-                <div className="bg-surface rounded-xl border border-outline-variant p-6 shadow-sm hover:-translate-y-1 transition-transform duration-300 group">
-                  <div className="flex justify-between items-start mb-4">
-                    <div className="p-2 bg-surface-container-high rounded-lg text-secondary">
-                      <span className="material-symbols-outlined text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>co2</span>
-                    </div>
-                    <span className="flex items-center text-primary font-label-md text-label-md bg-surface-container p-1 px-2 rounded-md font-semibold text-xs gap-1">
-                      <span className="material-symbols-outlined text-[14px]">trending_up</span> 
-                      {impactKPIs.mealsPercentage}
-                    </span>
-                  </div>
-                  <h3 className="font-label-md text-label-md text-on-surface-variant mb-1 uppercase tracking-wider text-xs">CO₂ Emissions Prevented</h3>
-                  <p className="font-headline-xl text-headline-xl text-on-surface">
-                    {impactKPIs.co2} <span className="font-body-md text-body-md text-on-surface-variant font-normal">kg</span>
+                    {impactKPIs.rescued} <span className="font-body-md text-body-md text-on-surface-variant font-normal">kg</span>
                   </p>
                 </div>
 
@@ -3222,115 +3404,177 @@ function DonorApp({ onLogout }) {
                   </div>
                 </div>
 
-                {/* Line Chart: Cumulative CO2 Reduction */}
-                <div className="bg-surface rounded-xl border border-outline-variant p-6 shadow-sm lg:col-span-3">
-                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-                    <div>
-                      <h2 className="font-headline-lg text-headline-lg text-on-surface">Cumulative CO₂ Reduction</h2>
-                      <p className="font-body-md text-body-md text-on-surface-variant mt-1">Measuring the ongoing environmental impact of diverted food waste.</p>
+
+              </section>
+
+            </div>
+          )}
+
+          {/* VIEW 6.5: Reviews Tab (Recipient reviews list) */}
+          {activeTab === 'Reviews' && (
+            <div className="w-full">
+              <header className="mb-8 border-b border-outline-variant pb-6">
+                <div className="flex flex-col gap-2">
+                  <p className="font-label-md text-label-md text-primary uppercase tracking-widest font-semibold">Recipient Feedback</p>
+                  <h1 className="font-headline-xl text-headline-xl text-on-surface font-semibold">Reviews & Ratings</h1>
+                  <p className="font-body-md text-body-md text-on-surface-variant max-w-2xl">
+                    See verified ratings, feedback, and photos/videos submitted by recipient organizations when completing their pickups.
+                  </p>
+                </div>
+              </header>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter items-start">
+                
+                {/* Stats Breakdown Card */}
+                <div className="bg-surface border border-outline-variant rounded-2xl p-6 shadow-sm space-y-6">
+                  <div>
+                    <h3 className="font-headline-lg text-headline-lg text-on-surface font-bold">Feedback Summary</h3>
+                    <p className="text-xs text-on-surface-variant mt-0.5">Calculated from verified recipient reviews.</p>
+                  </div>
+
+                  <div className="flex items-center gap-4">
+                    <div className="text-[56px] font-black text-on-surface leading-none">{donorRating}</div>
+                    <div className="space-y-1">
+                      <div className="flex text-amber-500">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <span 
+                            key={star} 
+                            className="material-symbols-outlined text-[20px]"
+                            style={{ fontVariationSettings: star <= Math.round(donorRating) ? "'FILL' 1" : "'FILL' 0" }}
+                          >
+                            star
+                          </span>
+                        ))}
+                      </div>
+                      <div className="text-xs text-on-surface-variant font-medium">
+                        {donorReviewCount} recipient reviews
+                      </div>
                     </div>
-                    
-                    <div className="flex bg-surface-container-low rounded-lg p-1 border border-outline-variant">
-                      {['6M', '1Y', 'ALL'].map((tab) => (
+                  </div>
+
+                  {/* Stars progress bar breakdown */}
+                  <div className="space-y-2.5 border-t border-outline-variant/60 pt-5">
+                    {[5, 4, 3, 2, 1].map((stars) => {
+                      const count = donorReviews.filter(r => r.rating === stars).length;
+                      const percentage = donorReviewCount > 0 ? Math.round((count / donorReviewCount) * 100) : 0;
+                      return (
+                        <div key={stars} className="flex items-center gap-3 text-xs">
+                          <span className="w-3 text-right text-on-surface-variant font-bold">{stars}</span>
+                          <span className="material-symbols-outlined text-amber-500 text-xs" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                          <div className="flex-1 bg-surface-container-highest rounded-full h-2">
+                            <div className="bg-primary h-2 rounded-full transition-all" style={{ width: `${percentage}%` }} />
+                          </div>
+                          <span className="w-8 text-right text-on-surface-variant font-medium">{count}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Reviews Feed Column */}
+                <div className="lg:col-span-2 space-y-4">
+                  {/* Reviews Filters */}
+                  <div className="bg-surface border border-outline-variant rounded-2xl p-4 flex flex-col sm:flex-row gap-4 items-center justify-between shadow-sm">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                      <span className="text-xs font-bold text-on-surface-variant uppercase tracking-wider mr-1">Filter Rating:</span>
+                      {['All', '5', '4', '3', '2', '1'].map((r) => (
                         <button
-                          key={tab}
-                          onClick={() => {
-                            setCo2TimeFilter(tab);
-                            triggerAlert(`Line chart duration switched to ${tab}`);
-                          }}
-                          className={`px-4 py-1.5 rounded-md font-label-sm text-label-sm transition-all font-semibold ${
-                            co2TimeFilter === tab 
-                              ? 'text-on-surface bg-surface shadow-sm' 
-                              : 'text-on-surface-variant hover:text-on-surface'
+                          key={r}
+                          onClick={() => setRatingFilter(r)}
+                          className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 transition-all ${
+                            ratingFilter === r
+                              ? 'bg-primary text-on-primary shadow-sm'
+                              : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant'
                           }`}
                         >
-                          {tab}
+                          {r} {r !== 'All' && <span className="material-symbols-outlined text-[12px] text-amber-500" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>}
+                        </button>
+                      ))}
+                    </div>
+                    
+                    <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 justify-end">
+                      <span className="text-xs font-bold text-on-surface-variant uppercase tracking-wider mr-1">Media:</span>
+                      {['All', 'With Media'].map((m) => (
+                        <button
+                          key={m}
+                          onClick={() => setMediaFilter(m)}
+                          className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                            mediaFilter === m
+                              ? 'bg-secondary text-on-secondary shadow-sm'
+                              : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant'
+                          }`}
+                        >
+                          {m}
                         </button>
                       ))}
                     </div>
                   </div>
 
-                  <div className="relative w-full h-[300px] mt-4">
-                    <svg className="w-full h-full overflow-visible" preserveAspectRatio="none" viewBox="0 0 1000 300">
-                      <defs>
-                        <linearGradient id="lineGradient" x1="0" x2="0" y1="0" y2="1">
-                          <stop offset="0%" stopColor="#006e2f" stopOpacity="0.25"></stop>
-                          <stop offset="100%" stopColor="#006e2f" stopOpacity="0.0"></stop>
-                        </linearGradient>
-                      </defs>
-                      
-                      <line stroke="#d8e3fb" strokeDasharray="4 4" strokeWidth="1" x1="0" x2="1000" y1="50" y2="50"></line>
-                      <line stroke="#d8e3fb" strokeDasharray="4 4" strokeWidth="1" x1="0" x2="1000" y1="150" y2="150"></line>
-                      <line stroke="#d8e3fb" strokeDasharray="4 4" strokeWidth="1" x1="0" x2="1000" y1="250" y2="250"></line>
-
-                      <path 
-                        d={`${lineChartPath} L1000,300 L0,300 Z`} 
-                        fill="url(#lineGradient)"
-                        className="transition-all duration-500"
-                      ></path>
-                      
-                      <path 
-                        className="drop-shadow-sm transition-all duration-500" 
-                        d={lineChartPath} 
-                        fill="none" 
-                        stroke="#005322" 
-                        strokeLinecap="round" 
-                        strokeLinejoin="round" 
-                        strokeWidth="4"
-                      ></path>
-                      
-                      {lineChartData.map((pt, idx) => {
-                        const isLast = idx === lineChartData.length - 1;
-                        return (
-                          <circle 
-                            key={idx}
-                            onClick={() => triggerAlert(`Cumulative CO₂ Reduction by ${pt.label}: ${pt.co2.toLocaleString()} kg.`)}
-                            className={`hover:r-8 transition-all cursor-pointer ${
-                              isLast 
-                                ? 'fill-primary stroke-primary-fixed-dim' 
-                                : 'fill-surface stroke-primary'
-                            }`}
-                            cx={pt.x} 
-                            cy={pt.y} 
-                            r="6" 
-                            strokeWidth="3"
-                          />
-                        );
-                      })}
-
-                      {lineChartData.length > 0 && (() => {
-                        const lastPt = lineChartData[lineChartData.length - 1];
-                        const formatVal = (val) => {
-                          if (val >= 1000000) return `${(val / 1000000).toFixed(2)}M kg`;
-                          if (val >= 1000) return `${(val / 1000).toFixed(1)}k kg`;
-                          return `${val} kg`;
-                        };
-                        const tx = Math.max(0, lastPt.x - 95);
-                        const ty = Math.max(0, lastPt.y - 45);
-                        return (
-                          <g transform={`translate(${tx}, ${ty})`} className="transition-all duration-500">
-                            <rect fill="#111c2d" height="30" rx="4" width="105" x="0" y="0"></rect>
-                            <text fill="#ffffff" fontFamily="Geist" fontSize="12" fontWeight="600" textAnchor="middle" x="52.5" y="20">
-                              {formatVal(lastPt.co2)}
-                            </text>
-                            <polygon fill="#111c2d" points="52.5,30 47.5,35 57.5,35" transform="rotate(180 52.5 32.5)"></polygon>
-                          </g>
-                        );
-                      })()}
-                    </svg>
-
-                    <div className="absolute bottom-[-28px] w-full flex justify-between px-2 text-label-sm font-label-sm text-on-surface-variant font-medium">
-                      {lineChartData.map((pt, idx) => (
-                        <span key={idx}>
-                          {pt.label}
-                          {idx === lineChartData.length - 1 ? ' (Current)' : ''}
-                        </span>
-                      ))}
+                  {filteredReviews.length === 0 ? (
+                    <div className="bg-surface-container-low rounded-2xl border border-dashed border-outline-variant p-12 text-center flex flex-col items-center justify-center gap-3">
+                      <span className="material-symbols-outlined text-4xl text-outline-variant">reviews</span>
+                      <p className="font-semibold text-sm text-on-surface">No reviews match the filters</p>
+                      <p className="text-xs text-on-surface-variant max-w-sm">
+                        Try resetting your rating or media filters to view more reviews.
+                      </p>
                     </div>
-                  </div>
-                </div>
-              </section>
+                  ) : (
+                    filteredReviews.map((rev) => {
+                      const proofUrls = rev.proofUrl ? rev.proofUrl.split(',') : [];
+                      return (
+                        <div key={rev.id} className="bg-surface border border-outline-variant rounded-2xl p-6 shadow-sm space-y-4 hover:border-outline transition-colors">
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <div className="font-bold text-sm text-on-surface">{rev.authorName}</div>
+                              <div className="flex items-center gap-1.5 mt-1.5">
+                                <div className="flex text-amber-500">
+                                  {[1, 2, 3, 4, 5].map((star) => (
+                                    <span 
+                                      key={star} 
+                                      className="material-symbols-outlined text-[15px]" 
+                                      style={{ fontVariationSettings: star <= rev.rating ? "'FILL' 1" : "'FILL' 0" }}
+                                    >
+                                      star
+                                    </span>
+                                  ))}
+                                </div>
+                                <span className="text-xs font-bold text-on-surface-variant">({rev.rating} / 5)</span>
+                              </div>
+                            </div>
+                            <span className="text-[10px] text-on-surface-variant font-semibold">
+                              {new Date(rev.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
+                            </span>
+                          </div>
 
+                          <p className="text-xs text-on-surface-variant leading-relaxed italic">
+                            "{rev.text || 'No review message left.'}"
+                          </p>
+
+                          {proofUrls.length > 0 && (
+                            <div className="space-y-2 pt-1">
+                              <div className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">Attached Proof Media</div>
+                              <div className="flex flex-wrap gap-2.5">
+                                {proofUrls.map((url, idx) => (
+                                  <div key={idx} className="w-16 h-16 rounded-lg overflow-hidden border border-outline-variant relative group bg-black/5">
+                                    {url.match(/\.(mp4|webm|ogg)$/i) || url.includes('video') ? (
+                                      <video src={url} className="w-full h-full object-cover" />
+                                    ) : (
+                                      <a href={url} target="_blank" rel="noopener noreferrer">
+                                        <img src={url} className="w-full h-full object-cover hover:scale-105 transition-transform" alt="Recipient review attachment" />
+                                      </a>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+              </div>
             </div>
           )}
 
@@ -4186,6 +4430,113 @@ function DonorApp({ onLogout }) {
 
       </div>
 
+      {/* Pickup History Detail Modal */}
+      {selectedPickupOrder && (() => {
+        const matchingReview = donorReviews.find(r => r.requestId === selectedPickupOrder.id);
+        const proofUrls = matchingReview && matchingReview.proofUrl ? matchingReview.proofUrl.split(',') : [];
+
+        return (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in animate-duration-200">
+            <div 
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg bg-surface dark:bg-zinc-900 text-on-surface dark:text-inverse-on-surface rounded-2xl overflow-hidden shadow-2xl border border-outline-variant dark:border-zinc-800"
+            >
+              {/* Header */}
+              <div className="px-6 py-4 border-b border-outline-variant/60 dark:border-zinc-800 flex justify-between items-center bg-surface-container-low dark:bg-zinc-800/40">
+                <h3 className="font-headline-lg text-headline-lg text-primary dark:text-emerald-500 font-bold flex items-center gap-2">
+                  <span className="material-symbols-outlined">receipt_long</span> Pickup Details
+                </h3>
+                <button 
+                  onClick={() => setSelectedPickupOrder(null)} 
+                  className="text-on-surface-variant hover:bg-surface-container dark:hover:bg-zinc-800 p-1 rounded-full transition-colors cursor-pointer"
+                >
+                  <span className="material-symbols-outlined">close</span>
+                </button>
+              </div>
+              
+              {/* Content */}
+              <div className="p-6 space-y-5 overflow-y-auto max-h-[75vh]">
+                {/* Recipient Details */}
+                <div className="bg-surface-container-low dark:bg-zinc-900/50 p-4 rounded-xl border border-outline-variant/40 dark:border-zinc-800/60">
+                  <div className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider mb-1">Recipient Organization</div>
+                  <div className="font-bold text-body-lg text-on-surface dark:text-white">{selectedPickupOrder.organization}</div>
+                  <div className="text-xs text-on-surface-variant mt-1">Location: {selectedPickupOrder.location || 'Storefront'}</div>
+                </div>
+
+                {/* Order Specifications */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="bg-surface-container-low dark:bg-zinc-900/50 p-3 rounded-xl border border-outline-variant/40 dark:border-zinc-800/60">
+                    <div className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">Item details</div>
+                    <div className="text-sm font-semibold mt-1">{selectedPickupOrder.requestText}</div>
+                  </div>
+                  <div className="bg-surface-container-low dark:bg-zinc-900/50 p-3 rounded-xl border border-outline-variant/40 dark:border-zinc-800/60">
+                    <div className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">Pickup Security Code</div>
+                    <div className="text-sm font-mono font-bold text-primary dark:text-emerald-400 mt-1">{selectedPickupOrder.pickupCode || '—'}</div>
+                  </div>
+                  <div className="bg-surface-container-low dark:bg-zinc-900/50 p-3 rounded-xl border border-outline-variant/40 dark:border-zinc-800/60">
+                    <div className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">Quantity Claimed</div>
+                    <div className="text-sm font-semibold mt-1">{selectedPickupOrder.quantity || '1 unit'}</div>
+                  </div>
+                  <div className="bg-surface-container-low dark:bg-zinc-900/50 p-3 rounded-xl border border-outline-variant/40 dark:border-zinc-800/60">
+                    <div className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">Completed At</div>
+                    <div className="text-sm font-semibold mt-1">
+                      {selectedPickupOrder.completedAt ? new Date(selectedPickupOrder.completedAt).toLocaleString() : 'N/A'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Recipient Review & Media (E-commerce Style) */}
+                {matchingReview && (
+                  <div className="border border-outline-variant dark:border-zinc-800 rounded-xl p-4 space-y-3 bg-surface-container-lowest dark:bg-zinc-900/20">
+                    <div className="flex justify-between items-center">
+                      <div className="flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-amber-500" style={{ fontVariationSettings: "'FILL' 1" }}>star</span>
+                        <span className="text-sm font-bold">{matchingReview.rating} / 5</span>
+                      </div>
+                      <span className="text-[10px] text-on-surface-variant uppercase tracking-wider font-semibold">Recipient Review</span>
+                    </div>
+                    
+                    <p className="text-xs text-on-surface-variant leading-relaxed font-medium italic">
+                      "{matchingReview.text || 'No review message left.'}"
+                    </p>
+
+                    {/* Photo / Video attachments */}
+                    {proofUrls.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="text-[10px] text-on-surface-variant uppercase tracking-wider font-bold">Review Media</div>
+                        <div className="flex flex-wrap gap-2">
+                          {proofUrls.map((url, idx) => (
+                            <div key={idx} className="w-16 h-16 rounded-lg overflow-hidden border border-outline-variant dark:border-zinc-800 relative group bg-black/5">
+                              {url.match(/\.(mp4|webm|ogg)$/i) || url.includes('video') ? (
+                                <video src={url} className="w-full h-full object-cover" />
+                              ) : (
+                                <a href={url} target="_blank" rel="noopener noreferrer">
+                                  <img src={url} className="w-full h-full object-cover hover:scale-105 transition-transform" alt="Review proof" />
+                                </a>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="px-6 py-4 border-t border-outline-variant/60 dark:border-zinc-800 bg-surface-container-low dark:bg-zinc-800/40 flex justify-end">
+                <button 
+                  onClick={() => setSelectedPickupOrder(null)} 
+                  className="px-5 py-2 rounded-full border border-outline text-xs font-semibold hover:bg-surface-container-high transition-all active:scale-95 cursor-pointer"
+                >
+                  Close Details
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Mobile Bottom Navigation Bar */}
       <nav className="md:hidden fixed bottom-0 left-0 w-full bg-surface-container-lowest border-t border-outline-variant flex justify-around items-center py-2 z-50 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
         <button 
@@ -4210,6 +4561,14 @@ function DonorApp({ onLogout }) {
         >
           <span className="material-symbols-outlined" style={{ fontVariationSettings: activeTab === 'Orders' ? "'FILL' 1" : "'FILL' 0" }}>receipt_long</span>
           <span className={`font-label-sm text-[10px] mt-1 ${activeTab === 'Orders' ? 'font-bold' : ''}`}>Orders</span>
+        </button>
+        
+        <button 
+          onClick={() => setActiveTab('Reviews')}
+          className={`flex flex-col items-center p-2 transition-colors ${activeTab === 'Reviews' ? 'text-primary' : 'text-on-surface-variant'}`}
+        >
+          <span className="material-symbols-outlined" style={{ fontVariationSettings: activeTab === 'Reviews' ? "'FILL' 1" : "'FILL' 0" }}>reviews</span>
+          <span className={`font-label-sm text-[10px] mt-1 ${activeTab === 'Reviews' ? 'font-bold' : ''}`}>Reviews</span>
         </button>
         
         <button 

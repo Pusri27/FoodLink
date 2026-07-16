@@ -76,7 +76,7 @@ export const NewRequestModal = ({ isOpen, onClose, onSubmit }) => {
               <select value={quantityUnit} onChange={(e) => setQuantityUnit(e.target.value)}
                 className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest text-on-surface focus:ring-primary focus:border-primary font-body-md p-2">
                 <option value="lbs">lbs</option>
-                <option value="units">units</option>
+                <option value="portions">portions</option>
                 <option value="trays">trays</option>
                 <option value="crates">crates</option>
               </select>
