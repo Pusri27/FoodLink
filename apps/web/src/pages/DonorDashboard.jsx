@@ -758,21 +758,30 @@ function App({ onLogout }) {
           </div>
           FoodLink
         </div>
-        <button 
-          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} 
-          className="text-on-surface-variant hover:text-primary transition-colors p-1"
-          aria-label="Toggle navigation menu"
-        >
-          <span className="material-symbols-outlined text-2xl">
-            {isMobileMenuOpen ? 'close' : 'menu'}
-          </span>
-        </button>
+        <div className="flex items-center gap-1">
+          <button 
+            onClick={() => { if (onLogout) onLogout(); }}
+            className="p-2 rounded-xl text-error hover:bg-error-container/30 transition-all flex items-center justify-center active:scale-90"
+            title="Logout"
+          >
+            <span className="material-symbols-outlined text-2xl">logout</span>
+          </button>
+          <button 
+            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} 
+            className="text-on-surface-variant hover:text-primary transition-colors p-1"
+            aria-label="Toggle navigation menu"
+          >
+            <span className="material-symbols-outlined text-2xl">
+              {isMobileMenuOpen ? 'close' : 'menu'}
+            </span>
+          </button>
+        </div>
       </header>
 
       {/* Mobile Sidebar Navigation Drawer */}
       {isMobileMenuOpen && (
         <div 
-          className="md:hidden fixed inset-0 z-40 bg-black/40 backdrop-blur-sm"
+          className="md:hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm"
           onClick={() => setIsMobileMenuOpen(false)}
         >
           <div 
@@ -2707,13 +2716,13 @@ function App({ onLogout }) {
       </div>
 
       {/* Mobile Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 w-full bg-surface-container-lowest border-t border-outline-variant flex justify-around items-center py-2 z-50 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
+      <nav className="md:hidden fixed bottom-0 left-0 w-full bg-surface-container-lowest border-t border-outline-variant flex justify-around items-center py-2 z-30 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
         <button 
           onClick={() => setActiveTab('Dashboard')}
           className={`flex flex-col items-center p-2 transition-colors ${activeTab === 'Dashboard' ? 'text-primary' : 'text-on-surface-variant'}`}
         >
           <span className="material-symbols-outlined" style={{ fontVariationSettings: activeTab === 'Dashboard' ? "'FILL' 1" : "'FILL' 0" }}>dashboard</span>
-          <span className={`font-label-sm text-[10px] mt-1 ${activeTab === 'Dashboard' ? 'font-bold' : ''}`}>Home</span>
+          <span className={`font-label-sm text-[12px] mt-1 ${activeTab === 'Dashboard' ? 'font-bold' : ''}`}>Home</span>
         </button>
         
         <button 
@@ -2721,7 +2730,7 @@ function App({ onLogout }) {
           className={`flex flex-col items-center p-2 transition-colors ${activeTab === 'Listings' || activeTab === 'CreateListing' ? 'text-primary' : 'text-on-surface-variant'}`}
         >
           <span className="material-symbols-outlined" style={{ fontVariationSettings: activeTab === 'Listings' || activeTab === 'CreateListing' ? "'FILL' 1" : "'FILL' 0" }}>fastfood</span>
-          <span className={`font-label-sm text-[10px] mt-1 ${activeTab === 'Listings' || activeTab === 'CreateListing' ? 'font-bold' : ''}`}>Listings</span>
+          <span className={`font-label-sm text-[12px] mt-1 ${activeTab === 'Listings' || activeTab === 'CreateListing' ? 'font-bold' : ''}`}>Listings</span>
         </button>
         
         <button 
@@ -2729,7 +2738,7 @@ function App({ onLogout }) {
           className={`flex flex-col items-center p-2 transition-colors ${activeTab === 'Orders' ? 'text-primary' : 'text-on-surface-variant'}`}
         >
           <span className="material-symbols-outlined" style={{ fontVariationSettings: activeTab === 'Orders' ? "'FILL' 1" : "'FILL' 0" }}>receipt_long</span>
-          <span className={`font-label-sm text-[10px] mt-1 ${activeTab === 'Orders' ? 'font-bold' : ''}`}>Orders</span>
+          <span className={`font-label-sm text-[12px] mt-1 ${activeTab === 'Orders' ? 'font-bold' : ''}`}>Orders</span>
         </button>
         
         <button 
@@ -2737,7 +2746,7 @@ function App({ onLogout }) {
           className={`flex flex-col items-center p-2 transition-colors ${activeTab === 'Settings' ? 'text-primary' : 'text-on-surface-variant'}`}
         >
           <span className="material-symbols-outlined" style={{ fontVariationSettings: activeTab === 'Settings' ? "'FILL' 1" : "'FILL' 0" }}>account_circle</span>
-          <span className={`font-label-sm text-[10px] mt-1 ${activeTab === 'Settings' ? 'font-bold' : ''}`}>Profile</span>
+          <span className={`font-label-sm text-[12px] mt-1 ${activeTab === 'Settings' ? 'font-bold' : ''}`}>Profile</span>
         </button>
       </nav>
 

@@ -3,6 +3,7 @@ import logoImg from "../logo.png";
 
 export default function Header({ currentPage, setCurrentPage, currentUser, onLogout }) {
   const [isScrolled, setIsScrolled] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -19,6 +20,7 @@ export default function Header({ currentPage, setCurrentPage, currentUser, onLog
   const handleLogoClick = (e) => {
     e.preventDefault();
     window.dispatchEvent(new CustomEvent("trigger-logo-animation"));
+    setIsMobileMenuOpen(false);
     if (currentPage === "home") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -36,6 +38,15 @@ export default function Header({ currentPage, setCurrentPage, currentUser, onLog
       setCurrentPage("home");
     }
   };
+
+  const navLinks = [
+    { label: "Platform", page: "home", onClick: handleLogoClick },
+    { label: "How It Works", page: "how-it-works", onClick: (e) => { e.preventDefault(); setCurrentPage("how-it-works"); setIsMobileMenuOpen(false); } },
+    { label: "About Us", page: "about-us", onClick: (e) => { e.preventDefault(); setCurrentPage("about-us"); setIsMobileMenuOpen(false); } },
+    { label: "Impact", page: "impact", onClick: (e) => { e.preventDefault(); setCurrentPage("impact"); setIsMobileMenuOpen(false); } },
+    { label: "Blog", page: "resources", onClick: (e) => { e.preventDefault(); setCurrentPage("resources"); setIsMobileMenuOpen(false); } },
+    { label: "Contact Us", page: "contact-us", onClick: (e) => { e.preventDefault(); setCurrentPage("contact-us"); setIsMobileMenuOpen(false); } },
+  ];
 
   return (
     <header
@@ -57,95 +68,32 @@ export default function Header({ currentPage, setCurrentPage, currentUser, onLog
           />
           FoodLink
         </a>
+
+        {/* Desktop Nav */}
         <nav className="hidden md:flex items-center gap-6">
-          <a
-            className={`font-label-md text-label-md pb-1 transition-all ${
-              currentPage === "home"
-                ? "text-primary dark:text-primary-fixed border-b-2 border-primary dark:border-primary-fixed hover:opacity-90 font-semibold"
-                : "text-on-surface-variant dark:text-on-surface hover:text-primary dark:hover:text-primary-fixed hover:opacity-90"
-            }`}
-            href="#"
-            onClick={handleLogoClick}
-          >
-            Platform
-          </a>
-          <a
-            className={`font-label-md text-label-md pb-1 transition-all ${
-              currentPage === "how-it-works"
-                ? "text-primary dark:text-primary-fixed border-b-2 border-primary dark:border-primary-fixed hover:opacity-90 font-semibold"
-                : "text-on-surface-variant dark:text-on-surface hover:text-primary dark:hover:text-primary-fixed hover:opacity-90"
-            }`}
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              setCurrentPage("how-it-works");
-            }}
-          >
-            How It Works
-          </a>
-          <a
-            className={`font-label-md text-label-md pb-1 transition-all ${
-              currentPage === "about-us"
-                ? "text-primary dark:text-primary-fixed border-b-2 border-primary dark:border-primary-fixed hover:opacity-90 font-semibold"
-                : "text-on-surface-variant dark:text-on-surface hover:text-primary dark:hover:text-primary-fixed hover:opacity-90"
-            }`}
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              setCurrentPage("about-us");
-            }}
-          >
-            About Us
-          </a>
-          <a
-            className={`font-label-md text-label-md pb-1 transition-all ${
-              currentPage === "impact"
-                ? "text-primary dark:text-primary-fixed border-b-2 border-primary dark:border-primary-fixed hover:opacity-90 font-semibold"
-                : "text-on-surface-variant dark:text-on-surface hover:text-primary dark:hover:text-primary-fixed hover:opacity-90"
-            }`}
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              setCurrentPage("impact");
-            }}
-          >
-            Impact
-          </a>
-          <a
-            className={`font-label-md text-label-md pb-1 transition-all ${
-              currentPage === "resources"
-                ? "text-primary dark:text-primary-fixed border-b-2 border-primary dark:border-primary-fixed hover:opacity-90 font-semibold"
-                : "text-on-surface-variant dark:text-on-surface hover:text-primary dark:hover:text-primary-fixed hover:opacity-90"
-            }`}
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              setCurrentPage("resources");
-            }}
-          >
-            Blog
-          </a>
-          <a
-            className={`font-label-md text-label-md pb-1 transition-all ${
-              currentPage === "contact-us"
-                ? "text-primary dark:text-primary-fixed border-b-2 border-primary dark:border-primary-fixed hover:opacity-90 font-semibold"
-                : "text-on-surface-variant dark:text-on-surface hover:text-primary dark:hover:text-primary-fixed hover:opacity-90"
-            }`}
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              setCurrentPage("contact-us");
-            }}
-          >
-            Contact Us
-          </a>
+          {navLinks.map((link) => (
+            <a
+              key={link.page}
+              className={`font-label-md text-label-md pb-1 transition-all ${
+                currentPage === link.page
+                  ? "text-primary dark:text-primary-fixed border-b-2 border-primary dark:border-primary-fixed hover:opacity-90 font-semibold"
+                  : "text-on-surface-variant dark:text-on-surface hover:text-primary dark:hover:text-primary-fixed hover:opacity-90"
+              }`}
+              href="#"
+              onClick={link.onClick}
+            >
+              {link.label}
+            </a>
+          ))}
         </nav>
-        <div className="flex items-center gap-4">
+
+        {/* Desktop Auth Buttons */}
+        <div className="hidden md:flex items-center gap-4">
           {currentUser ? (
             <>
               <button
                 onClick={handleLogoClick}
-                className="font-label-md text-label-md px-5 py-2 rounded-full border border-outline/30 text-on-surface hover:bg-surface-variant/40 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.95] transition-all duration-200 cursor-pointer hidden sm:block font-medium"
+                className="font-label-md text-label-md px-5 py-2 rounded-full border border-outline/30 text-on-surface hover:bg-surface-variant/40 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.95] transition-all duration-200 cursor-pointer font-medium"
               >
                 Dashboard
               </button>
@@ -160,7 +108,7 @@ export default function Header({ currentPage, setCurrentPage, currentUser, onLog
             <>
               <button
                 onClick={() => setCurrentPage("login")}
-                className="font-label-md text-label-md px-5 py-2 rounded-full border border-outline/30 text-on-surface hover:bg-surface-variant/40 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.95] transition-all duration-200 cursor-pointer hidden sm:block font-medium"
+                className="font-label-md text-label-md px-5 py-2 rounded-full border border-outline/30 text-on-surface hover:bg-surface-variant/40 hover:scale-[1.02] hover:-translate-y-0.5 active:scale-[0.95] transition-all duration-200 cursor-pointer font-medium"
               >
                 Log In
               </button>
@@ -173,7 +121,73 @@ export default function Header({ currentPage, setCurrentPage, currentUser, onLog
             </>
           )}
         </div>
+
+        {/* Mobile Hamburger Button */}
+        <button
+          className="md:hidden p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors"
+          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+          aria-label="Toggle menu"
+        >
+          <span className="material-symbols-outlined text-2xl">
+            {isMobileMenuOpen ? "close" : "menu"}
+          </span>
+        </button>
       </div>
+
+      {/* Mobile Dropdown Menu */}
+      {isMobileMenuOpen && (
+        <div className="md:hidden bg-surface/95 backdrop-blur-md border-t border-outline-variant shadow-lg">
+          <nav className="flex flex-col px-6 py-4 gap-1">
+            {navLinks.map((link) => (
+              <a
+                key={link.page}
+                href="#"
+                onClick={link.onClick}
+                className={`py-3 px-2 rounded-lg font-label-md text-label-md transition-all ${
+                  currentPage === link.page
+                    ? "text-primary font-semibold bg-primary/5"
+                    : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low"
+                }`}
+              >
+                {link.label}
+              </a>
+            ))}
+            <div className="mt-3 pt-3 border-t border-outline-variant flex flex-col gap-2">
+              {currentUser ? (
+                <>
+                  <button
+                    onClick={handleLogoClick}
+                    className="w-full py-2.5 rounded-full border border-outline/30 text-on-surface font-label-md font-medium hover:bg-surface-variant/40 transition-all"
+                  >
+                    Dashboard
+                  </button>
+                  <button
+                    onClick={() => { onLogout(); setIsMobileMenuOpen(false); }}
+                    className="w-full py-2.5 rounded-full bg-error text-white font-label-md font-semibold hover:bg-red-700 transition-all"
+                  >
+                    Log Out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => { setCurrentPage("login"); setIsMobileMenuOpen(false); }}
+                    className="w-full py-2.5 rounded-full border border-outline/30 text-on-surface font-label-md font-medium hover:bg-surface-variant/40 transition-all"
+                  >
+                    Log In
+                  </button>
+                  <button
+                    onClick={() => { setCurrentPage("register"); setIsMobileMenuOpen(false); }}
+                    className="w-full py-2.5 rounded-full bg-primary text-white font-label-md font-semibold hover:bg-emerald-700 transition-all"
+                  >
+                    Get Started
+                  </button>
+                </>
+              )}
+            </div>
+          </nav>
+        </div>
+      )}
     </header>
   );
 }

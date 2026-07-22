@@ -76,17 +76,25 @@ export const MarketplaceMobileNav = ({ activeTab, setActiveTab, onNewRequest, is
           />
           <span className="font-headline-lg font-bold text-primary">FoodLink</span>
         </div>
-        <button onClick={onHelpCenterClick}
-          className="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors">
-          <span className="material-symbols-outlined">help</span>
-        </button>
+        <div className="flex items-center gap-1">
+          <button onClick={onHelpCenterClick}
+            className="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors"
+            title="Help Center">
+            <span className="material-symbols-outlined">help</span>
+          </button>
+          <button onClick={onLogout}
+            className="p-2 rounded-lg text-error hover:bg-error-container/30 transition-colors"
+            title="Sign Out">
+            <span className="material-symbols-outlined">logout</span>
+          </button>
+        </div>
       </header>
       <nav className="md:hidden fixed bottom-0 w-full bg-surface/85 backdrop-blur-md border-t border-outline-variant z-50 px-4 py-2 flex justify-around items-center shadow-lg">
         {[{ id: "Overview", icon: "dashboard" }, { id: "Marketplace", icon: "storefront" }, { id: "My Requests", icon: "list_alt" }, { id: "History & Impact", icon: "analytics" }].map((item) => (
           <button key={item.id} onClick={() => setActiveTab(item.id)}
             className={`flex flex-col items-center gap-1 ${activeTab === item.id ? "text-primary" : "text-on-surface-variant"}`}>
             <span className="material-symbols-outlined" style={{ fontVariationSettings: activeTab === item.id ? "'FILL' 1" : "'FILL' 0" }}>{item.icon}</span>
-            <span className="font-label-sm text-[10px]">{item.id.split(" ")[0]}</span>
+            <span className="font-label-sm text-[12px]">{item.id.split(" ")[0]}</span>
           </button>
         ))}
       </nav>

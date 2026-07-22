@@ -1147,7 +1147,7 @@ function MarketplaceApp({ onLogout }) {
   }
 
   return (
-    <div className="flex bg-background dark:bg-on-primary-fixed text-on-background dark:text-inverse-on-surface min-h-screen w-full transition-colors duration-200">
+    <div className="flex flex-col md:flex-row bg-background dark:bg-on-primary-fixed text-on-background dark:text-inverse-on-surface min-h-screen w-full transition-colors duration-200">
       
       {/* Sidebar Navigation (Desktop only) */}
       <MarketplaceSidebar
@@ -1178,7 +1178,7 @@ function MarketplaceApp({ onLogout }) {
 
       {/* Main Content Area */}
       <main className="flex-1 md:ml-64 relative min-h-screen overflow-y-auto doodle-bg flex flex-col">
-        <div className="flex-grow max-w-container-max mx-auto px-margin-mobile md:px-margin-desktop py-8 md:py-12 flex flex-col gap-8 w-full">
+        <div className="flex-grow max-w-container-max mx-auto px-margin-mobile md:px-margin-desktop pt-8 pb-24 md:py-12 flex flex-col gap-8 w-full">
           
           {/* 1. OVERVIEW TAB SCREEN */}
           {activeTab === "Overview" && (

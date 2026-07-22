@@ -55,6 +55,10 @@ export default function App() {
     new_registrations: true
   });
 
+  const isDashboard = currentPage === "donor-dashboard" || currentPage === "marketplace-dashboard" || currentPage === "admin-dashboard";
+  const isFullPage = FULL_PAGE_ROUTES.includes(currentPage) || currentPage.startsWith("register-");
+  const showHeader = !isFullPage;
+
   useEffect(() => {
     const fetchSettings = async () => {
       try {
@@ -156,6 +160,15 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [currentPage]);
 
+  // Handle body padding dynamic toggle for full-page dashboards/auth views
+  useEffect(() => {
+    if (showHeader) {
+      document.body.classList.add("pt-16");
+    } else {
+      document.body.classList.remove("pt-16");
+    }
+  }, [showHeader]);
+
   // Dipanggil dari LoginPage setelah login berhasil
   const handleLogin = (user) => {
     setCurrentUser(user);
@@ -183,9 +196,7 @@ export default function App() {
     setCurrentPage("home");
   };
 
-  const isDashboard = currentPage === "donor-dashboard" || currentPage === "marketplace-dashboard" || currentPage === "admin-dashboard";
-  const isFullPage = FULL_PAGE_ROUTES.includes(currentPage) || currentPage.startsWith("register-");
-  const showHeader = !isFullPage;
+
 
   if (isLoadingAuth) {
     return <SkeletonDashboard />;
