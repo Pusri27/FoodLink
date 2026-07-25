@@ -52,7 +52,7 @@ export default function ForgotPasswordPage({ setCurrentPage }) {
       if (rpcError) {
         // If function doesn't exist or is not installed
         if (rpcError.message.includes("does not exist")) {
-          throw new Error("Fungsi database reset_user_password belum terpasang. Silakan jalankan file SQL 'supabase_reset_password_rpc.sql' di editor SQL Supabase Anda.");
+          throw new Error("Fungsi database reset_user_password belum terpasang. Silakan jalankan file SQL 'supabase/sql/reset_password_rpc.sql' di editor SQL Supabase Anda.");
         }
         throw new Error(rpcError.message);
       }

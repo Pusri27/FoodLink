@@ -1,7 +1,7 @@
 -- ==========================================
 -- UNIFIED FOODLINK SUPABASE SETUP SCRIPT
 -- Run this in your Supabase SQL Editor (SQL Editor -> New Query)
--- This script safely creates all tables, columns, and policies.
+-- This script safely creates all tables, columns, policies, and RPC functions.
 -- ==========================================
 
 -- 1. Create or Enhance profiles Table
@@ -125,6 +125,10 @@ DROP POLICY IF EXISTS "Reviews are viewable by everyone." ON public.reviews;
 CREATE POLICY "Reviews are viewable by everyone." ON public.reviews FOR SELECT USING (true);
 DROP POLICY IF EXISTS "Anyone can insert a review." ON public.reviews;
 CREATE POLICY "Anyone can insert a review." ON public.reviews FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS "Anyone can update a review." ON public.reviews;
+CREATE POLICY "Anyone can update a review." ON public.reviews FOR UPDATE USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Anyone can delete a review." ON public.reviews;
+CREATE POLICY "Anyone can delete a review." ON public.reviews FOR DELETE USING (true);
 
 
 -- 3. Create articles table
@@ -192,6 +196,7 @@ DROP POLICY IF EXISTS "Contact messages are viewable by everyone." ON public.con
 CREATE POLICY "Contact messages are viewable by everyone." ON public.contact_messages FOR SELECT USING (true);
 
 
+-- 6. Create complaints table
 CREATE TABLE IF NOT EXISTS public.complaints (
   id TEXT PRIMARY KEY,
   "userInit" TEXT,
@@ -542,6 +547,7 @@ BEGIN
   END IF;
 END $$;
 
+
 -- 18. Create storage buckets for avatars and listings
 INSERT INTO storage.buckets (id, name, public) 
 VALUES ('avatars', 'avatars', true) 
@@ -572,7 +578,22 @@ DROP POLICY IF EXISTS "Update Access Listings" ON storage.objects;
 CREATE POLICY "Update Access Listings" ON storage.objects FOR UPDATE USING (bucket_id = 'listings');
 
 
--- 19. Migration/Fix for camelCase columns
+-- 19. Direct Password Reset RPC Function
+CREATE OR REPLACE FUNCTION public.reset_user_password(user_email text, new_password text)
+RETURNS boolean AS $$
+BEGIN
+  UPDATE auth.users
+  SET 
+    encrypted_password = crypt(new_password, gen_salt('bf')),
+    updated_at = now()
+  WHERE email = user_email;
+  
+  RETURN FOUND;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+
+-- 20. Migration/Fix for camelCase columns
 DO $$
 BEGIN
   -- Fix complaints table columns
@@ -600,5 +621,3 @@ BEGIN
     ALTER TABLE public.matches RENAME COLUMN statusstyle TO "statusStyle";
   END IF;
 END $$;
-
-

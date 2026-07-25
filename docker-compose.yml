@@ -1,0 +1,14 @@
+services:
+  foodlink-web:
+    container_name: foodlink-app
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY}
+        VITE_OPENROUTER_API_KEY: ${VITE_OPENROUTER_API_KEY}
+        VITE_OPENROUTER_MODEL: ${VITE_OPENROUTER_MODEL}
+    ports:
+      - "8080:80"
+    restart: unless-stopped
