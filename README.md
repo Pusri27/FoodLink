@@ -147,6 +147,18 @@ Access the application at `http://localhost:8080`.
 
 ---
 
+## 👥 Contributors
+
+Special thanks to the core engineering team behind this project:
+
+| Contributor | Role & Responsibilities | GitHub Profile |
+| :---: | :--- | :---: |
+| <img src="https://github.com/Pusri27.png" width="50" style="border-radius:50%"> | **Full-Stack Engineer, UI/UX Designer & AI Integration**<br><sub>Initial UI/UX design, AI module integration, and full-stack development.</sub> | [@Pusri27](https://github.com/Pusri27) |
+| <img src="https://github.com/kariina38.png" width="50" style="border-radius:50%"> | **Full-Stack Developer**<br><sub>Full-stack feature development and core application logic.</sub> | [@kariina38](https://github.com/kariina38) |
+| <img src="https://github.com/jjaehn.png" width="50" style="border-radius:50%"> | **Full-Stack Developer**<br><sub>Full-stack feature development and system workflows.</sub> | [@jjaehn](https://github.com/jjaehn) |
+
+---
+
 ## 📄 License
 
 Distributed under the MIT License. See [LICENSE](LICENSE) for more information.
