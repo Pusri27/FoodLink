@@ -14,10 +14,10 @@ export default function Footer({ setCurrentPage, variant }) {
         <div className="flex flex-col sm:flex-row justify-between items-center gap-4 text-xs font-medium">
           <p>© 2026 FoodLink. Rescuing Food with Social Purpose.</p>
           <div className="flex flex-wrap justify-center gap-6">
-            <a className="hover:text-primary dark:hover:text-primary-fixed-dim transition-colors cursor-pointer" href="#" onClick={(e) => e.preventDefault()}>Privacy Policy</a>
-            <a className="hover:text-primary dark:hover:text-primary-fixed-dim transition-colors cursor-pointer" href="#" onClick={(e) => e.preventDefault()}>Terms of Service</a>
-            <a className="hover:text-primary dark:hover:text-primary-fixed-dim transition-colors cursor-pointer" href="#" onClick={(e) => e.preventDefault()}>Impact Report</a>
-            <a className="hover:text-primary dark:hover:text-primary-fixed-dim transition-colors cursor-pointer" href="#" onClick={(e) => handleLinkClick(e, "contact-us")}>Contact Support</a>
+            <a className="hover:text-primary dark:hover:text-primary-fixed-dim transition-colors cursor-pointer" href="#about" onClick={(e) => handleLinkClick(e, "about-us")}>About Us</a>
+            <a className="hover:text-primary dark:hover:text-primary-fixed-dim transition-colors cursor-pointer" href="#how-it-works" onClick={(e) => handleLinkClick(e, "how-it-works")}>How It Works</a>
+            <a className="hover:text-primary dark:hover:text-primary-fixed-dim transition-colors cursor-pointer" href="#impact" onClick={(e) => handleLinkClick(e, "impact")}>Impact Report</a>
+            <a className="hover:text-primary dark:hover:text-primary-fixed-dim transition-colors cursor-pointer" href="#contact" onClick={(e) => handleLinkClick(e, "contact-us")}>Contact Support</a>
           </div>
         </div>
       </footer>
@@ -44,22 +44,22 @@ export default function Footer({ setCurrentPage, variant }) {
         <div className="flex flex-wrap justify-center gap-x-8 gap-y-3">
           <a 
             className="font-label-md text-label-md text-on-surface-variant dark:text-outline hover:text-primary dark:hover:text-primary-fixed transition-all duration-200 cursor-pointer" 
-            href="#"
-            onClick={(e) => e.preventDefault()}
+            href="#about"
+            onClick={(e) => handleLinkClick(e, "about-us")}
           >
-            Privacy Policy
+            About Us
           </a>
           <a 
             className="font-label-md text-label-md text-on-surface-variant dark:text-outline hover:text-primary dark:hover:text-primary-fixed transition-all duration-200 cursor-pointer" 
-            href="#"
-            onClick={(e) => e.preventDefault()}
+            href="#how-it-works"
+            onClick={(e) => handleLinkClick(e, "how-it-works")}
           >
-            Terms of Service
+            How It Works
           </a>
           <a 
             className="font-label-md text-label-md text-on-surface-variant dark:text-outline hover:text-primary dark:hover:text-primary-fixed transition-all duration-200 cursor-pointer" 
-            href="#"
-            onClick={(e) => e.preventDefault()}
+            href="#impact"
+            onClick={(e) => handleLinkClick(e, "impact")}
           >
             Impact Report
           </a>

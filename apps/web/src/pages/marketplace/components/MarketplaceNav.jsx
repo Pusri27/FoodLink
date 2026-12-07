@@ -1,4 +1,7 @@
 import React from "react";
+import logoImg from "../../../logo.png";
+
+const resolveAvatar = (src) => (!src || src === "/src/logo.png" ? logoImg : src);
 
 export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, isLocked, onLogout, profileName, profileAvatar, onHelpCenterClick }) => {
   const links = [
@@ -16,9 +19,9 @@ export const MarketplaceSidebar = ({ activeTab, setActiveTab, onNewRequest, isLo
         title="Go to Profile Settings"
       >
         <img 
-          src={profileAvatar || "/src/logo.png"} 
+          src={resolveAvatar(profileAvatar)} 
           alt="Profile Avatar" 
-          className={profileAvatar 
+          className={profileAvatar && profileAvatar !== "/src/logo.png"
             ? "w-10 h-10 rounded-full object-cover border border-outline dark:border-outline-variant bg-white shrink-0" 
             : "w-10 h-10 object-contain shrink-0"
           }
@@ -66,10 +69,10 @@ export const MarketplaceMobileNav = ({ activeTab, setActiveTab, onNewRequest, is
       <header className="md:hidden flex justify-between items-center h-16 px-4 bg-surface/80 backdrop-blur-md border-b border-outline-variant sticky top-0 z-50">
         <div className="flex items-center gap-2">
           <img 
-            src={profileAvatar || "/src/logo.png"} 
+            src={resolveAvatar(profileAvatar)} 
             alt="Profile" 
             onClick={() => setActiveTab("Profile")}
-            className={profileAvatar 
+            className={profileAvatar && profileAvatar !== "/src/logo.png"
               ? "w-8 h-8 rounded-full object-cover border border-outline bg-white cursor-pointer" 
               : "w-8 h-8 object-contain cursor-pointer"
             }

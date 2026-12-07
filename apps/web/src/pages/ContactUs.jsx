@@ -88,10 +88,9 @@ export default function ContactUsPage() {
           attributionControl: false
         }).setView(jababekaLatLng, 15);
 
-        // Sleek light maps style
-        window.L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-          subdomains: 'abcd',
+        // OpenStreetMap free keyless tiles
+        window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
           maxZoom: 19
         }).addTo(mapInstance);
 
@@ -399,7 +398,7 @@ export default function ContactUsPage() {
                     1-800-FOOD-LNK
                   </p>
                   <p className="font-label-sm text-label-sm text-outline mt-1">
-                    Mon-Fri, 8am - 6pm EST
+                    Mon–Fri, 08:00 – 17:00 WIB
                   </p>
                 </div>
               </div>

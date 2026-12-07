@@ -319,30 +319,34 @@ const DonorRegistrationPage = ({ setCurrentPage }) => {
           </button>
 
           <div className="hidden md:flex items-center gap-8">
-            <a
-              href="#"
-              className="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors"
+            <button
+              type="button"
+              onClick={() => setCurrentPage("how-it-works")}
+              className="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors cursor-pointer"
             >
               Platform
-            </a>
-            <a
-              href="#"
-              className="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors"
+            </button>
+            <button
+              type="button"
+              onClick={() => setCurrentPage("impact")}
+              className="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors cursor-pointer"
             >
               Impact
-            </a>
-            <a
-              href="#"
-              className="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors"
+            </button>
+            <button
+              type="button"
+              onClick={() => setCurrentPage("about-us")}
+              className="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors cursor-pointer"
             >
               Network
-            </a>
-            <a
-              href="#"
-              className="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors"
+            </button>
+            <button
+              type="button"
+              onClick={() => setCurrentPage("resources")}
+              className="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors cursor-pointer"
             >
               Resources
-            </a>
+            </button>
           </div>
 
           <div className="flex items-center gap-4">

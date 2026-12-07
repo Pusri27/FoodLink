@@ -17,7 +17,7 @@ export default function HowItWorksPage({ setCurrentPage }) {
       {/* Illustration Hero */}
       <div className="relative w-full rounded-xl overflow-hidden shadow-level-2 mb-24 bg-surface-bright border border-outline-variant">
         <img 
-          alt="Illustration style image of volunteers loading fresh produce into a green delivery truck. The scene is bright and friendly, featuring diverse characters working together in a logistics setting. Line-art style icons of fruits and vegetables float in the background, adding a playful yet professional SaaS brand aesthetic." 
+          alt="FoodLink volunteers loading rescued produce into a green delivery truck" 
           className="w-full h-auto object-cover max-h-[500px]" 
           src={howItWorksIllustration}
         />

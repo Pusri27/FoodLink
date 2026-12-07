@@ -23,7 +23,7 @@ export default function AboutUsPage() {
           </div>
           <div className="col-span-12 md:col-span-5 relative min-h-[300px] md:min-h-[400px] rounded-xl overflow-hidden shadow-level-2 border border-outline-variant bg-surface-container-lowest flex items-center justify-center p-8 group">
             <img 
-              alt="A warm, hand-drawn style illustration in emerald green and subtle orange tones showing community workers loading boxes of fresh produce into a delivery van. The style is modern, professional, yet inviting, reflecting a corporate modern aesthetic with a focus on logistics and social purpose." 
+              alt="Community logistics team loading fresh produce boxes into a FoodLink delivery van" 
               className="object-cover w-full h-full absolute inset-0 opacity-40 mix-blend-luminosity transition-all duration-500 group-hover:opacity-100 group-hover:mix-blend-normal" 
               src={aboutIllustration}
             />

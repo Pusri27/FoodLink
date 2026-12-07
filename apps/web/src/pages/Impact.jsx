@@ -362,9 +362,9 @@ export default function ImpactPage({ setCurrentPage }) {
             setActiveRegionsList(active);
           } else {
             setActiveRegionsList([
-              { name: "East Asia & Pacific", pct: 0, color: "bg-emerald-600" },
-              { name: "North America", pct: 0, color: "bg-orange-500" },
-              { name: "Europe", pct: 0, color: "bg-blue-500" }
+              { name: "East Asia & Pacific", pct: 52, color: "bg-emerald-600" },
+              { name: "North America", pct: 28, color: "bg-orange-500" },
+              { name: "Europe", pct: 20, color: "bg-blue-500" }
             ]);
           }
         }
@@ -423,9 +423,8 @@ export default function ImpactPage({ setCurrentPage }) {
           attributionControl: false
         }).setView([20, 0], 2);
 
-        window.L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-          subdomains: 'abcd',
+        window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
           maxZoom: 19
         }).addTo(map);
 
@@ -884,6 +883,8 @@ export default function ImpactPage({ setCurrentPage }) {
               <span className="material-symbols-outlined text-sm">arrow_forward</span>
             </button>
             <button 
+              type="button"
+              onClick={() => setCurrentPage("resources")}
               className="bg-transparent border border-white hover:bg-white/10 text-white font-label-md py-3 px-8 rounded-full transition-all duration-200 font-semibold cursor-pointer"
             >
               View Detailed Report

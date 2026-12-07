@@ -219,7 +219,7 @@ const RecipientRegistrationPage = ({ setCurrentPage, onLogin }) => {
           contact_name: formData.contactName,
           contact_phone: `${selectedCountryCode} ${formData.contactPhone}`,
           contact_email: formData.email,
-          avatar: "/src/logo.png",
+          avatar: "",
           status: "Active"
         });
 

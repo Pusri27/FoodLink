@@ -1,8 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "../../../supabaseClient";
+import logoImg from "../../../logo.png";
+
+const isDefaultAvatar = (src) => !src || src === "/src/logo.png" || src === logoImg;
 
 export function ProfileTab({ currentProfile, setCurrentProfile, currentUser, setToast }) {
-  const [avatarPreview, setAvatarPreview] = useState(currentProfile?.avatar || "/src/logo.png");
+  const [avatarPreview, setAvatarPreview] = useState(
+    isDefaultAvatar(currentProfile?.avatar) ? logoImg : currentProfile.avatar
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [formData, setFormData] = useState({
     name: currentProfile?.name || "",
@@ -16,7 +21,7 @@ export function ProfileTab({ currentProfile, setCurrentProfile, currentUser, set
   // Sync profile data if loaded late
   useEffect(() => {
     if (currentProfile) {
-      setAvatarPreview(currentProfile.avatar || "/src/logo.png");
+      setAvatarPreview(isDefaultAvatar(currentProfile.avatar) ? logoImg : currentProfile.avatar);
       setFormData({
         name: currentProfile.name || "",
         contact_name: currentProfile.contact_name || "",
@@ -131,18 +136,17 @@ export function ProfileTab({ currentProfile, setCurrentProfile, currentUser, set
   };
 
   const resetAvatarToDefault = async () => {
-    const defaultAvatar = "/src/logo.png";
-    setAvatarPreview(defaultAvatar);
+    setAvatarPreview(logoImg);
 
     try {
       const { error } = await supabase
         .from("profiles")
-        .update({ avatar: defaultAvatar })
+        .update({ avatar: "" })
         .eq("id", currentUser.id);
 
       if (error) throw error;
 
-      setCurrentProfile((prev) => ({ ...prev, avatar: defaultAvatar }));
+      setCurrentProfile((prev) => ({ ...prev, avatar: "" }));
       setToast({
         message: "Profile picture reset to default website logo!",
         type: "success",
@@ -216,14 +220,14 @@ export function ProfileTab({ currentProfile, setCurrentProfile, currentUser, set
         {/* Left Side: Avatar Panel */}
         <div className="bg-surface dark:bg-inverse-surface/10 shadow-level-2 border border-outline-variant dark:border-outline/30 rounded-xl p-8 flex flex-col items-center justify-center text-center">
           <div className={`relative group w-32 h-32 rounded-full overflow-hidden flex items-center justify-center mb-6 ${
-            avatarPreview === "/src/logo.png" 
+            isDefaultAvatar(avatarPreview)
               ? "border-0 bg-transparent" 
               : "border-2 border-primary dark:border-primary-fixed-dim bg-white"
           }`}>
             <img
-              src={avatarPreview}
+              src={isDefaultAvatar(avatarPreview) ? logoImg : avatarPreview}
               alt="Profile Avatar"
-              className={avatarPreview === "/src/logo.png" ? "w-28 h-28 object-contain" : "w-full h-full object-cover"}
+              className={isDefaultAvatar(avatarPreview) ? "w-28 h-28 object-contain" : "w-full h-full object-cover"}
             />
             <label className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex flex-col items-center justify-center cursor-pointer text-white">
               <span className="material-symbols-outlined text-2xl mb-1">photo_camera</span>

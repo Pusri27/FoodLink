@@ -1133,12 +1133,34 @@ function MarketplaceApp({ onLogout }) {
     }
   };
 
-  // Trigger report download alert
+  // Trigger real CSV Community Impact Report download
   const handleDownloadReport = () => {
     const recipientName = currentProfile?.name || currentUser?.email?.split('@')[0] || 'Recipient';
+    const completed = customRequests.filter(r => r.status === 'Delivered' || r.status === 'Completed');
+    const rows = [
+      ['Date', 'Donor', 'Item', 'Quantity', 'Status', 'Rating'],
+      ...completed.map(r => [
+        r.date || '',
+        (r.donorName || 'Partner').replace(/,/g, ' '),
+        (r.itemName || 'Surplus Food').replace(/,/g, ' '),
+        `${r.quantity || ''} ${r.quantityUnit || ''}`.trim(),
+        r.status || '',
+        r.rating || 'Not rated',
+      ]),
+    ];
+    const csvContent = rows.map(row => row.join(',')).join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `foodlink-impact-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
     setToast({
-      message: `Downloading ${recipientName}'s Community Impact Report...`,
-      type: "info",
+      message: `Downloaded ${recipientName}'s Community Impact Report (CSV).`,
+      type: "success",
     });
   };
 
@@ -1255,9 +1277,9 @@ function MarketplaceApp({ onLogout }) {
               </div>
 
               {/* Filtering + List Wrapper */}
-              <div className="flex flex-col lg:flex-row gap-gutter">
+              <div className="flex flex-col xl:flex-row gap-gutter min-w-0">
                 {/* Search, Sort & Listings Grid */}
-                <div className="flex-grow flex flex-col gap-6">
+                <div className="flex-1 min-w-0 flex flex-col gap-6">
                   
                   {/* Search and Sort Dropdown */}
                   <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-surface dark:bg-inverse-surface/10 rounded-lg p-4 shadow-level-2 border border-outline-variant dark:border-outline/30 transition-colors duration-200">
@@ -1368,10 +1390,29 @@ function MarketplaceApp({ onLogout }) {
 
               {/* Request History Bento Grid */}
               <section className="mt-12">
-                <h2 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface mb-6 flex items-center gap-2 font-semibold">
-                  <span className="material-symbols-outlined text-outline">history</span>
-                  Request History
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+                  <h2 className="font-headline-lg text-headline-lg text-on-surface dark:text-inverse-on-surface flex items-center gap-2 font-semibold">
+                    <span className="material-symbols-outlined text-outline">history</span>
+                    Request History
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("Marketplace")}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary text-on-primary font-label-md text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">storefront</span>
+                    Browse Marketplace
+                  </button>
+                </div>
+                {customRequests.length === 0 ? (
+                  <div className="bg-surface dark:bg-inverse-surface/10 rounded-xl border border-dashed border-outline-variant p-12 text-center space-y-3">
+                    <span className="material-symbols-outlined text-4xl text-outline">inventory_2</span>
+                    <p className="font-headline-sm text-on-surface font-semibold">No requests yet</p>
+                    <p className="text-sm text-on-surface-variant max-w-md mx-auto">
+                      Browse available surplus food in the Marketplace to schedule your first pickup.
+                    </p>
+                  </div>
+                ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter">
                   {customRequests.map((req) => (
                     <div key={req.id} className="bg-surface dark:bg-inverse-surface/10 shadow-level-2 rounded-xl border border-outline-variant dark:border-outline/30 p-6 hover:-translate-y-1 transition-all duration-200">
@@ -1474,6 +1515,7 @@ function MarketplaceApp({ onLogout }) {
                     </div>
                   ))}
                 </div>
+                )}
               </section>
             </>
           )}
@@ -1548,7 +1590,6 @@ function MarketplaceApp({ onLogout }) {
                           <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold">Donor</th>
                           <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold">Item</th>
                           <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold">Quantity</th>
-                          <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold">Rating</th>
                           <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold">Rating</th>
                           <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold">Status</th>
                           <th className="py-4 px-6 font-label-md text-label-md text-on-surface-variant dark:text-outline-variant font-semibold text-right">Action</th>
