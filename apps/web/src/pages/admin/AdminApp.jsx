@@ -749,13 +749,7 @@ export default function AdminApp({ onLogout }) {
   // Counter animation simulation for meals saved
   const [mealsSavedCounter, setMealsSavedCounter] = useState(0);
 
-  // OpenRouter configurations and AI console state
-  const [openRouterKey] = useState(
-    import.meta.env.VITE_OPENROUTER_API_KEY || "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"
-  );
-  const [openRouterModel] = useState(
-    import.meta.env.VITE_OPENROUTER_MODEL || "nvidia/nemotron-3-ultra-550b-a55b:free"
-  );
+  // AI console state (calls server-side /api/ai proxy — no client-side API key)
   const [aiConsoleInput, setAiConsoleInput] = useState("");
   const [aiConsoleHistory, setAiConsoleHistory] = useState([
     { role: "assistant", content: "NVIDIA Nemotron 3 Ultra Operational. Ready to analyze ecosystem trends, storefront incidents, or matching performance." }
@@ -845,16 +839,12 @@ You must output in a clean, professional layout containing:
 
 Keep the response brief, highly objective, and do not use backticks, asterisks or code tags.`;
 
-      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      const response = await fetch("/api/ai", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${openRouterKey}`,
-          "HTTP-Referer": "https://foodlink.ai",
-          "X-Title": "FoodLink Admin Dashboard"
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          model: openRouterModel,
           messages: [
             {
               role: "system",
@@ -864,6 +854,7 @@ Keep the response brief, highly objective, and do not use backticks, asterisks o
           ]
         })
       });
+      if (!response.ok) throw new Error(`AI proxy error: ${response.status}`);
 
       clearInterval(stepInterval);
       const data = await response.json();
@@ -1507,22 +1498,19 @@ JSON schema:
     let matchId = `M-${Math.floor(700 + Math.random() * 300)}`;
 
     try {
-      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      const response = await fetch("/api/ai", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${openRouterKey}`,
-          "HTTP-Referer": "https://foodlink.ai",
-          "X-Title": "FoodLink Admin Dashboard"
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          model: openRouterModel,
           messages: [
             { role: "system", content: "You output valid raw JSON only. Do not wrap in markdown." },
             { role: "user", content: prompt }
           ]
         })
       });
+      if (!response.ok) throw new Error(`AI proxy error: ${response.status}`);
 
       const data = await response.json();
       let content = data.choices?.[0]?.message?.content?.trim() || "";
@@ -1616,26 +1604,23 @@ JSON schema:
     }, 900);
 
     try {
-      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      const response = await fetch("/api/ai", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${openRouterKey}`,
-          "HTTP-Referer": "https://foodlink.ai",
-          "X-Title": "FoodLink Admin Dashboard"
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          model: openRouterModel,
           messages: [
             {
               role: "system",
-              content: "You are the AI Operations Operator for FoodLink, powered by NVIDIA Nemotron 3 Ultra. You analyze food surplus storefronts, donations, user claims, and storefront pickup paths. Provide brief, highly professional, actionable, and analytical responses suitable for a telemetry dashboard. Do not use computer symbols, emojis, terminal symbols, or backtick codes. Use plain text formatting. Limit to 3 paragraphs max."
+              content: "You are the AI Operations Operator for FoodLink. You analyze food surplus storefronts, donations, user claims, and storefront pickup paths. Provide brief, highly professional, actionable, and analytical responses suitable for a telemetry dashboard. Do not use computer symbols, emojis, terminal symbols, or backtick codes. Use plain text formatting. Limit to 3 paragraphs max."
             },
             ...aiConsoleHistory.slice(-6), // keep history light
             { role: "user", content: userMsg }
           ]
         })
       });
+      if (!response.ok) throw new Error(`AI proxy error: ${response.status}`);
 
       clearInterval(stepInterval);
       const data = await response.json();
