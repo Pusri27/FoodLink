@@ -20,10 +20,12 @@ export default function ContactUsPage() {
   };
 
   const [submitError, setSubmitError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitError("");
+    setIsSubmitting(true);
     try {
       const { error } = await supabase
         .from("contact_messages")
@@ -52,6 +54,8 @@ export default function ContactUsPage() {
       });
     } catch (err) {
       setSubmitError("A network error occurred. Please try again.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 

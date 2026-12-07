@@ -452,7 +452,6 @@ export default function ResourcesPage() {
               email: emailAddress,
               inquiry_type: "Newsletter",
               message: `Newsletter subscription from Resources Hub (${emailAddress})`,
-              status: "Unread",
             },
           ]);
 
