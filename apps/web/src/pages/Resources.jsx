@@ -443,32 +443,22 @@ export default function ResourcesPage() {
           </div>
         `;
 
-        const apiToken = import.meta.env.VITE_MAILTRAP_API_TOKEN;
-        const inboxId = import.meta.env.VITE_MAILTRAP_INBOX_ID;
-
-        await fetch(`/api-mailtrap/api/send/${inboxId}`, {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${apiToken}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            from: {
-              email: "newsletter@foodlink.org",
-              name: "FoodLink Newsletter"
+        const { error: subscribeError } = await supabase
+          .from("contact_messages")
+          .insert([
+            {
+              first_name: "Newsletter",
+              last_name: "Subscriber",
+              email: emailAddress,
+              inquiry_type: "Newsletter",
+              message: `Newsletter subscription from Resources Hub (${emailAddress})`,
+              status: "Unread",
             },
-            to: [
-              {
-                email: "support@foodlink.org",
-                name: "FoodLink Support"
-              }
-            ],
-            subject: `[Newsletter] New Subscriber: ${emailAddress}`,
-            html: emailHtml,
-            text: `New newsletter subscriber: ${emailAddress} subscribed at ${new Date().toLocaleString()}`
-          })
-        });
+          ]);
 
+        if (subscribeError) {
+          console.warn("Error saving newsletter subscription:", subscribeError.message);
+        }
       } catch (err) {
         console.warn("Error subscribing:", err);
       }

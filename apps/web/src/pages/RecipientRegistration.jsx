@@ -431,7 +431,7 @@ const RecipientRegistrationPage = ({ setCurrentPage, onLogin }) => {
                           name="password"
                           value={formData.password}
                           onChange={handleInputChange}
-                          placeholder="••••••••"
+                          placeholder="Create a strong password"
                           required
                           className="w-full p-4 pr-12 rounded-xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary-container focus:border-transparent outline-none transition-all"
                         />

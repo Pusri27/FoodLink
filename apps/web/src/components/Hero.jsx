@@ -82,7 +82,7 @@ export default function Hero({ setCurrentPage }) {
           <div className="w-11/12 aspect-square rounded-3xl overflow-hidden bg-white dark:bg-zinc-900 shadow-xl border border-slate-100 dark:border-zinc-800 p-3 relative doodle-bg">
             <div className="w-full h-full rounded-2xl overflow-hidden relative">
               <img 
-                alt="A corporate memphis style illustration showing diverse logistical workers and community members collaborating around a bright green delivery truck. Workers in aprons are passing wooden crates filled with fresh vegetables and bread. The scene is lively and professional, utilizing a sophisticated palette of deep greens, vibrant oranges, and soft creams against a minimalist light-mode background with subtle abstract line-art doodles floating around." 
+                alt="Volunteers and local food donors loading fresh produce and bread into a FoodLink delivery van" 
                 className="w-full h-full object-cover" 
                 src={heroIllustration}
               />

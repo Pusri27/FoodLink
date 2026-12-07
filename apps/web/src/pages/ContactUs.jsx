@@ -19,108 +19,40 @@ export default function ContactUsPage() {
     }));
   };
 
+  const [submitError, setSubmitError] = useState("");
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError("");
     try {
       const { error } = await supabase
         .from("contact_messages")
         .insert([
           {
-            first_name: formData.firstName,
-            last_name: formData.lastName,
-            email: formData.email,
+            first_name: formData.firstName.trim(),
+            last_name: formData.lastName.trim(),
+            email: formData.email.trim(),
             inquiry_type: formData.inquiryType,
-            message: formData.message
+            message: formData.message.trim()
           }
         ]);
 
       if (error) {
-        console.warn("Could not insert message to database. Showing success fallback.", error);
+        setSubmitError("Could not send your message right now. Please try again shortly.");
+        return;
       }
 
-      // Send simulation email via Mailtrap
-      const emailHtml = `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);">
-          <div style="background-color: #005322; color: #ffffff; padding: 24px; text-align: center;">
-            <h1 style="margin: 0; font-size: 24px; font-weight: bold; letter-spacing: -0.5px;">FoodLink Support</h1>
-            <p style="margin: 8px 0 0 0; font-size: 14px; opacity: 0.9;">New Contact Us Inquiry Received</p>
-          </div>
-          <div style="padding: 32px; background-color: #ffffff;">
-            <h2 style="margin-top: 0; color: #1e293b; font-size: 18px; border-bottom: 2px solid #f1f5f9; padding-bottom: 12px;">Inquiry Details</h2>
-            
-            <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px;">
-              <tr>
-                <td style="padding: 8px 0; color: #64748b; font-size: 14px; width: 120px; font-weight: 600;">Sender:</td>
-                <td style="padding: 8px 0; color: #0f172a; font-size: 14px;">${formData.firstName} ${formData.lastName}</td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 0; color: #64748b; font-size: 14px; font-weight: 600;">Email:</td>
-                <td style="padding: 8px 0; color: #0f172a; font-size: 14px;"><a href="mailto:${formData.email}" style="color: #10b981; text-decoration: none;">${formData.email}</a></td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 0; color: #64748b; font-size: 14px; font-weight: 600;">Inquiry Type:</td>
-                <td style="padding: 8px 0; color: #0f172a; font-size: 14px;"><span style="background-color: #f0fdf4; color: #166534; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold;">${formData.inquiryType}</span></td>
-              </tr>
-              <tr>
-                <td style="padding: 8px 0; color: #64748b; font-size: 14px; font-weight: 600;">Received At:</td>
-                <td style="padding: 8px 0; color: #0f172a; font-size: 14px;">${new Date().toLocaleString()}</td>
-              </tr>
-            </table>
-
-            <h3 style="color: #1e293b; font-size: 16px; margin-bottom: 8px;">Message:</h3>
-            <div style="background-color: #f8fafc; border-left: 4px solid #10b981; padding: 16px; border-radius: 4px; color: #334155; font-size: 14px; line-height: 1.6; font-style: italic; margin-bottom: 32px;">
-              "${formData.message}"
-            </div>
-
-            <div style="text-align: center;">
-              <a href="mailto:${formData.email}?subject=Re: FoodLink Inquiry [${formData.inquiryType}]" style="background-color: #10b981; color: #ffffff; padding: 12px 32px; border-radius: 9999px; text-decoration: none; font-weight: bold; font-size: 14px; display: inline-block; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);">
-                Reply to Sender
-              </a>
-            </div>
-          </div>
-          <div style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px; text-align: center; color: #64748b; font-size: 12px;">
-            This is an automated simulation message from FoodLink.
-          </div>
-        </div>
-      `;
-
-      const apiToken = import.meta.env.VITE_MAILTRAP_API_TOKEN;
-      const inboxId = import.meta.env.VITE_MAILTRAP_INBOX_ID;
-
-      await fetch(`/api-mailtrap/api/send/${inboxId}`, {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${apiToken}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          from: {
-            email: "system@foodlink.org",
-            name: "FoodLink System"
-          },
-          to: [
-            {
-              email: "support@foodlink.org",
-              name: "FoodLink Support"
-            }
-          ],
-          subject: `[Contact Us] ${formData.inquiryType} from ${formData.firstName}`,
-          html: emailHtml,
-          text: `Inquiry from ${formData.firstName} ${formData.lastName} (${formData.email}) - [${formData.inquiryType}]: ${formData.message}`
-        })
+      setShowSuccess(true);
+      setFormData({
+        firstName: "",
+        lastName: "",
+        email: "",
+        inquiryType: "Partner Onboarding",
+        message: "",
       });
-
     } catch (err) {
-      console.warn("Error submitting contact message:", err);
+      setSubmitError("A network error occurred. Please try again.");
     }
-    setShowSuccess(true);
-    setFormData({
-      firstName: "",
-      lastName: "",
-      email: "",
-      inquiryType: "Partner Onboarding",
-      message: "",
-    });
   };
 
   useEffect(() => {
@@ -378,11 +310,18 @@ export default function ContactUsPage() {
                 onChange={handleInputChange}
               ></textarea>
             </div>
+            {submitError && (
+              <div className="p-3 bg-error-container/20 border border-error/30 rounded-lg text-error text-sm flex items-center gap-2">
+                <span className="material-symbols-outlined text-[18px]">error</span>
+                <span>{submitError}</span>
+              </div>
+            )}
             <button
-              className="w-full inline-flex items-center justify-center px-6 py-4 rounded-full bg-primary-container text-on-primary font-label-md text-label-md ring-1 ring-inset ring-black/10 hover:opacity-90 transition-opacity"
+              className="w-full inline-flex items-center justify-center px-6 py-4 rounded-full bg-primary-container text-on-primary font-label-md text-label-md ring-1 ring-inset ring-black/10 hover:opacity-90 transition-opacity disabled:opacity-60"
               type="submit"
+              disabled={isSubmitting}
             >
-              Submit Request
+              {isSubmitting ? "Sending..." : "Submit Request"}
               <span className="material-symbols-outlined ml-2 text-[20px]">
                 send
               </span>
